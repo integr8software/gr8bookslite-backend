@@ -27,6 +27,8 @@ export class FundMaintenanceReferenceResponseDto {
   @ApiProperty({ type: FundMaintenanceCodeNameResponseDto }) responsibilityCenter!: FundMaintenanceCodeNameResponseDto;
   @ApiProperty({ type: FundMaintenanceAccountResponseDto, description: 'Posting account debited by fund establishment and increase payments' })
   fundAccount!: FundMaintenanceAccountResponseDto;
+  @ApiProperty({ type: FundMaintenanceAccountResponseDto, nullable: true, description: 'Credited when a count sheet overage is recognized' })
+  cashOverShortAccount!: FundMaintenanceAccountResponseDto | null;
 }
 
 /** Fund balance as of a cutoff. Only received funding, released vouchers and received replenishment move cash. */
@@ -37,7 +39,9 @@ export class FundBalanceResponseDto {
   @ApiProperty({ description: 'Funding payments not yet received' }) pendingFundingAmount!: number;
   @ApiProperty({ description: 'Authorized + received replenishment - released vouchers' }) expectedCashAmount!: number;
   @ApiProperty({ description: 'Approved vouchers whose cash is not released yet' }) reservedAmount!: number;
-  @ApiProperty({ description: 'Expected cash less reservations' }) availableAmount!: number;
+  @ApiProperty({ description: 'Expected cash less reservations, excess pending disposition and unencashed checks' }) availableAmount!: number;
+  @ApiProperty({ description: 'Recognized count sheet overage neither returned nor retained (not spendable)' }) excessCashAmount!: number;
+  @ApiProperty({ description: 'Released funding or replenishment checks not yet encashed (held, not spendable)' }) unencashedCheckAmount!: number;
   @ApiProperty({ description: 'Released vouchers not yet covered by received replenishment' }) outstandingPaidAmount!: number;
   @ApiProperty({ description: 'Open replenishments not yet received (part of the outstanding paid amount)' }) pendingReplenishmentAmount!: number;
   @ApiProperty({ description: 'Fund return receipts not yet posted' }) pendingReturnAmount!: number;

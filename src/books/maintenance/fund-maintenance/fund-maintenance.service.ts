@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { CompanyUnitType } from '#gr8neo/prisma/core';
 import {
   ChartAccountStatus,
+  ChartAccountType,
   FundAccountingMethod,
   FundClassification,
   FundReturnPurpose,
@@ -152,6 +153,8 @@ export class FundMaintenanceService {
       expectedCashAmount: balance.expectedCashAmount,
       reservedAmount: balance.reservedAmount,
       availableAmount: balance.availableAmount,
+      excessCashAmount: balance.excessCashAmount,
+      unencashedCheckAmount: balance.unencashedCheckAmount,
       outstandingPaidAmount: balance.outstandingPaidAmount,
       pendingReplenishmentAmount: balance.pendingReplenishmentAmount,
       pendingReturnAmount: balance.pendingReturnAmount,
@@ -181,6 +184,7 @@ export class FundMaintenanceService {
           responsibilityCenterId: dto.responsibilityCenterId,
           projectId: dto.projectId,
           fundAccountId: dto.fundAccountId,
+          cashOverShortAccountId: dto.cashOverShortAccountId,
         });
         await this.ensureNameAvailable(tx, companyId, fundName);
         const fundCode = await resolveTransactionNumberForCompanyBranch(
@@ -208,6 +212,7 @@ export class FundMaintenanceService {
             projectId: references.projectId ?? null,
             currencyCode,
             fundAccountId: references.fundAccountId!,
+            cashOverShortAccountId: references.cashOverShortAccountId ?? null,
             remarks: cleanOptional(dto.remarks) ?? null,
             status: FundStatus.PENDING,
             createdByUserId: user.id,
@@ -269,6 +274,8 @@ export class FundMaintenanceService {
           responsibilityCenterId: next.responsibilityCenterId !== existing.responsibilityCenterId ? next.responsibilityCenterId.toString() : undefined,
           projectId: dto.projectId,
           fundAccountId: dto.fundAccountId !== undefined && dto.fundAccountId !== existing.fundAccountId.toString() ? dto.fundAccountId : undefined,
+          // Not locked after funding: only later overage recognitions use it.
+          cashOverShortAccountId: dto.cashOverShortAccountId,
         });
         const fundName = dto.fundName !== undefined ? this.normalizeName(dto.fundName) : existing.fundName;
         if (fundName.toLowerCase() !== existing.fundName.toLowerCase()) await this.ensureNameAvailable(tx, companyId, fundName, fundId);
@@ -284,6 +291,7 @@ export class FundMaintenanceService {
             ...(references.responsibilityCenterId ? { responsibilityCenterId: references.responsibilityCenterId } : {}),
             ...(dto.projectId !== undefined ? { projectId: references.projectId ?? null } : {}),
             ...(references.fundAccountId ? { fundAccountId: references.fundAccountId } : {}),
+            ...(dto.cashOverShortAccountId !== undefined ? { cashOverShortAccountId: references.cashOverShortAccountId ?? null } : {}),
             ...(dto.remarks !== undefined ? { remarks: cleanOptional(dto.remarks) ?? null } : {}),
             updatedByUserId: user.id,
           },
@@ -720,6 +728,9 @@ export class FundMaintenanceService {
       changes.responsibilityCenter = `${before.responsibilityCenter.code} -> ${after.responsibilityCenter.code}`;
     }
     if (before.fundAccountId !== after.fundAccountId) changes.fundAccount = `${before.fundAccount.accountCode} -> ${after.fundAccount.accountCode}`;
+    if (before.cashOverShortAccountId !== after.cashOverShortAccountId) {
+      changes.cashOverShortAccount = `${before.cashOverShortAccount?.accountCode ?? '-'} -> ${after.cashOverShortAccount?.accountCode ?? '-'}`;
+    }
     if (before.currencyCode !== after.currencyCode) changes.currency = `${before.currencyCode} -> ${after.currencyCode}`;
     return changes;
   }
@@ -728,7 +739,11 @@ export class FundMaintenanceService {
    * Responsibility center and fund account must be active records of this company; the project is optional.
    * Only ids that are being set are checked, so an existing assignment that later became inactive stays valid.
    */
-  private async resolveReferences(tx: PrismaWrite, companyId: number, input: { responsibilityCenterId?: string; projectId?: string; fundAccountId?: string }) {
+  private async resolveReferences(
+    tx: PrismaWrite,
+    companyId: number,
+    input: { responsibilityCenterId?: string; projectId?: string; fundAccountId?: string; cashOverShortAccountId?: string | null },
+  ) {
     let responsibilityCenterId: bigint | undefined;
     let projectId: bigint | null | undefined;
     let fundAccountId: bigint | undefined;
@@ -754,14 +769,35 @@ export class FundMaintenanceService {
       fundAccountId = parsePositiveBigIntId(input.fundAccountId, 'Fund Account ID');
       const account = await tx.chartAccount.findFirst({
         where: { id: fundAccountId, companyId, deletedAt: null },
-        select: { status: true, isPostingAccount: true },
+        select: { status: true, isPostingAccount: true, accountType: true },
       });
       if (!account) throw new BadRequestException('Select a Fund Account from this company.');
       if (account.status !== ChartAccountStatus.ACTIVE) throw new BadRequestException('The Fund Account is inactive.');
       if (!account.isPostingAccount) throw new BadRequestException('The Fund Account must be a posting account.');
+      // The fund holds cash, so its account must be an asset (an expense or liability account would misstate the fund's GL).
+      if (account.accountType !== ChartAccountType.ASSET) throw new BadRequestException('The Fund Account must be an asset account.');
     }
 
-    return { responsibilityCenterId, projectId, fundAccountId };
+    let cashOverShortAccountId: bigint | null | undefined;
+    if (input.cashOverShortAccountId !== undefined) {
+      const cleaned = cleanOptional(input.cashOverShortAccountId ?? undefined);
+      cashOverShortAccountId = cleaned ? parsePositiveBigIntId(cleaned, 'Cash Over and Short Account ID') : null;
+      if (cashOverShortAccountId) {
+        const account = await tx.chartAccount.findFirst({
+          where: { id: cashOverShortAccountId, companyId, deletedAt: null },
+          select: { status: true, isPostingAccount: true, accountType: true },
+        });
+        if (!account) throw new BadRequestException('Select a Cash Over and Short account from this company.');
+        if (account.status !== ChartAccountStatus.ACTIVE) throw new BadRequestException('The Cash Over and Short account is inactive.');
+        if (!account.isPostingAccount) throw new BadRequestException('The Cash Over and Short account must be a posting account.');
+        // Over and short is income or loss, never a balance-sheet account.
+        if (account.accountType !== ChartAccountType.REVENUE && account.accountType !== ChartAccountType.EXPENSE) {
+          throw new BadRequestException('The Cash Over and Short account must be a revenue or expense account.');
+        }
+      }
+    }
+
+    return { responsibilityCenterId, projectId, fundAccountId, cashOverShortAccountId };
   }
 
   private async authorize(user: AuthUser, action: PermissionAction) {

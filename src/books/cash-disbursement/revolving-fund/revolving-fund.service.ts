@@ -590,6 +590,9 @@ export class RevolvingFundService {
             currencyCode,
           })
         : null;
+      if (fund && targetStatus === RevolvingFundStatus.APPROVED) {
+        await this.fundLifecycle.assertReservationAvailable(tx, companyId, fund.fundId, calculatedAmount, `RF ${assignedNo}`);
+      }
 
       const created = await tx.revolvingFund.create({
         data: {
@@ -725,6 +728,9 @@ export class RevolvingFundService {
 
       if (targetStatus !== existing.status) {
         await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
+      }
+      if (fund.fundId && targetStatus === RevolvingFundStatus.APPROVED) {
+        await this.fundLifecycle.assertReservationAvailable(tx, companyId, fund.fundId, calculatedAmount, `RF ${existing.transactionNo}`);
       }
 
       // An issued number never changes on edit; an unissued one keeps its MANUAL entry or is issued on submit.
@@ -915,6 +921,9 @@ export class RevolvingFundService {
         throw new BadRequestException('Cannot cancel: the cash was already released. Undo the release first.');
       }
       await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus, tx);
+      if (targetStatus === RevolvingFundStatus.APPROVED && existing.fundId) {
+        await this.fundLifecycle.assertReservationAvailable(tx, companyId, existing.fundId, Number(existing.amount), `RF ${existing.transactionNo}`);
+      }
       // Uncancel needs a fund that can still pay new vouchers.
       if (isUncancel && existing.fundId) {
         try {

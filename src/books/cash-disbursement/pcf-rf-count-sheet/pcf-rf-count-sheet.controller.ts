@@ -5,7 +5,12 @@ import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { CreatePcfRfCountSheetDto, GetPcfRfCountSheetSourcesQueryDto } from './dto/create-pcf-rf-count-sheet.dto';
 import { GetPcfRfCountSheetListQueryDto } from './dto/get-pcf-rf-count-sheet-list-query.dto';
-import { GetPcfRfCountSheetDuplicatesQueryDto, UpdatePcfRfCountSheetDto, UpdatePcfRfCountSheetStatusDto } from './dto/update-pcf-rf-count-sheet.dto';
+import {
+  GetPcfRfCountSheetDuplicatesQueryDto,
+  RetainPcfRfCountSheetExcessDto,
+  UpdatePcfRfCountSheetDto,
+  UpdatePcfRfCountSheetStatusDto,
+} from './dto/update-pcf-rf-count-sheet.dto';
 import {
   PcfRfCountSheetCustodianDefaultResponseDto,
   PcfRfCountSheetDeleteResponseDto,
@@ -89,6 +94,13 @@ export class PcfRfCountSheetController {
   @ApiOkResponse({ type: PcfRfCountSheetResponseDto })
   updateStatus(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdatePcfRfCountSheetStatusDto) {
     return this.service.updateStatus(user, id, dto);
+  }
+
+  @Patch(':id/retain-excess')
+  @ApiOperation({ summary: 'Keep recognized overage in the fund by an authorized funding adjustment (needs Fund Maintenance update permission)' })
+  @ApiOkResponse({ type: PcfRfCountSheetResponseDto })
+  retainExcess(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: RetainPcfRfCountSheetExcessDto) {
+    return this.service.retainExcess(user, id, dto);
   }
 
   @Delete(':id')

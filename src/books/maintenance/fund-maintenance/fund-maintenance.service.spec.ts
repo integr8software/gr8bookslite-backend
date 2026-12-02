@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import {
   ChartAccountStatus,
+  ChartAccountType,
   FundAccountingMethod,
   FundClassification,
   FundStatus,
@@ -61,7 +62,9 @@ function createService() {
     party: { findFirst: jest.fn().mockResolvedValue(employee) },
     responsibilityCenter: { findFirst: jest.fn().mockResolvedValue({ status: ResponsibilityCenterStatus.ACTIVE }) },
     projectMaintenance: { findFirst: jest.fn() },
-    chartAccount: { findFirst: jest.fn().mockResolvedValue({ status: ChartAccountStatus.ACTIVE, isPostingAccount: true }) },
+    chartAccount: {
+      findFirst: jest.fn().mockResolvedValue({ status: ChartAccountStatus.ACTIVE, isPostingAccount: true, accountType: ChartAccountType.ASSET }),
+    },
     companyUnit: { findFirst: jest.fn().mockResolvedValue({ id: 5 }) },
     user: { findMany: jest.fn().mockResolvedValue([]) },
     auditLog: { create: jest.fn(), findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
@@ -167,6 +170,14 @@ describe('FundMaintenanceService', () => {
     const headerAccount = createService();
     headerAccount.prisma.chartAccount.findFirst.mockResolvedValue({ status: ChartAccountStatus.ACTIVE, isPostingAccount: false });
     await expect(headerAccount.service.create(admin, createDto)).rejects.toThrow('The Fund Account must be a posting account.');
+
+    const expenseAccount = createService();
+    expenseAccount.prisma.chartAccount.findFirst.mockResolvedValue({
+      status: ChartAccountStatus.ACTIVE,
+      isPostingAccount: true,
+      accountType: ChartAccountType.EXPENSE,
+    });
+    await expect(expenseAccount.service.create(admin, createDto)).rejects.toThrow('The Fund Account must be an asset account.');
   });
 
   it('lets one employee hold several funds', async () => {

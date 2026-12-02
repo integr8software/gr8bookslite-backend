@@ -17,7 +17,12 @@ import {
 import { getCopiedDetailPayableAmount } from '../../../../common/utils/copy-from.util';
 import { roundMoney } from '../../../../common/utils/money.util';
 import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
-import { getCashVoucherReceivedAt, getDisbursementVoucherReceivedAt, isReceivedBy } from '../../../cash-disbursement/cash-voucher/payment-voucher-receipt.util';
+import {
+  getCashVoucherReceivedAt,
+  getDisbursementVoucherEncashedAt,
+  getDisbursementVoucherReceivedAt,
+  isReceivedBy,
+} from '../../../cash-disbursement/cash-voucher/payment-voucher-receipt.util';
 
 type ReadClient = Pick<
   Prisma.TransactionClient,
@@ -36,12 +41,14 @@ type ReadClient = Pick<
   | 'acknowledgementReceipt'
   | 'journalVoucher'
   | 'journalEntryDetail'
+  | 'pcfRfCountSheet'
 >;
 
 /** The document behind a fund movement (fund history and audit display). */
 export type FundDocumentRef = { module: string; id: string; documentNo: string; status: string; date: Date | null; description?: string };
 /** One payment into the fund (funding or a replenishment line) and when the custodian received it. */
-export type FundReceipt = { amount: number; receivedAt: Date | null; sourceId?: string; document?: FundDocumentRef };
+/** `encashedAt`: when a received check became spendable cash (left out = spendable when received). */
+export type FundReceipt = { amount: number; receivedAt: Date | null; encashedAt?: Date | null; sourceId?: string; document?: FundDocumentRef };
 /** One expenditure voucher paid from the fund. */
 export type FundSpend = { amount: number; releasedAt: Date | null; isApproved: boolean; document?: FundDocumentRef };
 /** One replenishment request of the fund. */
@@ -56,6 +63,8 @@ export type FundBalanceInput = {
   returns?: FundReceipt[];
   /** Count Sheet settlement documents. Signed amount = debit - credit on the fund account; effective when posted. */
   adjustments?: FundReceipt[];
+  /** Recognized overage kept by an authorized funding adjustment: raises the allocation, moves no cash. */
+  retentions?: FundReceipt[];
   closedAt?: Date | null;
   asOf: Date;
 };
@@ -64,6 +73,10 @@ export type FundBalance = {
   /** Approved allocation actually received by the custodian (establishment + increases - posted returns). */
   authorizedAmount: number;
   settlementAdjustmentAmount: number;
+  /** Recognized overage neither returned nor retained: held in the fund pending disposition, never spendable. */
+  excessCashAmount: number;
+  /** Released funding or replenishment checks not yet encashed: held by the custodian, never spendable. */
+  unencashedCheckAmount: number;
   /** Funding vouchers prepared, approved or posted but not yet received. */
   pendingFundingAmount: number;
   /** Return receipts prepared or awaiting approval (not yet posted). */
@@ -72,7 +85,7 @@ export type FundBalance = {
   expectedCashAmount: number;
   /** Approved vouchers whose cash is not released yet. */
   reservedAmount: number;
-  /** Expected cash less reservations. */
+  /** Expected cash less reservations, excess pending disposition and unencashed checks. */
   availableAmount: number;
   /** Released vouchers not yet covered by received replenishment. */
   outstandingPaidAmount: number;
@@ -107,6 +120,12 @@ export function summarizeFundBalance(input: FundBalanceInput): FundBalance {
   const returnedAmount = sum(returns.filter((item) => isReceivedBy(item.receivedAt, asOf)).map((item) => item.amount));
   const pendingReturnAmount = sum(returns.filter((item) => !isReceivedBy(item.receivedAt, asOf)).map((item) => item.amount));
   const adjustmentAmount = sum((input.adjustments ?? []).filter((item) => isReceivedBy(item.receivedAt, asOf)).map((item) => item.amount));
+  const retainedAmount = sum((input.retentions ?? []).filter((item) => isReceivedBy(item.receivedAt, asOf)).map((item) => item.amount));
+  const unencashedCheckAmount = sum(
+    [...input.funding, ...input.replenishmentReceipts]
+      .filter((item) => isReceivedBy(item.receivedAt, asOf) && item.encashedAt !== undefined && !isReceivedBy(item.encashedAt, asOf))
+      .map((item) => item.amount),
+  );
   const releasedSpend = sum(input.spend.filter((item) => isReceivedBy(item.releasedAt, asOf)).map((item) => item.amount));
   const reservedAmount = sum(input.spend.filter((item) => item.isApproved && !isReceivedBy(item.releasedAt, asOf)).map((item) => item.amount));
 
@@ -119,16 +138,22 @@ export function summarizeFundBalance(input: FundBalanceInput): FundBalance {
   const pendingReplenishmentAmount = sum(
     input.replenishments.filter((item) => item.isOpen).map((item) => Math.max(0, roundMoney(item.amount - (receivedByReplenishment.get(item.id) ?? 0)))),
   );
-  const authorizedAmount = roundMoney(receivedFunding - returnedAmount);
-  const expectedCashAmount = roundMoney(authorizedAmount + replenishmentReceived - releasedSpend + adjustmentAmount);
+  // A retention moves recognized excess into the allocation, so it is taken back out of the adjustments (no cash counted twice).
+  const authorizedAmount = roundMoney(receivedFunding - returnedAmount + retainedAmount);
+  const expectedCashAmount = roundMoney(authorizedAmount + replenishmentReceived - releasedSpend + adjustmentAmount - retainedAmount);
+  const excessCashAmount = Math.max(0, roundMoney(adjustmentAmount - retainedAmount));
   return {
     authorizedAmount: input.closedAt && input.closedAt <= asOf ? 0 : authorizedAmount,
-    settlementAdjustmentAmount: adjustmentAmount,
+    // Net of retentions: a count reconciles against the raised allocation plus only the excess still pending.
+    settlementAdjustmentAmount: roundMoney(adjustmentAmount - retainedAmount),
+    excessCashAmount,
+    unencashedCheckAmount,
     pendingFundingAmount,
     pendingReturnAmount,
     expectedCashAmount,
     reservedAmount,
-    availableAmount: roundMoney(expectedCashAmount - reservedAmount),
+    // Decision 2026-12-02: excess pending disposition and checks not yet encashed stay in expected cash but are never spendable.
+    availableAmount: roundMoney(expectedCashAmount - reservedAmount - excessCashAmount - unencashedCheckAmount),
     outstandingPaidAmount: Math.max(0, roundMoney(releasedSpend - replenishmentReceived)),
     pendingReplenishmentAmount,
     receivedByReplenishment,
@@ -191,7 +216,7 @@ const CheckFields = {
   partyNameSnapshot: true,
   paymentDetails: true,
   details: { select: { accountId: true, checkNo: true, checkDate: true, credit: true, debit: true, netPayableAmount: true, partyNameSnapshot: true } },
-  checkReleases: { select: { checkNo: true, status: true, releasedAt: true } },
+  checkReleases: { select: { checkNo: true, status: true, releasedAt: true, clearedAt: true } },
 } as const;
 const lineAmount = (line: { grossAmount: Prisma.Decimal; netPayableAmount: Prisma.Decimal; debit: Prisma.Decimal }) =>
   getCopiedDetailPayableAmount({ disburseAmount: Number(line.netPayableAmount), debit: Number(line.debit), grossAmount: Number(line.grossAmount) });
@@ -305,6 +330,10 @@ export class FundBalanceService {
       this.findFundReturns(client, companyId, fund.id, fund.fundAccountId),
       this.findSettlementAdjustments(client, companyId, fund.id, fund.fundAccountId),
     ]);
+    const retentions = await client.pcfRfCountSheet.findMany({
+      where: { companyId, fundId, deletedAt: null, status: 'APPROVED', retainedExcessAmount: { gt: 0 } },
+      select: { id: true, sheetNo: true, status: true, countDate: true, retainedExcessAmount: true, retainedAt: true },
+    });
 
     const replenishmentReceipts = await this.findReplenishmentReceipts(
       client,
@@ -345,6 +374,7 @@ export class FundBalanceService {
         ...disbursementFunding.map((voucher) => ({
           amount: Number(voucher.amount),
           receivedAt: getDisbursementVoucherReceivedAt(voucher),
+          encashedAt: getDisbursementVoucherEncashedAt(voucher),
           document: {
             module: 'Disbursement Voucher',
             id: voucher.id.toString(),
@@ -372,6 +402,18 @@ export class FundBalanceService {
       replenishments: replenishments.map((item) => ({ id: item.id.toString(), amount: Number(item.amount), isOpen: item.status === 'APPROVED' })),
       returns,
       adjustments,
+      retentions: retentions.map((sheet) => ({
+        amount: Number(sheet.retainedExcessAmount),
+        receivedAt: sheet.retainedAt,
+        document: {
+          module: 'PCF/RF Count Sheet',
+          id: sheet.id.toString(),
+          documentNo: sheet.sheetNo,
+          status: sheet.status,
+          date: sheet.countDate,
+          description: 'Excess retained in the fund',
+        },
+      })),
     };
   }
 
@@ -413,6 +455,7 @@ export class FundBalanceService {
       ...disbursementLines.map((line) => ({
         amount: lineAmount(line),
         receivedAt: getDisbursementVoucherReceivedAt(line.voucher),
+        encashedAt: getDisbursementVoucherEncashedAt(line.voucher),
         sourceId: line[key]?.toString(),
         document: {
           module: 'Disbursement Voucher',

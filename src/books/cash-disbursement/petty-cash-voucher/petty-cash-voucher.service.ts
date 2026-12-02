@@ -485,6 +485,9 @@ export class PettyCashVoucherService {
             currencyCode,
           })
         : null;
+      if (fund && targetStatus === PettyCashVoucherStatus.APPROVED) {
+        await this.fundLifecycle.assertReservationAvailable(tx, companyId, fund.fundId, calculatedAmount, `PCV ${assignedNo}`);
+      }
 
       const postedAuditData = this.getPostedAuditData(targetStatus, user.id);
 
@@ -596,6 +599,9 @@ export class PettyCashVoucherService {
             currencyCode,
           })
         : EmptySpendingFund;
+      if (fund.fundId && targetStatus === PettyCashVoucherStatus.APPROVED) {
+        await this.fundLifecycle.assertReservationAvailable(tx, companyId, fund.fundId, calculatedAmount, `PCV ${existing.transactionNo}`);
+      }
       const postedAuditData = targetStatus === existing.status ? {} : this.getPostedAuditData(targetStatus, user.id);
       const numberingBranchUnitId = await this.resolveBranchUnitId(companyId, branchUnitId ?? undefined);
       const temporaryTransactionNo =
@@ -792,6 +798,9 @@ export class PettyCashVoucherService {
         throw new BadRequestException('Cannot cancel: the cash was already released. Undo the release first.');
       }
       await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus, tx);
+      if (targetStatus === PettyCashVoucherStatus.APPROVED && existing.fundId) {
+        await this.fundLifecycle.assertReservationAvailable(tx, companyId, existing.fundId, Number(existing.amount), `PCV ${existing.transactionNo}`);
+      }
       // Uncancel needs a fund that can still pay new vouchers.
       if (isUncancel && existing.fundId) {
         try {

@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsDateString, IsIn, IsNumber, IsOptional, IsString, Matches, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsIn, IsNumber, IsOptional, IsString, Matches, MaxLength, Min, ValidateNested } from 'class-validator';
 import { PcfRfCountSheetDenominationItemDto } from './pcf-rf-count-sheet-detail.dto';
 
 export const PcfRfCountSheetFundTypes = ['PETTY_CASH', 'REVOLVING_FUND'] as const;
@@ -79,6 +79,11 @@ export class CreatePcfRfCountSheetDto {
   @ArrayMaxSize(200)
   @IsString({ each: true })
   onHandCheckKeys?: string[];
+
+  @ApiPropertyOptional({ description: 'The preparer confirms the checks marked on hand are physically held. Required to submit with checks on hand.' })
+  @IsOptional()
+  @IsBoolean()
+  onHandChecksConfirmed?: boolean;
 
   @ApiPropertyOptional({ description: 'Ignored: the responsibility center comes from the fund.', example: '3' })
   @IsOptional()

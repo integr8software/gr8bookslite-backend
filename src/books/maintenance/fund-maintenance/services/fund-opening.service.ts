@@ -31,8 +31,7 @@ import type { FundOpeningItemDto, SaveFundOpeningDto, UpdateFundOpeningStatusDto
 import { FundBalanceService, LiveJournalVoucherStatuses, LiveReceiptStatuses } from './fund-balance.service';
 import { FundLifecycleSyncService } from './fund-lifecycle-sync.service';
 
-/** Approval module of an Existing Fund opening (decision 2026-12-01). */
-export const FundOpeningModuleCode = 'FOPN';
+/** Fund Maintenance module: its permissions and its Approval Management rules (Existing Fund opening). */
 const FundModuleCode = 'FUND';
 const PermissionMessage = 'You do not have permission to manage funds.';
 const AuditConfig = { module: 'Fund Maintenance', entityType: 'Fund' };
@@ -389,7 +388,7 @@ export class FundOpeningService {
       opening.id,
     );
     this.assertBalanced(opening.authorizedAmount, opening.cashAmount, lines);
-    const { path } = await resolveSubmissionApproval(tx, fund.companyId, FundOpeningModuleCode, opening.authorizedAmount);
+    const { path } = await resolveSubmissionApproval(tx, fund.companyId, FundModuleCode, opening.authorizedAmount);
     const now = new Date();
     const needsApproval = path.length > 0;
     const updated = await tx.fundOpening.update({

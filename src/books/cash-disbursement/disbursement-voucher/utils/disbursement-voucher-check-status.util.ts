@@ -22,7 +22,7 @@ export type DisbursementVoucherCheckStatus = (typeof DisbursementVoucherCheckSta
 export const DisbursementVoucherCheckStatusLabels: Record<DisbursementVoucherCheckStatus, string> = {
   UNRELEASED: 'Unreleased',
   RELEASED: 'Released',
-  CLEARED: 'Cleared',
+  CLEARED: 'Cleared / Encashed',
   CANCELLED: 'Cancelled',
 };
 

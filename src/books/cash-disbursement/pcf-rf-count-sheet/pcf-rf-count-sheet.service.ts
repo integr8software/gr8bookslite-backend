@@ -31,7 +31,12 @@ import {
 } from './dto/create-pcf-rf-count-sheet.dto';
 import { GetPcfRfCountSheetListQueryDto } from './dto/get-pcf-rf-count-sheet-list-query.dto';
 import { PcfRfCountSheetDenominationItemDto } from './dto/pcf-rf-count-sheet-detail.dto';
-import { GetPcfRfCountSheetDuplicatesQueryDto, UpdatePcfRfCountSheetDto, UpdatePcfRfCountSheetStatusDto } from './dto/update-pcf-rf-count-sheet.dto';
+import {
+  GetPcfRfCountSheetDuplicatesQueryDto,
+  RetainPcfRfCountSheetExcessDto,
+  UpdatePcfRfCountSheetDto,
+  UpdatePcfRfCountSheetStatusDto,
+} from './dto/update-pcf-rf-count-sheet.dto';
 import { PcfRfCountSheetMapper } from './mappers/pcf-rf-count-sheet.mapper';
 import { PcfRfCountSheetInclude, PcfRfCountSheetWithRelations } from './prisma/pcf-rf-count-sheet.include';
 import { checkKey, PcfRfCountSheetSourcesService } from './services/pcf-rf-count-sheet-sources.service';
@@ -40,6 +45,8 @@ import { resolveFundCustodian } from '../../maintenance/fund-maintenance/utils/f
 import { FundLifecycleSyncService, type CountSheetSettlement } from '../../maintenance/fund-maintenance/services/fund-lifecycle-sync.service';
 
 export const PcfRfCountSheetModuleCode = 'PRCS';
+/** Fund Maintenance module: its updaters authorize fund adjustments such as keeping excess in the fund. */
+const FundMaintenanceModuleCode = 'FUND';
 /** Petty Cash and Revolving Fund sheets keep independent number sequences (numbering-only modules PCCS and RFCS). */
 export const PcfRfCountSheetNumberingModuleCodes: Record<PcfRfCountSheetFundType, string> = {
   PETTY_CASH: 'PCCS',
@@ -114,9 +121,15 @@ export function computeCountSheetTotals(input: {
   return { totalFundAccountedFor, overShortAmount, countResult };
 }
 
-/** The count cutoff: Date and Time of Count in Manila time. */
+const CountMinuteMs = 60_000;
+
+/**
+ * The count cutoff: Date and Time of Count in Manila time, inclusive of the whole minute (decision 2026-12-02):
+ * documents carry seconds, so a count at 07:46 includes what was posted at 07:46:12.
+ */
 export function toCountedAt(countDate: string, countTime: string) {
-  return parseManilaDateTime(`${countDate.slice(0, 10)}T${normalizeCountTime(countTime)}`, 'countTime');
+  const minuteStart = parseManilaDateTime(`${countDate.slice(0, 10)}T${normalizeCountTime(countTime)}`, 'countTime');
+  return new Date(minuteStart.getTime() + CountMinuteMs - 1);
 }
 
 /**
@@ -144,7 +157,8 @@ export function resolveStatusAction(current: PcfRfCountSheetStatus, target: PcfR
 
 /** A count records cash already counted: its count time cannot be in the future. */
 export function assertCountedAtNotFuture(countedAt: Date) {
-  if (countedAt.getTime() > Date.now()) throw new BadRequestException('The count date and time cannot be in the future.');
+  // countedAt is the end of the count minute; the current minute itself is not in the future.
+  if (countedAt.getTime() - (CountMinuteMs - 1) > Date.now()) throw new BadRequestException('The count date and time cannot be in the future.');
   return countedAt;
 }
 
@@ -220,7 +234,7 @@ export class PcfRfCountSheetService {
         companyId,
         deletedAt: null,
         fundType: this.parseFundType(query.fundType),
-        custodianPartyId: parsePositiveBigIntId(query.custodianPartyId, 'Custodian Party ID'),
+        fundId: parsePositiveBigIntId(query.fundId, 'Fund ID'),
         countDate: new Date(query.countDate),
         status: { in: SubmittedStatuses },
         ...(excludeId ? { id: { not: parsePositiveBigIntId(excludeId) } } : {}),
@@ -320,6 +334,7 @@ export class PcfRfCountSheetService {
       // The approval rule is matched against the authorized fund, the amount the approval inbox reads.
       const status = await this.resolveSaveStatus(companyId, dto.status, pulled.authorizedFund);
       this.assertSubmittable(status, pulled.authorizedFund);
+      this.assertChecksOnHandConfirmed(status, pulled.onHandTotal, dto.onHandChecksConfirmed);
       const totals = computeCountSheetTotals({
         cash: cash.total,
         outstandingVouchers: pulled.voucherTotal,
@@ -411,6 +426,7 @@ export class PcfRfCountSheetService {
       const pulled = await this.pullSources(tx, companyId, fund, assertCountedAtNotFuture(toCountedAt(countDate, countTime)), onHandKeys);
       const targetStatus = await this.resolveSaveStatus(companyId, dto.status, pulled.authorizedFund);
       this.assertSubmittable(targetStatus, pulled.authorizedFund);
+      this.assertChecksOnHandConfirmed(targetStatus, pulled.onHandTotal, dto.onHandChecksConfirmed);
       const totals = computeCountSheetTotals({
         cash: cashTotal,
         outstandingVouchers: pulled.voucherTotal,
@@ -526,6 +542,64 @@ export class PcfRfCountSheetService {
     return this.toResponse(updated, await this.actorNames([updated]));
   }
 
+  /**
+   * Keeps recognized overage in the fund by an authorized funding adjustment (decision 2026-12-02). Only a Fund
+   * Maintenance updater may authorize it. It raises the allocation and moves no cash or GL: the overage was already
+   * recognized (Dr Fund / Cr Cash Over and Short). The amount is the sheet's total retained; 0 reverses it.
+   */
+  async retainExcess(user: AuthUser, id: string, dto: RetainPcfRfCountSheetExcessDto) {
+    const companyId = getActiveCompanyId(user);
+    await this.core.assertCompanyAccess(user, companyId);
+    ensureModuleAction(user, companyId, FundMaintenanceModuleCode, PermissionAction.UPDATE, 'You do not have permission to authorize a fund adjustment.');
+    if (!this.fundLifecycle) throw new BadRequestException('Fund settlement is not available.');
+    const fundLifecycle = this.fundLifecycle;
+    const sheetId = parsePositiveBigIntId(id);
+    const amount = roundMoney(dto.amount);
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.pcfRfCountSheet.findFirst({ where: { id: sheetId, companyId, deletedAt: null }, include: PcfRfCountSheetInclude });
+      if (!existing) throw new NotFoundException('PCF/RF Count Sheet not found.');
+      if (existing.status !== PcfRfCountSheetStatus.APPROVED || existing.countResult !== PcfRfCountResult.OVERAGE || !existing.fundId) {
+        throw new BadRequestException(`Only the overage of an approved count sheet can be kept in the fund.`);
+      }
+      await tx.fund.update({ where: { id: existing.fundId }, data: { updatedAt: new Date() } });
+      const settlement = await fundLifecycle.getCountSheetSettlement(tx, companyId, { ...existing, retainedExcessAmount: 0 });
+      // Returns still being prepared count too, so a pending return and a retention never cover the same excess.
+      const pendingReturns = roundMoney(
+        settlement.documents.filter((doc) => doc.status !== 'POSTED').reduce((total, doc) => total + Math.max(0, -doc.amount), 0),
+      );
+      const retainable = roundMoney(settlement.settledAmount - settlement.restoredAmount - pendingReturns);
+      if (amount > retainable) {
+        throw new BadRequestException(`Only ${retainable.toFixed(2)} of the recognized overage of ${existing.sheetNo} is neither returned nor being returned.`);
+      }
+      const record = await tx.pcfRfCountSheet.update({
+        where: { id: sheetId },
+        data: {
+          retainedExcessAmount: new Prisma.Decimal(amount),
+          retainedAt: amount > 0 ? new Date() : null,
+          retainedByUserId: amount > 0 ? user.id : null,
+          retentionRemarks: amount > 0 ? cleanOptional(dto.remarks) || null : null,
+          updatedByUserId: user.id,
+        },
+        include: PcfRfCountSheetInclude,
+      });
+      await fundLifecycle.syncFund(tx, user, companyId, existing.fundId, `PCF/RF Count Sheet ${existing.sheetNo}`);
+      await this.writeAudit(
+        tx,
+        user,
+        companyId,
+        record,
+        amount > 0 ? 'RETAIN_EXCESS' : 'REVERSE_RETENTION',
+        amount > 0
+          ? `PCF/RF Count Sheet ${record.sheetNo}: ${amount.toFixed(2)} of the overage was kept in the fund.`
+          : `PCF/RF Count Sheet ${record.sheetNo}: the overage retention was reversed.`,
+        { fromAmount: Number(existing.retainedExcessAmount), toAmount: amount },
+      );
+      return record;
+    });
+    const settlements = await this.settlementsFor(companyId, [updated]);
+    return this.toResponse(updated, await this.actorNames([updated]), settlements.get(updated.id.toString()));
+  }
+
   async delete(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
@@ -550,6 +624,12 @@ export class PcfRfCountSheetService {
       settlementStatus: settlement?.status ?? (isOpenVariance ? ('UNSETTLED' as const) : ('NOT_REQUIRED' as const)),
       settledAmount: settlement?.settledAmount ?? 0,
       settlementDocuments: settlement?.documents ?? [],
+      restoredAmount: settlement?.restoredAmount ?? 0,
+      retainedAmount: settlement?.retainedAmount ?? 0,
+      remainingExcessAmount: settlement?.remainingExcessAmount ?? 0,
+      retainedAt: record.retainedAt?.toISOString() ?? null,
+      retainedBy: name(record.retainedByUserId),
+      retentionRemarks: record.retentionRemarks ?? null,
       countTime: normalizeCountTime(record.countTime),
       createdBy: name(record.createdByUserId),
       updatedBy: name(record.updatedByUserId),
@@ -557,10 +637,12 @@ export class PcfRfCountSheetService {
     };
   }
 
-  private async actorNames(records: Array<Pick<PcfRfCountSheetWithRelations, 'createdByUserId' | 'updatedByUserId' | 'approvedByUserId'>>) {
-    const ids = [...new Set(records.flatMap((record) => [record.createdByUserId, record.updatedByUserId, record.approvedByUserId]))].filter(
-      (userId): userId is number => typeof userId === 'number',
-    );
+  private async actorNames(
+    records: Array<Pick<PcfRfCountSheetWithRelations, 'createdByUserId' | 'updatedByUserId' | 'approvedByUserId'> & { retainedByUserId?: number | null }>,
+  ) {
+    const ids = [
+      ...new Set(records.flatMap((record) => [record.createdByUserId, record.updatedByUserId, record.approvedByUserId, record.retainedByUserId ?? null])),
+    ].filter((userId): userId is number => typeof userId === 'number');
     const actors = ids.length ? await this.core.users(ids) : [];
     return new Map(actors.map((actor) => [actor.id, actor.name]));
   }
@@ -756,6 +838,13 @@ export class PcfRfCountSheetService {
     });
   }
 
+  /** Submitting a count with checks on hand needs the preparer's confirmation that each check is physically held. */
+  private assertChecksOnHandConfirmed(status: PcfRfCountSheetStatus, onHandTotal: number, confirmed: boolean | undefined) {
+    if (status !== PcfRfCountSheetStatus.DRAFT && onHandTotal > 0 && confirmed !== true) {
+      throw new BadRequestException('Confirm that the checks marked on hand are physically held before submitting the count.');
+    }
+  }
+
   /** Pulls the fund's sources at the cutoff and freezes them as the sheet's rows. */
   private async pullSources(
     tx: PrismaWrite,
@@ -766,6 +855,14 @@ export class PcfRfCountSheetService {
   ) {
     const sources = await this.sources.pullForFund(companyId, fund, countedAt, tx);
     const onHand = new Set(onHandKeys.map((key) => key.toUpperCase()));
+    // Only checks released and not yet cleared (encashed) or cancelled at the count time can be on hand (decision 2026-12-02).
+    const eligible = new Set(sources.checks.filter((check) => check.status === 'RELEASED').map((check) => check.key.toUpperCase()));
+    const ineligible = [...onHand].filter((key) => !eligible.has(key));
+    if (ineligible.length) {
+      throw new BadRequestException(
+        `A check marked on hand (${ineligible.join(', ')}) was not released, or was already encashed or cancelled, at the count time. Untick it and save again.`,
+      );
+    }
     const isOnHand = (check: (typeof sources.checks)[number]) => check.status === 'RELEASED' && onHand.has(check.key.toUpperCase());
     return {
       countedAt,

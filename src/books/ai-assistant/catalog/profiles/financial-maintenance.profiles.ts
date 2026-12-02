@@ -27,17 +27,9 @@ export const FinancialMaintenanceProfiles = defineAiModuleProfiles([
     moduleCode: 'FUND',
     name: 'Fund Maintenance',
     area: 'Financial Maintenance',
-    aliases: ['funds', 'fund maintenance', 'revolving fund account', 'fund custodian', 'fund master'],
+    aliases: ['funds', 'fund maintenance', 'revolving fund account', 'fund custodian', 'fund master', 'fund opening', 'existing fund', 'opening balance'],
     summary:
-      'Maintains each petty cash or revolving fund with its one accountable employee custodian, responsibility center and fund account. A new fund waits for funding before use.',
-  },
-  {
-    moduleCode: 'FOPN',
-    name: 'Fund Opening',
-    area: 'Financial Maintenance',
-    aliases: ['fund opening', 'existing fund', 'opening balance', 'fund opening approval'],
-    summary:
-      'Approves the opening position of a petty cash or revolving fund that already operated before setup: actual cash plus outstanding historical vouchers equal the authorized allocation. Approval activates the fund without a payment or journal.',
+      'Maintains each petty cash or revolving fund with its one accountable employee custodian, responsibility center and fund account. A new fund waits for funding before use. A fund that already operated before setup records an approved opening instead: actual cash plus outstanding historical vouchers equal the authorized allocation.',
   },
   {
     moduleCode: 'CTM',

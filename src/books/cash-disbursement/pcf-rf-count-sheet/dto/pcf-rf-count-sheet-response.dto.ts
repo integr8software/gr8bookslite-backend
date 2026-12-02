@@ -26,6 +26,8 @@ export class PcfRfFundCheckDto {
   @ApiProperty() amount!: number;
   @ApiProperty({ enum: ['UNRELEASED', 'RELEASED'], description: 'UNRELEASED is shown only; a RELEASED check counts when it is on hand' })
   status!: 'UNRELEASED' | 'RELEASED';
+  @ApiPropertyOptional({ nullable: true, type: String, description: 'When the check was released to the custodian' }) releasedAt!: string | null;
+  @ApiProperty({ description: 'Earlier approved counts of this fund that reported this check on hand' }) priorOnHandCount!: number;
 }
 
 export class PcfRfOutstandingVoucherDto {
@@ -111,6 +113,13 @@ export class PcfRfCountSheetResponseDto {
   settlementStatus!: 'NOT_REQUIRED' | 'UNSETTLED' | 'PARTIAL' | 'SETTLED';
   @ApiProperty({ description: 'Posted write-off (shortage) or recognition (overage) on the fund account' }) settledAmount!: number;
   @ApiProperty({ type: () => PcfRfCountSheetSettlementDocumentDto, isArray: true }) settlementDocuments!: PcfRfCountSheetSettlementDocumentDto[];
+  @ApiProperty({ description: 'Posted documents in the opposite direction: shortage recovered into the fund or overage excess returned' })
+  restoredAmount!: number;
+  @ApiProperty({ description: 'Recognized overage kept in the fund by an authorized funding adjustment' }) retainedAmount!: number;
+  @ApiProperty({ description: 'Recognized overage neither returned nor retained (excess pending disposition)' }) remainingExcessAmount!: number;
+  @ApiPropertyOptional({ nullable: true, type: String }) retainedAt!: string | null;
+  @ApiPropertyOptional({ nullable: true, type: String }) retainedBy!: string | null;
+  @ApiPropertyOptional({ nullable: true, type: String }) retentionRemarks!: string | null;
   @ApiProperty({ enum: ['DRAFT', 'FOR_APPROVAL', 'APPROVED', 'DISAPPROVED', 'CANCELLED'] }) status!: string;
   @ApiPropertyOptional({ nullable: true, type: Number }) createdByUserId?: number | null;
   @ApiPropertyOptional({ nullable: true, type: Number }) updatedByUserId?: number | null;

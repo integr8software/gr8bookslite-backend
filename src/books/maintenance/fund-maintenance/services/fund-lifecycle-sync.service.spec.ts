@@ -145,12 +145,30 @@ describe('FundLifecycleSyncService spending funds', () => {
 
   it('rejects a release larger than the cash on hand and locks the fund first', async () => {
     const { tx, service } = setup({ fundRow: { status: FundStatus.ACTIVE } });
-    const balance = { lockFund: jest.fn(), getBalance: jest.fn().mockResolvedValue({ expectedCashAmount: 500 }) };
+    const balance = { lockFund: jest.fn(), getBalance: jest.fn().mockResolvedValue({ expectedCashAmount: 500, unencashedCheckAmount: 0 }) };
     const releasing = new FundLifecycleSyncService(balance as never, { createAuditLog: jest.fn() } as never);
     await expect(releasing.assertCashAvailable(tx as never, 7, 1n, 600)).rejects.toThrow('only 500.00 cash on hand');
     await expect(releasing.assertCashAvailable(tx as never, 7, 1n, 500)).resolves.toBeUndefined();
     expect(balance.lockFund).toHaveBeenCalledWith(tx, 1n);
     expect(service).toBeDefined();
+  });
+
+  it('never releases cash still held as an unencashed check (decision 2026-12-02)', async () => {
+    const { tx } = setup({ fundRow: { status: FundStatus.ACTIVE } });
+    const balance = { lockFund: jest.fn(), getBalance: jest.fn().mockResolvedValue({ expectedCashAmount: 10000, unencashedCheckAmount: 10000 }) };
+    const service = new FundLifecycleSyncService(balance as never, {} as never);
+    await expect(service.assertCashAvailable(tx as never, 7, 1n, 1)).rejects.toThrow('10000.00 is still in checks not yet encashed');
+  });
+
+  it('rejects approving a voucher larger than the available amount (QA DEF-09) and locks the fund first', async () => {
+    const balance = { lockFund: jest.fn(), getBalance: jest.fn().mockResolvedValue({ availableAmount: 10000 }) };
+    const service = new FundLifecycleSyncService(balance as never, {} as never);
+    const tx = {};
+    await expect(service.assertReservationAvailable(tx as never, 7, 1n, 10000.01, 'PCV PCV000013')).rejects.toThrow(
+      'The fund has only 10000.00 available; PCV PCV000013 needs 10000.01.',
+    );
+    await expect(service.assertReservationAvailable(tx as never, 7, 1n, 10000, 'PCV PCV000013')).resolves.toBeUndefined();
+    expect(balance.lockFund).toHaveBeenCalledWith(tx, 1n);
   });
 
   it.each([FundStatus.SUSPENDED, FundStatus.FOR_CLOSURE, FundStatus.CLOSED, FundStatus.PENDING])('blocks cash release from a %s fund', async (status) => {
@@ -167,7 +185,7 @@ describe('FundLifecycleSyncService spending funds', () => {
     const lock = new Promise<void>((resolve) => {
       unlock = resolve;
     });
-    const balance = { lockFund: jest.fn(() => lock), getBalance: jest.fn().mockResolvedValue({ expectedCashAmount: 100 }) };
+    const balance = { lockFund: jest.fn(() => lock), getBalance: jest.fn().mockResolvedValue({ expectedCashAmount: 100, unencashedCheckAmount: 0 }) };
     const service = new FundLifecycleSyncService(balance as never, {} as never);
     const release = service.assertCashAvailable(tx as never, 7, 1n, 100);
     expect(balance.getBalance).not.toHaveBeenCalled();
@@ -380,6 +398,55 @@ describe('FundLifecycleSyncService fund documents', () => {
       ['a balanced sheet', { sheet: { ...shortageSheet, countResult: 'BALANCED', overShortAmount: 0 } }, 'nothing to settle'],
     ])('rejects %s', async (_label, options, message) => {
       await expect(check(documents({ receiptRow: settlementRow, ...options }))).rejects.toThrow(message);
+    });
+
+    describe('overage (decision 2026-12-02)', () => {
+      const overageSheet = {
+        ...shortageSheet,
+        countResult: 'OVERAGE',
+        overShortAmount: 500,
+        fund: { fundAccountId: 77n, fundCode: 'PCF-1', cashOverShortAccountId: 55n },
+      };
+      // Fund account effects by document; the Cash Over and Short account (55) gets `overShortCredit` from AR 3.
+      function overage(fundEffects: Record<string, number>, options: { overShortCredit?: number; sheet?: object } = {}) {
+        const ctx = documents({ receiptRow: settlementRow, sheet: { ...overageSheet, ...options.sheet }, settlementEffects: fundEffects });
+        const balance = (ctx.service as unknown as { fundBalance: { documentAccountEffects: jest.Mock } }).fundBalance;
+        balance.documentAccountEffects.mockImplementation(async (_client: unknown, _companyId: number, accountId: bigint) =>
+          accountId === 55n ? new Map([['AR:3', -(options.overShortCredit ?? 0)]]) : new Map(Object.entries(fundEffects)),
+        );
+        return ctx;
+      }
+
+      it('recognizes an overage only as Dr Fund / Cr the configured Cash Over and Short account', async () => {
+        await expect(check(overage({ 'AR:3': 500 }, { overShortCredit: 500 }))).resolves.toBeUndefined();
+        await expect(check(overage({ 'AR:3': 500 }))).rejects.toThrow("must credit the fund's Cash Over and Short account");
+        const unset = overage({ 'AR:3': 500 }, { sheet: { fund: { fundAccountId: 77n, fundCode: 'PCF-1', cashOverShortAccountId: null } } });
+        await expect(check(unset)).rejects.toThrow('Set the Cash Over and Short account of fund PCF-1');
+      });
+
+      it('returns excess only up to the posted recognition less the amount kept in the fund', async () => {
+        const recognized = (ctx: ReturnType<typeof overage>) =>
+          ctx.tx.journalVoucher.findMany.mockResolvedValue([{ id: 4n, transactionNo: 'JV-4', status: 'POSTED' }] as never);
+        const partial = overage({ 'AR:3': -200, 'JV:4': 500 });
+        recognized(partial);
+        await expect(check(partial)).resolves.toBeUndefined();
+        const kept = overage({ 'AR:3': -200, 'JV:4': 500 }, { sheet: { retainedExcessAmount: 400 } });
+        recognized(kept);
+        await expect(check(kept)).rejects.toThrow('cannot exceed the 100.00 overage already recognized and not retained');
+      });
+
+      it('tracks returned, kept and pending excess', async () => {
+        const ctx = overage({ 'AR:3': -200, 'JV:4': 500 }, { sheet: { retainedExcessAmount: 100 } });
+        ctx.tx.acknowledgementReceipt.findMany.mockResolvedValue([{ id: 3n, transactionNo: 'AR-1', status: 'POSTED' }] as never);
+        ctx.tx.journalVoucher.findMany.mockResolvedValue([{ id: 4n, transactionNo: 'JV-4', status: 'POSTED' }] as never);
+        await expect(ctx.service.getCountSheetSettlement(ctx.tx as never, 7, { ...overageSheet, retainedExcessAmount: 100 })).resolves.toMatchObject({
+          status: 'SETTLED',
+          settledAmount: 500,
+          restoredAmount: 200,
+          retainedAmount: 100,
+          remainingExcessAmount: 200,
+        });
+      });
     });
 
     it('derives SETTLED from posted write-offs only', async () => {

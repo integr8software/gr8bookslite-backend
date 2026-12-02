@@ -27,12 +27,24 @@ export type CountSheetSettlementStatus = 'NOT_REQUIRED' | 'UNSETTLED' | 'PARTIAL
 export type CountSheetSettlementDocument = { type: FundLinkedDocumentType; module: string; id: string; documentNo: string; status: string; amount: number };
 export type CountSheetSettlement = {
   documents: CountSheetSettlementDocument[];
-  /** Posted write-off (shortage) or recognition (overage) on the fund account. */
+  /** Posted write-off (shortage) or recognition (overage) on the fund account: the accounting settlement. */
   settledAmount: number;
   varianceAmount: number;
   status: CountSheetSettlementStatus;
+  /** Posted documents in the opposite direction: shortage cash recovered into the fund, or overage excess returned. */
+  restoredAmount: number;
+  /** Recognized overage kept in the fund by an authorized funding adjustment. */
+  retainedAmount: number;
+  /** Recognized overage neither returned nor retained (excess pending disposition); 0 for a shortage. */
+  remainingExcessAmount: number;
 };
-type SettlementSheet = { id: bigint; countResult: string | null; overShortAmount: Prisma.Decimal | number; fund: { fundAccountId: bigint } | null };
+type SettlementSheet = {
+  id: bigint;
+  countResult: string | null;
+  overShortAmount: Prisma.Decimal | number;
+  retainedExcessAmount?: Prisma.Decimal | number | null;
+  fund: { fundAccountId: bigint } | null;
+};
 type LinkedDocument = {
   companyId: number;
   transactionNo: string;
@@ -390,12 +402,27 @@ export class FundLifecycleSyncService {
       return;
     }
     const where = { id: documentId };
-    const select = { transactionNo: true, fund: { select: { fundCode: true, status: true } } } as const;
+    const select = { transactionNo: true, companyId: true, fundId: true, amount: true, fund: { select: { fundCode: true, status: true } } } as const;
     const voucher = type === 'PCV' ? await tx.pettyCashVoucher.findUnique({ where, select }) : await tx.revolvingFund.findUnique({ where, select });
     if (voucher?.fund && voucher.fund.status !== FundStatus.ACTIVE) {
       throw new BadRequestException(
         `Fund ${voucher.fund.fundCode} is ${this.statusLabel(voucher.fund.status)}: ${type} ${voucher.transactionNo} cannot be approved.`,
       );
+    }
+    if (voucher?.fundId) {
+      await this.assertReservationAvailable(tx, voucher.companyId, voucher.fundId, Number(voucher.amount), `${type} ${voucher.transactionNo}`);
+    }
+  }
+
+  /**
+   * Rejects approving a PCV/RF its fund cannot cover: an approved voucher reserves the fund's available cash.
+   * Call before the voucher becomes APPROVED, so the balance does not count it yet.
+   */
+  async assertReservationAvailable(tx: Prisma.TransactionClient, companyId: number, fundId: bigint, amount: number, label: string) {
+    await this.fundBalance.lockFund(tx, fundId);
+    const balance = await this.fundBalance.getBalance(companyId, fundId, { client: tx });
+    if (roundMoney(amount) > balance.availableAmount) {
+      throw new BadRequestException(`The fund has only ${balance.availableAmount.toFixed(2)} available; ${label} needs ${roundMoney(amount).toFixed(2)}.`);
     }
   }
 
@@ -418,8 +445,11 @@ export class FundLifecycleSyncService {
       throw new BadRequestException(`The release time cannot be before the fund opening cutoff of ${opening.transactionNo}.`);
     }
     const balance = await this.fundBalance.getBalance(companyId, fundId, { client: tx });
-    if (amount > balance.expectedCashAmount) {
-      throw new BadRequestException(`The fund has only ${balance.expectedCashAmount.toFixed(2)} cash on hand; this voucher needs ${amount.toFixed(2)}.`);
+    // A check the custodian holds is not cash until it is encashed (decision 2026-12-02).
+    const cashOnHand = roundMoney(balance.expectedCashAmount - balance.unencashedCheckAmount);
+    if (amount > cashOnHand) {
+      const held = balance.unencashedCheckAmount > 0 ? ` (${balance.unencashedCheckAmount.toFixed(2)} is still in checks not yet encashed)` : '';
+      throw new BadRequestException(`The fund has only ${cashOnHand.toFixed(2)} cash on hand${held}; this voucher needs ${amount.toFixed(2)}.`);
     }
   }
 
@@ -462,7 +492,8 @@ export class FundLifecycleSyncService {
   ): Promise<CountSheetSettlement> {
     const varianceAmount = roundMoney(Math.abs(Number(sheet.overShortAmount)));
     const isVariance = sheet.countResult === 'SHORTAGE' || sheet.countResult === 'OVERAGE';
-    if (!isVariance || !sheet.fund) return { documents: [], settledAmount: 0, varianceAmount: isVariance ? varianceAmount : 0, status: 'NOT_REQUIRED' };
+    const none = { documents: [], settledAmount: 0, restoredAmount: 0, retainedAmount: 0, remainingExcessAmount: 0 };
+    if (!isVariance || !sheet.fund) return { ...none, varianceAmount: isVariance ? varianceAmount : 0, status: 'NOT_REQUIRED' };
     const where = { companyId, pcfRfCountSheetId: sheet.id };
     const select = { id: true, transactionNo: true, status: true } as const;
     const [officialReceipts, collectionReceipts, acknowledgementReceipts, journalVouchers] = await Promise.all([
@@ -492,9 +523,13 @@ export class FundLifecycleSyncService {
       amount: effects.get(`${type}:${row.id.toString()}`) ?? 0,
     }));
     const direction = sheet.countResult === 'SHORTAGE' ? -1 : 1;
-    const settledAmount = roundMoney(documents.filter((doc) => doc.status === 'POSTED').reduce((total, doc) => total + Math.max(0, direction * doc.amount), 0));
+    const posted = documents.filter((doc) => doc.status === 'POSTED');
+    const settledAmount = roundMoney(posted.reduce((total, doc) => total + Math.max(0, direction * doc.amount), 0));
+    const restoredAmount = roundMoney(posted.reduce((total, doc) => total + Math.max(0, -direction * doc.amount), 0));
+    const retainedAmount = direction > 0 ? roundMoney(Number(sheet.retainedExcessAmount ?? 0)) : 0;
+    const remainingExcessAmount = direction > 0 ? Math.max(0, roundMoney(settledAmount - restoredAmount - retainedAmount)) : 0;
     const status: CountSheetSettlementStatus = settledAmount >= varianceAmount ? 'SETTLED' : settledAmount > 0 ? 'PARTIAL' : 'UNSETTLED';
-    return { documents, settledAmount, varianceAmount, status };
+    return { documents, settledAmount, varianceAmount, status, restoredAmount, retainedAmount, remainingExcessAmount };
   }
 
   private async loadLinkedDocument(tx: Prisma.TransactionClient, type: FundLinkedDocumentType, id: bigint): Promise<LinkedDocument | null> {
@@ -590,7 +625,8 @@ export class FundLifecycleSyncService {
         overShortAmount: true,
         currencyCode: true,
         countedAt: true,
-        fund: { select: { fundAccountId: true } },
+        retainedExcessAmount: true,
+        fund: { select: { fundAccountId: true, fundCode: true, cashOverShortAccountId: true } },
       },
     });
     if (!sheet) throw new BadRequestException('Select a valid count sheet.');
@@ -613,6 +649,15 @@ export class FundLifecycleSyncService {
       settlement.documents.filter((doc) => doc.status === 'POSTED').reduce((total, doc) => total + Math.max(0, direction * doc.amount), 0),
     );
     const label = sheet.countResult === 'SHORTAGE' ? 'shortage' : 'overage';
+    // Decision 2026-12-02: a genuine overage is recognized as Dr Fund / Cr the fund's configured Cash Over and Short account.
+    if (direction > 0 && self.amount > 0) {
+      const accountId = sheet.fund.cashOverShortAccountId;
+      if (!accountId) throw new BadRequestException(`Set the Cash Over and Short account of fund ${sheet.fund.fundCode} before recognizing an overage.`);
+      const effects = await this.fundBalance.documentAccountEffects(tx, document.companyId, accountId, [{ type, id: documentId }]);
+      if (roundMoney(-(effects.get(`${type}:${documentId.toString()}`) ?? 0)) < self.amount) {
+        throw new BadRequestException(`An overage of count sheet ${sheet.sheetNo} must credit the fund's Cash Over and Short account.`);
+      }
+    }
     // A later approved count already carries this sheet's unsettled variance: writing it off here as well would adjust the fund twice.
     if (direction * self.amount > 0) {
       const newer = await tx.pcfRfCountSheet.findFirst({
@@ -631,12 +676,14 @@ export class FundLifecycleSyncService {
     if (resolving > settlement.varianceAmount) {
       throw new BadRequestException(`The settlements of count sheet ${sheet.sheetNo} exceed its ${settlement.varianceAmount.toFixed(2)} ${label}.`);
     }
-    const restorationLimit = direction * self.amount < 0 ? postedResolving : resolving;
+    // Retained excess became part of the allocation, so it can no longer be returned as excess.
+    const retained = direction > 0 ? roundMoney(Number(sheet.retainedExcessAmount ?? 0)) : 0;
+    const restorationLimit = roundMoney((direction * self.amount < 0 ? postedResolving : resolving) - retained);
     if (reversing > restorationLimit) {
       throw new BadRequestException(
         sheet.countResult === 'SHORTAGE'
           ? `Cash restored to the fund cannot exceed the ${restorationLimit.toFixed(2)} shortage already settled.`
-          : `Excess returned from the fund cannot exceed the ${restorationLimit.toFixed(2)} overage already recognized.`,
+          : `Excess returned from the fund cannot exceed the ${restorationLimit.toFixed(2)} overage already recognized and not retained.`,
       );
     }
   }

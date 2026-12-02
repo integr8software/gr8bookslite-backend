@@ -51,14 +51,14 @@ The module was still in development on branch `FEAT/CountSheet-CA`, so its branc
 - **Fund** `fundId` is required on create and update (decision 2026-11-28). It must be of the sheet's fund type and in the company; a `PENDING` fund is rejected. Fund code and name are snapshotted.
 - **Custodian, responsibility center and currency** come from the fund on every editable save. The DTO still accepts `custodianPartyId` and `responsibilityCenterId` but ignores them. `GET custodian-default` is kept but the form no longer calls it.
 - **Authorized fund amount** = the fund's received funding as of the count cutoff (`FundBalanceService.getBalance(..., { asOf })`). The client value is ignored.
-- **Date of Count / Time of Count** (`countDate`, `countTime`) record when the physical cash count took place. Together they give the cutoff `countedAt` (Asia/Manila), stored on the sheet. Time of Count is validated as 24-hour `HH:mm`; new sheets default to `08:00` (8:00 AM) in the form and the database. Responses normalize older text when it can be read.
+- **Date of Count / Time of Count** (`countDate`, `countTime`) record when the physical cash count took place. Together they give the cutoff `countedAt` (Asia/Manila), stored on the sheet. The cutoff includes the whole count minute (`HH:mm:59.999`, decision 2026-12-02): documents carry seconds, so a count at 07:46 includes a receipt posted at 07:46:12. The current minute is not "in the future". Sheets saved before this decision keep their `HH:mm:00` cutoff. Time of Count is validated as 24-hour `HH:mm`; new sheets default to `08:00` (8:00 AM) in the form and the database. Responses normalize older text when it can be read.
 - **Open** is the frontend label of a new, unsaved sheet, as in Petty Cash Voucher. It is not stored: the first save creates a `DRAFT` (or submits it).
 - **Statuses** `DRAFT`, `FOR_APPROVAL`, `APPROVED`, `DISAPPROVED`, `CANCELLED`:
   - A save sends `status` `DRAFT` or `FOR_APPROVAL`. Submitting becomes `FOR_APPROVAL` when PRCS has an active approval rule with approvers, otherwise `APPROVED` immediately with the submitter as approver.
   - Only `DRAFT` and `DISAPPROVED` sheets can be updated. Only `DRAFT` sheets can be deleted.
   - The first submit assigns the final sheet number; a recalled or disapproved sheet keeps it.
   - `PATCH :id/status`: `DRAFT` from For Approval or Disapproved (UPDATE); `CANCELLED` from For Approval, Approved or Disapproved (CANCEL; a Draft is deleted instead); `DRAFT` from Cancelled (UNCANCEL). An Approved sheet can only be cancelled (decision 2026-11-28). Approve and disapprove are only in Approval Management.
-- **Same custodian and date:** `GET duplicates?fundType&custodianPartyId&countDate&excludeId` returns For Approval and Saved sheets of that fund type, custodian and date. It is a warning only; saving is never blocked.
+- **Same fund and date:** `GET duplicates?fundType&fundId&countDate&excludeId` returns For Approval and Approved sheets of that fund type, fund and date. It matches the fund, not the custodian, because one custodian can hold several funds (QA RISK-07, 2026-12-02). It is a warning only; saving is never blocked.
 - **Signatories** are not stored. The customized report fills `preparedByName` (creator), `approvedByName` (approver) and leaves `witnessedByName` blank.
 - **Denominations** come from `currency_denominations`, which is reference data per currency (PHP seeded, bills and coins). Read it through `GET /api/v1/maintenance/currency-denominations`. Quantities are whole numbers of 0 or more, and the amounts are computed by the server.
 - **Sources** (`GET sources?fundId&countDate&countTime`, `PcfRfCountSheetSourcesService.pullForFund`) only read documents of that fund; matching the custodian is not enough:
@@ -93,6 +93,7 @@ The module was still in development on branch `FEAT/CountSheet-CA`, so its branc
 - `pcf-rf-count-sheet.service.spec.ts` (per-type numbering, fund selection and snapshots, imprest totals and count result, checks on hand, approval-aware submit, edit/delete locks, status actions, duplicates, audit, count time)
 - `src/books/system-administration/approval-management/approval-management.service.spec.ts` (`PCF/RF Count Sheet` block)
 - `services/pcf-rf-count-sheet-sources.service.spec.ts` (fund-only sources, cutoff, FIFO receipt allocation, cleared checks)
+- `pcf-rf-count-sheet.service.spec.ts` (inclusive count minute; current minute is not in the future)
 - `mappers/pcf-rf-count-sheet.mapper.spec.ts`
 - `src/books/cash-disbursement/disbursement-voucher/utils/disbursement-voucher-checks.util.spec.ts`
 - `src/books/cash-disbursement/disbursement-voucher/services/disbursement-voucher-check-release.service.spec.ts`
@@ -117,3 +118,17 @@ A new count reconciles physical cash + outstanding vouchers + checks on hand aga
 - The response exposes `fundAccountingMethod`. The form shows the method. For `FLUCTUATING` it also shows the physical position: expected cash and physical cash plus checks on hand.
 - The printed report keeps the imprest layout; its variance is identical.
 - Test: the equivalence cases in `pcf-rf-count-sheet.service.spec.ts`.
+
+## Overage disposition, shortage recovery and check encashment (decision 2026-12-02, Petty Cash QA follow-up)
+
+- **Overage recognition:** Dr Fund account / Cr the fund's configured **Cash Over and Short** account (`funds.cash_over_short_account_id`, a revenue or expense posting account set in Fund Maintenance). `checkSettlement` rejects a recognition when the account is not set or not credited. Recognition never raises the authorized allocation.
+- **Excess pending disposition:** recognized overage that is neither returned nor retained stays in expected cash but is excluded from `availableAmount` (`excessCashAmount` on the balance). It cannot be spent.
+- **Excess return:** an OR/CR/AR copied from the sheet ("Count Sheet Settlement", return row) posts Dr the receiving cash or bank / Cr Fund account. Full and partial returns are allowed. The limit is the posted recognition less returns (all live receipts) less the retained amount, so neither a duplicate nor an over-return passes. A return never lowers the allocation.
+- **Retention:** `PATCH /pcf-rf-count-sheet/:id/retain-excess { amount, remarks }` (Fund Maintenance update permission) keeps recognized excess in the fund as an authorized funding adjustment. It stores `retained_excess_amount`, `retained_at`, `retained_by_user_id` and `retention_remarks` on the sheet, raises the allocation and moves no cash or GL. `settlementAdjustmentAmount` is net of retentions, so later counts do not count the excess twice. Amount 0 reverses it. Pending returns count against the retainable amount.
+- **Tracking:** the sheet response adds `restoredAmount` (shortage recovered or excess returned), `retainedAmount` and `remainingExcessAmount`. `settlementStatus` stays the accounting settlement (posted recognition or write-off).
+- **Shortage recovery:** after a posted write-off, an OR/CR/AR copied from the sheet posts Dr Fund / Cr the write-off account, up to the posted write-off (existing rule).
+- **Provisional Receipt** has no count sheet link and never settles a sheet.
+- **Check encashment:** encashment is the existing **Cleared** status (labelled "Cleared / Encashed") with its `cleared_at` time. A released funding or replenishment check that is not cleared is held, not cash: `unencashedCheckAmount` is excluded from `availableAmount`, and Release Cash is limited to expected cash less unencashed checks. Funding is still received at release (2026-11-28 rule unchanged), so the fund becomes active and the allocation is unchanged.
+- **Checks on hand:** a key is accepted only for a check released and not cleared or cancelled at the count time (server-side, drafts included). Submitting with checks on hand needs `onHandChecksConfirmed: true`. Sources return `releasedAt` and `priorOnHandCount` so the form warns about old checks (over 30 days) and checks already reported on hand by an earlier approved count. A later approved count never makes a check ineligible by itself.
+- Migration `20261204100000_fund_excess_and_cash_over_short` adds the fund column and the sheet retention columns.
+- Tests: `fund-balance.service.spec.ts` (excess, encashment, retention), `fund-lifecycle-sync.service.spec.ts` (Cash Over and Short rule, return limit with retention, tracking, unencashed release guard), `pcf-rf-count-sheet.service.spec.ts` (confirmation and check eligibility).

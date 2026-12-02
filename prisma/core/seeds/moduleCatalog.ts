@@ -73,7 +73,8 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
     code: 'FUND',
     name: 'Fund Maintenance',
     icon: 'cashOut',
-    type: MaintenanceRegistry,
+    // 'transaction' lists it in Approval Management: its rules approve Existing Fund openings.
+    type: ['maintenance', 'transaction', 'registry'],
   },
   {
     code: 'CTM',
@@ -322,14 +323,6 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
   {
     code: 'PRCS',
     name: 'PCF/RF Count Sheet',
-    icon: 'cashOut',
-    type: Transaction,
-  },
-  {
-    // Existing Fund opening approval (decision 2026-12-01). Prepared in Fund Maintenance (FUND permissions); this
-    // module only scopes its Approval Management rules, so it has no navigation link.
-    code: 'FOPN',
-    name: 'Fund Opening',
     icon: 'cashOut',
     type: Transaction,
   },

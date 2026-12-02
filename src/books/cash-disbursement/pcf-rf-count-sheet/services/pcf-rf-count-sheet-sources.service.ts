@@ -23,6 +23,10 @@ export type PcfRfFundCheck = {
   payee: string;
   amount: number;
   status: PcfRfCheckStatus;
+  /** When the check was released to the custodian (null while unreleased). */
+  releasedAt: string | null;
+  /** Earlier approved counts of this fund that already reported this check on hand (warning: likely encashed). */
+  priorOnHandCount: number;
 };
 
 export type PcfRfOutstandingVoucher = {
@@ -108,14 +112,32 @@ export class PcfRfCountSheetSourcesService {
       include: { details: { orderBy: { lineNumber: 'asc' } }, checkReleases: true },
       orderBy: [{ documentDate: 'asc' }, { transactionNo: 'asc' }],
     });
+    // A check reported on hand again and again was most likely encashed without being marked Cleared (decision 2026-12-02).
+    const priorOnHand = vouchers.length
+      ? await client.pcfRfCountSheetCheck.findMany({
+          where: {
+            isOnHand: true,
+            dvId: { in: vouchers.map((voucher) => voucher.id) },
+            countSheet: { companyId, fundId, deletedAt: null, status: 'APPROVED', countedAt: { lt: cutoff } },
+          },
+          select: { dvId: true, checkNo: true },
+        })
+      : [];
+    const priorCounts = new Map<string, number>();
+    for (const row of priorOnHand) {
+      if (!row.dvId) continue;
+      const key = checkKey(row.dvId, row.checkNo);
+      priorCounts.set(key, (priorCounts.get(key) ?? 0) + 1);
+    }
     const checks: PcfRfFundCheck[] = [];
     for (const voucher of vouchers) {
       for (const check of listDisbursementVoucherChecks(voucher)) {
         const release = voucher.checkReleases.find((row) => normalizeCheckNo(row.checkNo) === normalizeCheckNo(check.checkNo));
         if (release && (atOrBefore(release.clearedAt, cutoff) || (release.status === 'CANCELLED' && atOrBefore(release.cancelledAt, cutoff)))) continue;
         const released = Boolean(release && isCheckReleased(release.status) && atOrBefore(release.releasedAt, cutoff));
+        const key = checkKey(voucher.id, check.checkNo);
         checks.push({
-          key: checkKey(voucher.id, check.checkNo),
+          key,
           dvId: voucher.id.toString(),
           dvNo: voucher.transactionNo,
           date: check.checkDate,
@@ -124,6 +146,8 @@ export class PcfRfCountSheetSourcesService {
           payee: check.payee,
           amount: check.amount,
           status: released ? 'RELEASED' : 'UNRELEASED',
+          releasedAt: released ? (release?.releasedAt?.toISOString() ?? null) : null,
+          priorOnHandCount: priorCounts.get(key) ?? 0,
         });
       }
     }

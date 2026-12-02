@@ -1,5 +1,6 @@
 import { CashVoucherStatus, DisbursementVoucherStatus } from '#gr8neo/prisma/books';
 import { getDisbursementVoucherCheckReleaseState } from '../disbursement-voucher/utils/disbursement-voucher-check-status.util';
+import { listDisbursementVoucherChecks, normalizeCheckNo } from '../disbursement-voucher/utils/disbursement-voucher-checks.util';
 
 /** Payment vouchers whose money reached the payee can only be these statuses. */
 export const ReceivablePaymentVoucherStatuses = {
@@ -29,6 +30,25 @@ export function getDisbursementVoucherReceivedAt(voucher: ReceiptDisbursementVou
   const checks = getDisbursementVoucherCheckReleaseState(voucher);
   if (!checks.requiresChecks) return voucher.postedAt;
   return checks.allReleased ? (checks.lastReleasedAt ?? voucher.postedAt) : null;
+}
+
+/**
+ * When the custodian can spend the money (decision 2026-12-02): a fund check is held, not cash, until it is
+ * encashed, recorded as CLEARED on Payment / Check Release. Cash and transfers are spendable once received.
+ * Returns null while any check is not cleared.
+ */
+export function getDisbursementVoucherEncashedAt(voucher: ReceiptDisbursementVoucher & { checkReleases: Array<{ clearedAt: Date | null }> }): Date | null {
+  const releases = voucher.checkReleases as unknown as Array<{ checkNo: string; status: string; clearedAt: Date | null }>;
+  const receivedAt = getDisbursementVoucherReceivedAt(voucher);
+  if (!receivedAt || !getDisbursementVoucherCheckReleaseState(voucher).requiresChecks) return receivedAt;
+  const checkNos = new Set(listDisbursementVoucherChecks(voucher).map((check) => normalizeCheckNo(check.checkNo)));
+  let encashedAt: Date | null = null;
+  for (const checkNo of checkNos) {
+    const release = releases.find((item) => normalizeCheckNo(item.checkNo) === checkNo);
+    if (release?.status !== 'CLEARED' || !release.clearedAt) return null;
+    if (!encashedAt || release.clearedAt > encashedAt) encashedAt = release.clearedAt;
+  }
+  return encashedAt;
 }
 
 /** True when the money was received at or before the cutoff. */

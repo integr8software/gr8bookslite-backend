@@ -33,6 +33,7 @@ function setup(options: { vouchers?: unknown[]; lines?: unknown[]; received?: Ma
     disbursementVoucher: { findMany: jest.fn().mockResolvedValue(options.dvs ?? []) },
     pettyCashVoucher: { findMany: jest.fn().mockResolvedValue(options.vouchers ?? []) },
     pettyCashReplenishmentDetail: { findMany: jest.fn().mockResolvedValue(options.lines ?? []) },
+    pcfRfCountSheetCheck: { findMany: jest.fn().mockResolvedValue([]) },
   };
   const balance = { getBalance: jest.fn().mockResolvedValue({ authorizedAmount: 10000, receivedByReplenishment: options.received ?? new Map() }) };
   const service = new PcfRfCountSheetSourcesService({ persistence: tx } as never, balance as never);

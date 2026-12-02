@@ -837,6 +837,11 @@ model PcfRfCountSheet {
   countResult              PcfRfCountResult? @map("count_result")
   countPurpose             PcfRfCountPurpose @default(REGULAR) @map("count_purpose")
   incomingCustodianPartyId BigInt?           @map("incoming_custodian_party_id")
+  // Decision 2026-12-02: recognized overage kept in the fund by an authorized funding adjustment (raises the allocation, moves no cash).
+  retainedExcessAmount     Decimal           @default(0) @map("retained_excess_amount") @db.Decimal(18, 2)
+  retainedAt               DateTime?         @map("retained_at") @db.Timestamptz(6)
+  retainedByUserId         Int?              @map("retained_by_user_id")
+  retentionRemarks         String?           @map("retention_remarks") @db.VarChar(500)
 
   incomingCustodianParty  Party?                    @relation("PcfRfCountSheetIncomingCustodian", fields: [incomingCustodianPartyId], references: [id], onDelete: Restrict, map: "pcf_rf_count_sheets_incoming_custodian_party_fkey")
   officialReceipts        OfficialReceipt[]         @relation("OfficialReceiptCountSheet")

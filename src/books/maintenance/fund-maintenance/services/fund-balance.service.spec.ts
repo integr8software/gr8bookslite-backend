@@ -82,6 +82,43 @@ describe('summarizeFundBalance', () => {
     expect(restored).toMatchObject({ authorizedAmount: 10000, expectedCashAmount: 6000 });
   });
 
+  it('keeps a recognized overage out of available cash until it is returned (excess is not spendable)', () => {
+    const base = { funding, spend, replenishmentReceipts: [], replenishments, asOf: at('2026-11-20T00:00:00Z') };
+    const recognized = { amount: 500, receivedAt: at('2026-11-15T01:00:00Z') };
+    expect(summarizeFundBalance({ ...base, adjustments: [recognized] })).toMatchObject({
+      authorizedAmount: 10000,
+      expectedCashAmount: 6500,
+      availableAmount: 6000,
+    });
+    // Partial return of 200: 300 excess remains restricted.
+    const partial = summarizeFundBalance({ ...base, adjustments: [recognized, { amount: -200, receivedAt: at('2026-11-16T01:00:00Z') }] });
+    expect(partial).toMatchObject({ authorizedAmount: 10000, expectedCashAmount: 6300, availableAmount: 6000 });
+    const returned = summarizeFundBalance({ ...base, adjustments: [recognized, { amount: -500, receivedAt: at('2026-11-16T01:00:00Z') }] });
+    expect(returned).toMatchObject({ authorizedAmount: 10000, expectedCashAmount: 6000, availableAmount: 6000 });
+  });
+
+  it('keeps a released funding check out of available cash until it is encashed (cleared)', () => {
+    const base = { funding, spend: [], replenishmentReceipts: [], replenishments: [] };
+    const check = { amount: 10000, receivedAt: at('2026-11-01T01:00:00Z'), encashedAt: at('2026-11-03T01:00:00Z') };
+    const held = summarizeFundBalance({ ...base, funding: [check], asOf: at('2026-11-02T00:00:00Z') });
+    expect(held).toMatchObject({ authorizedAmount: 10000, expectedCashAmount: 10000, unencashedCheckAmount: 10000, availableAmount: 0 });
+    const encashed = summarizeFundBalance({ ...base, funding: [check], asOf: at('2026-11-04T00:00:00Z') });
+    expect(encashed).toMatchObject({ unencashedCheckAmount: 0, availableAmount: 10000 });
+  });
+
+  it('raises the allocation by a retention without counting the excess cash twice', () => {
+    const base = { funding, spend: [], replenishmentReceipts: [], replenishments: [], asOf: at('2026-11-20T00:00:00Z') };
+    const recognized = { amount: 500, receivedAt: at('2026-11-15T01:00:00Z') };
+    const kept = summarizeFundBalance({ ...base, adjustments: [recognized], retentions: [{ amount: 300, receivedAt: at('2026-11-16T01:00:00Z') }] });
+    expect(kept).toMatchObject({
+      authorizedAmount: 10300,
+      expectedCashAmount: 10500,
+      settlementAdjustmentAmount: 200,
+      excessCashAmount: 200,
+      availableAmount: 10300,
+    });
+  });
+
   it('lists only movements that happened by the cutoff, oldest first', () => {
     const movements = listFundMovements({
       funding,

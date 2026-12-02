@@ -11,7 +11,15 @@ import {
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreatePcfRfCountSheetDto } from './dto/create-pcf-rf-count-sheet.dto';
 import { PcfRfCountSheetMapper } from './mappers/pcf-rf-count-sheet.mapper';
-import { buildDenominationRows, computeCountSheetTotals, normalizeCountTime, PcfRfCountSheetService, resolveStatusAction } from './pcf-rf-count-sheet.service';
+import {
+  assertCountedAtNotFuture,
+  buildDenominationRows,
+  computeCountSheetTotals,
+  normalizeCountTime,
+  PcfRfCountSheetService,
+  resolveStatusAction,
+  toCountedAt,
+} from './pcf-rf-count-sheet.service';
 
 jest.mock('../../../common/utils/module-access.util', () => ({
   getActiveCompanyId: jest.fn(() => 7),
@@ -307,6 +315,18 @@ describe('PcfRfCountSheetService', () => {
     expect(create.mock.calls[0][0].data.approvedAt).toBeInstanceOf(Date);
   });
 
+  it('submits checks on hand only when confirmed held and only checks released and not encashed at the count (decision 2026-12-02)', async () => {
+    const { service } = setup({ approvalRule: false });
+    await expect(service.create(user, { ...baseDto, status: 'FOR_APPROVAL', onHandCheckKeys: ['42:000124'] })).rejects.toThrow(
+      'Confirm that the checks marked on hand are physically held',
+    );
+    await expect(
+      service.create(user, { ...baseDto, status: 'FOR_APPROVAL', onHandCheckKeys: ['42:000124'], onHandChecksConfirmed: true }),
+    ).resolves.toBeDefined();
+    // The unreleased check (41) cannot be counted on hand, even in a draft.
+    await expect(service.create(user, { ...baseDto, onHandCheckKeys: ['41:000123'] })).rejects.toThrow('was not released, or was already encashed');
+  });
+
   it('takes the custodian, responsibility center, currency and authorized amount from the fund at the count cutoff', async () => {
     const { service, create, pulled, tx } = setup();
     const attachments = [{ id: 'att-1', name: 'count.pdf', purpose: 'ocr' }];
@@ -315,7 +335,7 @@ describe('PcfRfCountSheetService', () => {
 
     expect(tx.fund.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 1n, companyId: 7, deletedAt: null } }));
     // Date and Time of Count in Manila time is the cutoff.
-    expect(pulled.pullForFund).toHaveBeenCalledWith(7, fundRow, new Date('2026-11-22T14:00:00+08:00'), tx);
+    expect(pulled.pullForFund).toHaveBeenCalledWith(7, fundRow, new Date('2026-11-22T14:00:59.999+08:00'), tx);
     const data = create.mock.calls[0][0].data;
     expect(data).toMatchObject({
       fundId: 1n,
@@ -401,6 +421,57 @@ describe('PcfRfCountSheetService', () => {
     approvedByUserId: null,
   };
 
+  describe('retainExcess (decision 2026-12-02)', () => {
+    const overageSheet = {
+      ...draft,
+      status: 'APPROVED',
+      countResult: 'OVERAGE',
+      overShortAmount: 500,
+      retainedExcessAmount: 0,
+      denominations: [],
+      checks: [],
+      vouchers: [],
+      fund: { fundAccountId: 77n },
+    };
+    function retainSetup(sheet: object = overageSheet) {
+      const ctx = setup({ existing: sheet });
+      (ctx.tx.pcfRfCountSheet as Record<string, unknown>).findFirst = jest.fn().mockResolvedValue(sheet);
+      // Recognized 500, returned 200 (posted), 100 more being returned (draft): 200 can still be kept.
+      const lifecycle = {
+        getCountSheetSettlement: jest.fn().mockResolvedValue({
+          documents: [{ type: 'AR', id: '3', status: 'DRAFT', amount: -100 }],
+          settledAmount: 500,
+          restoredAmount: 200,
+          retainedAmount: 0,
+          remainingExcessAmount: 300,
+          varianceAmount: 500,
+          status: 'SETTLED',
+        }),
+        syncFund: jest.fn(),
+      };
+      const service = new PcfRfCountSheetService({ persistence: ctx.prisma } as never, ctx.coreLookup as never, ctx.pulled as never, lifecycle as never);
+      return { ...ctx, service, lifecycle };
+    }
+
+    it('keeps excess up to the recognized amount not returned or being returned, as a Fund Maintenance update', async () => {
+      const { service, update, lifecycle } = retainSetup();
+      await expect(service.retainExcess(user, '1', { amount: 250 })).rejects.toThrow('Only 200.00 of the recognized overage');
+      await service.retainExcess(user, '1', { amount: 200, remarks: 'Memo 12' });
+      expect(jest.mocked(ensureModuleAction)).toHaveBeenCalledWith(user, 7, 'FUND', PermissionAction.UPDATE, expect.any(String));
+      expect(update.mock.calls.at(-1)[0].data).toMatchObject({ retainedByUserId: 5, retentionRemarks: 'Memo 12' });
+      expect(Number(update.mock.calls.at(-1)[0].data.retainedExcessAmount)).toBe(200);
+      expect(lifecycle.syncFund).toHaveBeenCalled();
+    });
+
+    it('reverses with 0 and refuses a sheet without an approved overage', async () => {
+      const { service, update } = retainSetup({ ...overageSheet, retainedExcessAmount: 200 });
+      await service.retainExcess(user, '1', { amount: 0 });
+      expect(update.mock.calls.at(-1)[0].data).toMatchObject({ retainedAt: null, retainedByUserId: null, retentionRemarks: null });
+      const shortage = retainSetup({ ...overageSheet, countResult: 'SHORTAGE', overShortAmount: -500 });
+      await expect(shortage.service.retainExcess(user, '1', { amount: 100 })).rejects.toThrow('Only the overage of an approved count sheet');
+    });
+  });
+
   it.each(['FOR_APPROVAL', 'APPROVED', 'CANCELLED'])('refuses to edit a %s sheet', async (status) => {
     const { service, update } = setup({ existing: { ...draft, status } });
     await expect(service.update(user, '1', { remarks: 'Changed' })).rejects.toThrow('Only Draft or Disapproved PCF/RF Count Sheets can be edited.');
@@ -413,7 +484,7 @@ describe('PcfRfCountSheetService', () => {
 
     await service.update(user, '1', { remarks: 'Recount' });
 
-    expect(pulled.pullForFund).toHaveBeenCalledWith(7, fundRow, new Date('2026-11-22T14:00:00+08:00'), tx);
+    expect(pulled.pullForFund).toHaveBeenCalledWith(7, fundRow, new Date('2026-11-22T14:00:59.999+08:00'), tx);
     expect(tx.pcfRfCountSheetCheck.createMany.mock.calls[0][0].data).toEqual([
       expect.objectContaining({ checkNo: '000123', isOnHand: false }),
       expect.objectContaining({ checkNo: '000124', isOnHand: true }),
@@ -511,16 +582,16 @@ describe('PcfRfCountSheetService', () => {
     });
   });
 
-  it('lists only submitted sheets of the same fund type, custodian and date as duplicates', async () => {
+  it('lists only submitted sheets of the same fund type, fund and date as duplicates (one custodian can hold several funds)', async () => {
     const { service, prisma } = setup();
     prisma.pcfRfCountSheet.findMany.mockResolvedValue([{ id: 2n, sheetNo: 'PCCS000002', countTime: '9:30 AM', status: 'APPROVED' }]);
 
-    const result = await service.findDuplicates(user, { fundType: 'PETTY_CASH', custodianPartyId: '12', countDate: '2026-11-22', excludeId: '1' });
+    const result = await service.findDuplicates(user, { fundType: 'PETTY_CASH', fundId: '12', countDate: '2026-11-22', excludeId: '1' });
 
     expect(prisma.pcfRfCountSheet.findMany.mock.calls[0][0].where).toMatchObject({
       companyId: 7,
       fundType: 'PETTY_CASH',
-      custodianPartyId: 12n,
+      fundId: 12n,
       countDate: new Date('2026-11-22'),
       status: { in: ['FOR_APPROVAL', 'APPROVED'] },
       id: { not: 1n },
@@ -595,5 +666,22 @@ describe('PCF/RF Count Sheet calculations', () => {
     ['after lunch', 'after lunch'],
   ])('normalizes the count time %s to %s', (input, expected) => {
     expect(normalizeCountTime(input)).toBe(expected);
+  });
+});
+
+describe('Count cutoff (decision 2026-12-02: the count minute is inclusive)', () => {
+  afterEach(() => jest.useRealTimers());
+
+  it('includes a document posted later in the same minute as the count', () => {
+    const cutoff = toCountedAt('2026-12-02', '07:46');
+    expect(cutoff.toISOString()).toBe('2026-12-01T23:46:59.999Z');
+    expect(new Date('2026-12-02T07:46:12+08:00').getTime() <= cutoff.getTime()).toBe(true);
+    expect(new Date('2026-12-02T07:47:00+08:00').getTime() <= cutoff.getTime()).toBe(false);
+  });
+
+  it('accepts a count in the current minute but rejects the next minute', () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-02T07:46:05+08:00'));
+    expect(() => assertCountedAtNotFuture(toCountedAt('2026-12-02', '07:46'))).not.toThrow();
+    expect(() => assertCountedAtNotFuture(toCountedAt('2026-12-02', '07:47'))).toThrow('cannot be in the future');
   });
 });

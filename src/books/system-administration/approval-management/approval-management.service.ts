@@ -3932,6 +3932,8 @@ function getApprovalStateReferenceNo(header: JournalEntryHeaderPayload) {
 function getApprovalModuleScope(referenceType: string) {
   if (referenceType === 'BILL') return 'B';
   if (referenceType === 'SALE') return 'SI';
+  // Fund openings use the Fund Maintenance rules; 'FOPN' is only the approval reference type.
+  if (referenceType === FundOpeningReferenceType) return 'FUND';
   return referenceType;
 }
 

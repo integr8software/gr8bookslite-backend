@@ -20,6 +20,10 @@ export class CreateFundMaintenanceDto {
   @ApiPropertyOptional() @IsOptional() @IsString() projectId?: string;
   @ApiPropertyOptional({ description: 'Defaults to the company base currency' }) @IsOptional() @IsString() @MaxLength(10) currencyCode?: string;
   @ApiProperty({ description: 'Posting chart account debited when the fund is established' }) @IsString() @IsNotEmpty() fundAccountId!: string;
+  @ApiPropertyOptional({ nullable: true, description: 'Revenue or expense posting account credited when a count sheet overage is recognized; empty clears it' })
+  @IsOptional()
+  @IsString()
+  cashOverShortAccountId?: string | null;
   @ApiPropertyOptional({ maxLength: 500 }) @IsOptional() @IsString() @MaxLength(500) remarks?: string;
   @ApiPropertyOptional() @IsOptional() @Transform(({ value }) => toOptionalInt(value)) @IsInt() branchUnitId?: number;
 }

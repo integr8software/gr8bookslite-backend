@@ -30067,10 +30067,10 @@
             }
           },
           {
-            "name": "custodianPartyId",
+            "name": "fundId",
             "required": true,
             "in": "query",
-            "description": "Custodian employee party ID",
+            "description": "Fund ID",
             "schema": {
               "type": "string"
             }
@@ -30457,6 +30457,52 @@
           }
         ],
         "summary": "Recall to Draft, cancel or uncancel a PCF/RF Count Sheet. Approve and disapprove are done in Approval Management.",
+        "tags": [
+          "PCF/RF Count Sheet"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/pcf-rf-count-sheet/{id}/retain-excess": {
+      "patch": {
+        "operationId": "PcfRfCountSheetController_retainExcess_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetainPcfRfCountSheetExcessDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PcfRfCountSheetResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Keep recognized overage in the fund by an authorized funding adjustment (needs Fund Maintenance update permission)",
         "tags": [
           "PCF/RF Count Sheet"
         ]
@@ -39342,17 +39388,6 @@
           "isAcknowledged"
         ]
       },
-      "AnnouncementMessageResponseDto": {
-        "type": "object",
-        "properties": {
-          "message": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "message"
-        ]
-      },
       "ActiveAnnouncementsResponseDto": {
         "type": "object",
         "properties": {
@@ -39365,6 +39400,17 @@
         },
         "required": [
           "announcements"
+        ]
+      },
+      "AnnouncementMessageResponseDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
         ]
       },
       "MasterDefaultRoleModuleItemDto": {
@@ -47566,6 +47612,16 @@
               }
             ]
           },
+          "cashOverShortAccount": {
+            "nullable": true,
+            "description": "Credited when a count sheet overage is recognized",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundMaintenanceAccountResponseDto"
+              }
+            ]
+          },
           "project": {
             "nullable": true,
             "type": "object",
@@ -47664,6 +47720,7 @@
           "custodian",
           "responsibilityCenter",
           "fundAccount",
+          "cashOverShortAccount",
           "project",
           "remarks",
           "activatedAt",
@@ -47841,6 +47898,16 @@
                 "$ref": "#/components/schemas/FundMaintenanceAccountResponseDto"
               }
             ]
+          },
+          "cashOverShortAccount": {
+            "nullable": true,
+            "description": "Credited when a count sheet overage is recognized",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundMaintenanceAccountResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -47854,7 +47921,8 @@
           "branchUnitId",
           "custodian",
           "responsibilityCenter",
-          "fundAccount"
+          "fundAccount",
+          "cashOverShortAccount"
         ]
       },
       "FundMaintenanceOptionsResponseDto": {
@@ -47899,7 +47967,15 @@
           },
           "availableAmount": {
             "type": "number",
-            "description": "Expected cash less reservations"
+            "description": "Expected cash less reservations, excess pending disposition and unencashed checks"
+          },
+          "excessCashAmount": {
+            "type": "number",
+            "description": "Recognized count sheet overage neither returned nor retained (not spendable)"
+          },
+          "unencashedCheckAmount": {
+            "type": "number",
+            "description": "Released funding or replenishment checks not yet encashed (held, not spendable)"
           },
           "outstandingPaidAmount": {
             "type": "number",
@@ -47922,6 +47998,8 @@
           "expectedCashAmount",
           "reservedAmount",
           "availableAmount",
+          "excessCashAmount",
+          "unencashedCheckAmount",
           "outstandingPaidAmount",
           "pendingReplenishmentAmount",
           "pendingReturnAmount"
@@ -48617,6 +48695,11 @@
             "type": "string",
             "description": "Posting chart account debited when the fund is established"
           },
+          "cashOverShortAccountId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Revenue or expense posting account credited when a count sheet overage is recognized; empty clears it"
+          },
           "remarks": {
             "type": "string",
             "maxLength": 500
@@ -48690,6 +48773,11 @@
           "fundAccountId": {
             "type": "string",
             "description": "Posting chart account debited when the fund is established"
+          },
+          "cashOverShortAccountId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Revenue or expense posting account credited when a count sheet overage is recognized; empty clears it"
           },
           "remarks": {
             "type": "string",
@@ -77161,6 +77249,15 @@
             ],
             "type": "string",
             "description": "UNRELEASED is shown only; a RELEASED check counts when it is on hand"
+          },
+          "releasedAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "When the check was released to the custodian"
+          },
+          "priorOnHandCount": {
+            "type": "number",
+            "description": "Earlier approved counts of this fund that reported this check on hand"
           }
         },
         "required": [
@@ -77171,7 +77268,8 @@
           "checkNo",
           "payee",
           "amount",
-          "status"
+          "status",
+          "priorOnHandCount"
         ]
       },
       "PcfRfOutstandingVoucherDto": {
@@ -77653,6 +77751,30 @@
               "$ref": "#/components/schemas/PcfRfCountSheetSettlementDocumentDto"
             }
           },
+          "restoredAmount": {
+            "type": "number",
+            "description": "Posted documents in the opposite direction: shortage recovered into the fund or overage excess returned"
+          },
+          "retainedAmount": {
+            "type": "number",
+            "description": "Recognized overage kept in the fund by an authorized funding adjustment"
+          },
+          "remainingExcessAmount": {
+            "type": "number",
+            "description": "Recognized overage neither returned nor retained (excess pending disposition)"
+          },
+          "retainedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "retainedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "retentionRemarks": {
+            "type": "string",
+            "nullable": true
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -77748,6 +77870,9 @@
           "settlementStatus",
           "settledAmount",
           "settlementDocuments",
+          "restoredAmount",
+          "retainedAmount",
+          "remainingExcessAmount",
           "status",
           "denominations",
           "checks",
@@ -77895,6 +78020,10 @@
               "type": "string"
             }
           },
+          "onHandChecksConfirmed": {
+            "type": "boolean",
+            "description": "The preparer confirms the checks marked on hand are physically held. Required to submit with checks on hand."
+          },
           "responsibilityCenterId": {
             "type": "string",
             "nullable": true,
@@ -78008,6 +78137,10 @@
               "type": "string"
             }
           },
+          "onHandChecksConfirmed": {
+            "type": "boolean",
+            "description": "The preparer confirms the checks marked on hand are physically held. Required to submit with checks on hand."
+          },
           "responsibilityCenterId": {
             "type": "string",
             "nullable": true,
@@ -78067,6 +78200,25 @@
         },
         "required": [
           "status"
+        ]
+      },
+      "RetainPcfRfCountSheetExcessDto": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "number",
+            "minimum": 0,
+            "example": 500,
+            "description": "Total recognized excess kept in the fund (0 reverses the retention)"
+          },
+          "remarks": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Authorization reference or reason"
+          }
+        },
+        "required": [
+          "amount"
         ]
       },
       "PcfRfCountSheetDeleteResponseDto": {

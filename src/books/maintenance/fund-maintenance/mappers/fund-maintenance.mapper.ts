@@ -7,6 +7,7 @@ export const FundInclude = {
   responsibilityCenter: { select: { id: true, code: true, name: true } },
   project: { select: { id: true, projectCode: true, projectName: true } },
   fundAccount: { select: { id: true, accountCode: true, accountTitle: true } },
+  cashOverShortAccount: { select: { id: true, accountCode: true, accountTitle: true } },
 } satisfies Prisma.FundInclude;
 
 export type FundWithRelations = Prisma.FundGetPayload<{ include: typeof FundInclude }>;
@@ -28,6 +29,9 @@ export function mapFundReference(fund: FundWithRelations) {
       name: fund.responsibilityCenter.name,
     },
     fundAccount: { id: fund.fundAccount.id.toString(), code: fund.fundAccount.accountCode, title: fund.fundAccount.accountTitle },
+    cashOverShortAccount: fund.cashOverShortAccount
+      ? { id: fund.cashOverShortAccount.id.toString(), code: fund.cashOverShortAccount.accountCode, title: fund.cashOverShortAccount.accountTitle }
+      : null,
   };
 }
 
