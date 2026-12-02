@@ -14,7 +14,6 @@ import type { AdvanceToSupplierCopyFromTarget } from './dto/get-advance-to-suppl
 import { GetAdvanceToSupplierCopyFromCandidatesQueryDto } from './dto/get-advance-to-supplier-copy-from-candidates-query.dto';
 
 export const AdvanceToSupplierCopySourceLabel = 'Advances to Suppliers';
-const AdvanceToSupplierAllocationLockNamespace = 7092n;
 
 type PrismaWriteClient = BooksPrismaService['persistence'] | Prisma.TransactionClient;
 
@@ -166,9 +165,9 @@ export class AdvanceToSupplierCopySourceService {
     }
 
     const sourceIds = allocations.map((allocation) => allocation.sourceId);
-    for (const sourceId of sourceIds) {
-      await this.lockAdvanceToSupplierAllocation(tx, sourceId);
-    }
+    // Row lock on the advances: their own status change (cancel) takes the same lock.
+    // Writing the row locks it until commit, so a parallel request waits and then re-reads the committed data.
+    await tx.advancesToSupplier.updateMany({ where: { id: { in: sourceIds } }, data: { updatedAt: new Date() } });
 
     const sources = await tx.advancesToSupplier.findMany({ where: { id: { in: sourceIds }, companyId: input.companyId, deletedAt: null } });
     const sourcesById = new Map(sources.map((source) => [source.id.toString(), source]));
@@ -211,11 +210,6 @@ export class AdvanceToSupplierCopySourceService {
         throw new BadRequestException(`ATS ${source.transactionNo} only has ${availableAmount.toFixed(2)} disbursement amount remaining.`);
       }
     }
-  }
-
-  async lockAdvanceToSupplierAllocation(tx: Prisma.TransactionClient, advanceToSupplierId: bigint) {
-    const lockKey = (AdvanceToSupplierAllocationLockNamespace << 31n) + advanceToSupplierId;
-    await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(${lockKey})`);
   }
 
   /** Gross and payable amounts active CV/DV lines consume from each ATS (their advancesToSupplierId), excluding the voucher being saved. */
