@@ -1,5 +1,5 @@
 import { BadRequestException, HttpException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
-import { BillingReturnRequestStatus } from '#gr8neo/prisma/core';
+import { BillingRefundStatus, BillingReturnRequestStatus } from '#gr8neo/prisma/core';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { CorePrismaService } from '../../../prisma/core-prisma.service';
 import { BillingRefundService } from '../../billing/services/billing-refund.service';
@@ -53,7 +53,7 @@ export class MasterRefundRequestsService {
       throw error;
     }
 
-    let linked = false;
+    let linkedRefundId: number | null = null;
     try {
       await this.billingRefundService.refundPayment(
         user,
@@ -71,30 +71,38 @@ export class MasterRefundRequestsService {
                 reviewNotes: dto.reviewNotes,
               },
             });
-            linked = true;
+            linkedRefundId = refundId;
           },
         },
       );
     } catch (error) {
-      // An unknown outcome (500) may still settle as paid, so it continues like a success with refundStatus PENDING.
-      if (!(error instanceof InternalServerErrorException)) {
-        // 4xx (over-balance, PayMongo rejection, payment lookup) means no refund was sent; put the request back for review.
-        if (error instanceof HttpException && error.getStatus() < 500) {
-          await this.prisma.billingReturnRequest.update({
-            where: { id },
-            data: {
-              reviewedAt: null,
-              reviewedByUserId: null,
-              ...(linked ? { status: BillingReturnRequestStatus.PENDING_REVIEW, billingRefundId: null, approvedAmountInCents: null, reviewNotes: null } : {}),
-            },
-          });
-        }
-        // shortcut: any other error leaves the claim held (whether a refund went out is unknown); a super admin must check PayMongo and reset it manually.
+      // 4xx (over-balance, PayMongo rejection, payment lookup) means no refund was sent. Otherwise the linked refund's
+      // status decides: FAILED was released by refundPayment, so it is a definite failure too.
+      const definite =
+        linkedRefundId === null ||
+        (error instanceof HttpException && error.getStatus() < 500) ||
+        (await this.prisma.billingRefund.findUnique({ where: { id: linkedRefundId }, select: { status: true } }))?.status === BillingRefundStatus.FAILED;
+      if (definite) {
+        await this.prisma.billingReturnRequest.update({
+          where: { id },
+          data: {
+            reviewedAt: null,
+            reviewedByUserId: null,
+            ...(linkedRefundId !== null
+              ? { status: BillingReturnRequestStatus.PENDING_REVIEW, billingRefundId: null, approvedAmountInCents: null, reviewNotes: null }
+              : {}),
+          },
+        });
         throw error;
       }
+      // shortcut: a non-HTTP error with the refund still PENDING leaves the claim held (whether money moved is unknown); a super admin must check PayMongo and reset it manually.
+      if (!(error instanceof InternalServerErrorException)) throw error;
+      // An unknown outcome (500) may still settle as paid, so it continues like a success with refundStatus PENDING.
     }
 
     try {
+      // Re-check: the target may have changed during the PayMongo call (e.g. the other admin was removed).
+      await this.targetService.assertReturnable(this.prisma, target);
       await this.targetService.removeTarget(user, target);
     } catch (error) {
       this.logger.error(`Return request ${id} refunded but target removal failed: ${error instanceof Error ? error.message : String(error)}`);

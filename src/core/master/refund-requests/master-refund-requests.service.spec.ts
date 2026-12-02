@@ -62,6 +62,7 @@ describe('MasterRefundRequestsService', () => {
         findUniqueOrThrow: jest.fn(() => Promise.resolve(withIncludes())),
         findMany: jest.fn(() => Promise.resolve([withIncludes()])),
       },
+      billingRefund: { findUnique: jest.fn(({ where }: { where: { id: number } }) => Promise.resolve(refunds.get(where.id) ?? null)) },
       user: { findMany: jest.fn().mockResolvedValue([{ id: 3, name: 'Ana' }]) },
       companyUnit: { findMany: jest.fn().mockResolvedValue([]) },
     };
@@ -209,6 +210,76 @@ describe('MasterRefundRequestsService', () => {
       new BadRequestException('This request is no longer pending review.'),
     );
     expect(refundPayment).not.toHaveBeenCalled();
+  });
+
+  it('approve reverts when the refund is marked FAILED and an ISE is thrown', async () => {
+    const created = createService({
+      refundPayment: async (onReserved) => {
+        created.refunds.set(55, { status: BillingRefundStatus.PENDING });
+        await onReserved(55);
+        // e.g. PAYMONGO_SECRET_KEY missing during the payment-intent lookup: refundPayment marks the row FAILED, then rethrows.
+        created.refunds.set(55, { status: BillingRefundStatus.FAILED });
+        throw new InternalServerErrorException('PAYMONGO_SECRET_KEY is not configured.');
+      },
+    });
+    await expect(created.service.approve(superAdmin, 70, { amountInCents: 4000 })).rejects.toBeInstanceOf(InternalServerErrorException);
+    expect(created.row).toMatchObject({
+      status: BillingReturnRequestStatus.PENDING_REVIEW,
+      billingRefundId: null,
+      approvedAmountInCents: null,
+      reviewedAt: null,
+      reviewedByUserId: null,
+    });
+    expect(created.targets.removeTarget).not.toHaveBeenCalled();
+  });
+
+  it('approve reverts when a non-HTTP error follows a FAILED refund', async () => {
+    const created = createService({
+      refundPayment: async (onReserved) => {
+        created.refunds.set(55, { status: BillingRefundStatus.PENDING });
+        await onReserved(55);
+        created.refunds.set(55, { status: BillingRefundStatus.FAILED });
+        throw new TypeError('fetch failed');
+      },
+    });
+    await expect(created.service.approve(superAdmin, 70, { amountInCents: 4000 })).rejects.toBeInstanceOf(TypeError);
+    expect(created.row).toMatchObject({ status: BillingReturnRequestStatus.PENDING_REVIEW, billingRefundId: null, reviewedAt: null });
+    expect(created.targets.removeTarget).not.toHaveBeenCalled();
+  });
+
+  it('approve releases the claim when an error is thrown before the refund was reserved', async () => {
+    const { service, row, targets } = createService({ refundPayment: () => Promise.reject(new TypeError('connection reset')) });
+    await expect(service.approve(superAdmin, 70, { amountInCents: 4000 })).rejects.toBeInstanceOf(TypeError);
+    expect(row).toMatchObject({ status: BillingReturnRequestStatus.PENDING_REVIEW, reviewedAt: null, reviewedByUserId: null });
+    expect(targets.removeTarget).not.toHaveBeenCalled();
+  });
+
+  it('approve keeps the claim when a non-HTTP error follows a still-PENDING refund', async () => {
+    const created = createService({
+      refundPayment: async (onReserved) => {
+        created.refunds.set(55, { status: BillingRefundStatus.PENDING });
+        await onReserved(55);
+        throw new Error('db write failed after PayMongo');
+      },
+    });
+    await expect(created.service.approve(superAdmin, 70, { amountInCents: 4000 })).rejects.toThrow('db write failed after PayMongo');
+    expect(created.row).toMatchObject({ status: BillingReturnRequestStatus.APPROVED, billingRefundId: 55, reviewedByUserId: superAdmin.id });
+    expect(created.targets.removeTarget).not.toHaveBeenCalled();
+  });
+
+  it('approve does not remove the last admin when the re-check fails after the refund', async () => {
+    const assertReturnable = jest
+      .fn()
+      .mockResolvedValueOnce({ label: 'Ana' })
+      .mockRejectedValueOnce(new BadRequestException('Cannot remove the last company admin.'));
+    const { service, row, targets } = createService({ assertReturnable });
+    await expect(service.approve(superAdmin, 70, { amountInCents: 4000 })).rejects.toThrow(
+      new InternalServerErrorException('Refund issued but the item could not be removed; remove it manually.'),
+    );
+    expect(assertReturnable).toHaveBeenCalledTimes(2);
+    expect(targets.removeTarget).not.toHaveBeenCalled();
+    expect(row).toMatchObject({ status: BillingReturnRequestStatus.APPROVED, billingRefundId: 55 });
+    expect(Logger.prototype.error).toHaveBeenCalled();
   });
 
   it('approve keeps APPROVED and asks for manual removal when removeTarget fails after the refund', async () => {
