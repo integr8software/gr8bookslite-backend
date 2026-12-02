@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { CreditMemoStatus, Prisma } from '#gr8neo/prisma/books';
 import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
@@ -6,6 +7,7 @@ import { CreditMemoService } from './credit-memo.service';
 import { CreditMemoAccountingService } from './services/credit-memo-accounting.service';
 
 type CreditMemoServiceInternals = {
+  assertStatusTransition: (currentStatus: CreditMemoStatus, targetStatus: CreditMemoStatus) => void;
   getJournalEntryStatus: (status: CreditMemoStatus) => string;
   resolveNextJournalEntryNo: (tx: Prisma.TransactionClient, companyId: number) => Promise<bigint>;
 };
@@ -16,6 +18,23 @@ describe('CreditMemoService', () => {
     {} as CompanyCurrencyService,
     {} as CreditMemoAccountingService,
   ) as unknown as CreditMemoServiceInternals;
+
+  describe('assertStatusTransition', () => {
+    it('rejects any change from Posted so a posted memo is never un-posted without a reversal', () => {
+      for (const target of [CreditMemoStatus.DRAFT, CreditMemoStatus.FOR_APPROVAL, CreditMemoStatus.DISAPPROVED, CreditMemoStatus.CANCELLED]) {
+        expect(() => service.assertStatusTransition(CreditMemoStatus.POSTED, target)).toThrow(BadRequestException);
+      }
+    });
+
+    it('allows the approval and cancellation flow before posting', () => {
+      expect(() => service.assertStatusTransition(CreditMemoStatus.FOR_APPROVAL, CreditMemoStatus.POSTED)).not.toThrow();
+      expect(() => service.assertStatusTransition(CreditMemoStatus.FOR_APPROVAL, CreditMemoStatus.DISAPPROVED)).not.toThrow();
+      expect(() => service.assertStatusTransition(CreditMemoStatus.FOR_APPROVAL, CreditMemoStatus.CANCELLED)).not.toThrow();
+      expect(() => service.assertStatusTransition(CreditMemoStatus.CANCELLED, CreditMemoStatus.DRAFT)).not.toThrow();
+      expect(() => service.assertStatusTransition(CreditMemoStatus.CANCELLED, CreditMemoStatus.FOR_APPROVAL)).toThrow(BadRequestException);
+      expect(() => service.assertStatusTransition(CreditMemoStatus.DRAFT, CreditMemoStatus.POSTED)).toThrow(BadRequestException);
+    });
+  });
 
   describe('getJournalEntryStatus', () => {
     it('maps credit memo status to corresponding journal entry status string', () => {

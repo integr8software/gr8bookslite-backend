@@ -1,12 +1,17 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import { CreatePurchaseRequestDto } from './dto/create-purchase-request.dto';
 import { AnalyzePurchaseRequestImportDto, AnalyzePurchaseRequestImportResponseDto } from './dto/analyze-purchase-request-import.dto';
 import { GetPurchaseRequestListQueryDto } from './dto/get-purchase-request-list-query.dto';
-import { PurchaseRequestContainerResponseDto, PurchaseRequestListResponseDto, PurchaseRequestTypesResponseDto } from './dto/purchase-request-response.dto';
+import {
+  PurchaseRequestContainerResponseDto,
+  PurchaseRequestListResponseDto,
+  PurchaseRequestRequestorContextResponseDto,
+  PurchaseRequestTypesResponseDto,
+} from './dto/purchase-request-response.dto';
 import { UpdatePurchaseRequestDto } from './dto/update-purchase-request.dto';
 import { UpdatePurchaseRequestStatusDto } from './dto/update-purchase-request-status.dto';
 import { PurchaseRequestService } from './purchase-request.service';
@@ -44,6 +49,14 @@ export class PurchaseRequestController {
   @ApiOkResponse({ description: 'Purchase request types retrieved.', type: PurchaseRequestTypesResponseDto })
   findPurchaseTypes(@CurrentUser() user: AuthUser) {
     return this.purchaseRequestService.findPurchaseTypes(user);
+  }
+
+  @Get('requestor-context')
+  @ApiOperation({ summary: 'Get the default Requestor and override rule for a new purchase request' })
+  @ApiQuery({ name: 'branchUnitId', required: false, type: Number })
+  @ApiOkResponse({ description: 'Requestor context retrieved.', type: PurchaseRequestRequestorContextResponseDto })
+  getRequestorContext(@CurrentUser() user: AuthUser, @Query('branchUnitId') branchUnitId?: string) {
+    return this.purchaseRequestService.getRequestorContext(user, branchUnitId ? Number(branchUnitId) : undefined);
   }
 
   @Get(':id/approval-history')

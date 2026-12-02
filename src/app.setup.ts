@@ -10,6 +10,13 @@ import { GlobalExceptionFilter } from './common/filters/global-exception.filter'
 export function configureApp(app: INestApplication) {
   const configService = app.get(ConfigService);
 
+  const captureRawBody = (request: Request, _response: Response, buffer: Buffer) => {
+    (request as Request & { rawBody?: Buffer }).rawBody = buffer;
+  };
+  app.use('/api/v1/purchasing/purchase-request', express.json({ limit: '15mb', verify: captureRawBody }));
+  app.use(express.json({ verify: captureRawBody }));
+  app.use(express.urlencoded({ extended: true, verify: captureRawBody }));
+
   configureVpsStorageStaticServing(app, configService);
   app.enableCors(createCorsOptions(configService));
   app.use(applySecurityHeaders as NestMiddleware['use']);
@@ -78,7 +85,7 @@ function configureVpsStorageStaticServing(app: INestApplication, configService: 
   );
 }
 
-function createCorsOptions(configService: ConfigService): CorsOptions {
+export function parseCorsAllowedOrigins(configService: ConfigService): string[] {
   const port = configService.get<string>('PORT', '3000');
   const appEnv = configService.get<string>('APP_ENV', 'local');
   const corsAllowedOrigins = (configService.get<string>('CORS_ALLOWED_ORIGINS') ?? '')
@@ -95,6 +102,12 @@ function createCorsOptions(configService: ConfigService): CorsOptions {
     allowedOrigins.add('http://localhost:3001');
     allowedOrigins.add('http://127.0.0.1:3001');
   }
+
+  return [...allowedOrigins];
+}
+
+function createCorsOptions(configService: ConfigService): CorsOptions {
+  const allowedOrigins = new Set(parseCorsAllowedOrigins(configService));
 
   return {
     origin: (origin, callback) => {

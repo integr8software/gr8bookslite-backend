@@ -1,4 +1,4 @@
-import { BillingInvoiceStatus, BillingStatus, BillingStatementStatus, CollectionReceiptStatus, Prisma } from '#gr8neo/prisma/books';
+import { BillingInvoiceStatus, BillingStatus, BillingStatementStatus, CollectionReceiptStatus, Prisma, ServiceInvoiceStatus } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
 import type { BooksPrismaService } from '../../../../prisma/books-prisma.service';
@@ -67,6 +67,47 @@ describe('CollectionReceiptCopySourceService', () => {
     );
   });
 
+  it('copies only the unpaid balance of a posted Service Invoice and links its Service Quotation', async () => {
+    const findMany = jest.fn().mockResolvedValue([
+      {
+        id: 50n,
+        companyId: 1,
+        branchUnitId: 7,
+        transactionNo: 'SVI-50',
+        invoiceNo: null,
+        referenceNo: 'SQS-10',
+        documentDate: new Date('2026-11-01T00:00:00.000Z'),
+        partyId: 3n,
+        partyCodeSnapshot: 'CUST-3',
+        partyNameSnapshot: 'Acme',
+        currencyCode: 'PHP',
+        exchangeRate: new Prisma.Decimal(1),
+        grossAmount: new Prisma.Decimal(100),
+        receivableAccount: { accountCode: 'AR-TRADE', accountTitle: 'Accounts Receivable - Trade' },
+        remarks: null,
+        details: [],
+      },
+    ]);
+    const prisma = {
+      serviceInvoice: { findMany },
+      collectionReceipt: { findMany: jest.fn().mockResolvedValue([{ details: [{ referenceNo: 'SVI-50', grossAmount: new Prisma.Decimal(40) }] }]) },
+      serviceQuotation: { findMany: jest.fn().mockResolvedValue([{ id: 10n, transactionNo: 'SQS-10', quotationDate: new Date('2026-10-31T00:00:00.000Z') }]) },
+    };
+    const service = new CollectionReceiptCopySourceService({ persistence: prisma } as unknown as BooksPrismaService, createMockCore());
+    const user = { companyId: 1, id: 1, role: AppRole.SUPER_ADMIN, permissions: [] } as unknown as AuthUser;
+
+    const result = await service.findCandidates(user, { source: 'service-invoice', branchUnitId: 7, sourceId: '50' });
+
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ status: ServiceInvoiceStatus.POSTED, id: 50n }) }));
+    expect(result.records[0]).toMatchObject({
+      source: 'Service Invoice',
+      sourceNo: 'SVI-50',
+      amount: 60,
+      accountCode: 'AR-TRADE',
+      sourceReferences: [{ moduleCode: 'SQS', moduleRefNo: 'SQS-10', sourceRecordId: '10' }],
+    });
+  });
+
   it('copies the selected invoice posting account and amount for both the list and workflow link', async () => {
     const where = { companyId: 1, branchUnitId: 7, deletedAt: null, status: { in: ['Approved', 'Posted'] } };
     const findMany = jest.fn().mockResolvedValue([
@@ -80,6 +121,7 @@ describe('CollectionReceiptCopySourceService', () => {
             { id: 'output-tax', accountCode: '2010002005', accountTitle: 'Output VAT', credit: '21,001.80' },
           ],
           resCenter: 'CORP',
+          ewtAmount: '3,750.00',
         },
         grossAmount: 200000,
         id: 40n,
@@ -102,6 +144,8 @@ describe('CollectionReceiptCopySourceService', () => {
       accountTitle: 'Accounts Payable - Trade',
       amount: 196016.8,
       responsibilityCenter: 'CORP',
+      // CWT already deducted on the invoice; the collection must not withhold it again.
+      invoiceCwtAmount: 3750,
       details: [],
     });
   });

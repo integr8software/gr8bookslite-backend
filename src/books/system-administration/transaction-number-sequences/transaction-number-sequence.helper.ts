@@ -3,10 +3,12 @@ export {
   generateTemporaryTransactionNumberForCompanyBranch,
   generateTransactionNumberForCompanyBranch,
   lockNumberSequence,
+  pickRequestedTransactionNumber,
   referenceReader,
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
   resolveTransactionNumberSequenceForCompanyBranch,
+  resolveUnissuedTransactionNumber,
   suggestTransactionNumberForCompanyBranch,
   suggestTemporaryTransactionNumberForCompanyBranch,
 } from './services/transaction-number-sequence-generator.service';

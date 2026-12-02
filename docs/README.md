@@ -47,11 +47,16 @@ External service integration documentation.
 Feature-specific analysis, plans, verification, and reusable APIs.
 
 - [Cash Advance](modules/cash-disbursement/cash-advance/CASH_ADVANCE_DOCUMENTATION.md) covers approval, release, liquidation, settlement, and the gross reimbursement regression.
+- [PCF/RF Count Sheet](modules/cash-disbursement/pcf-rf-count-sheet/PCF_RF_COUNT_SHEET_DOCUMENTATION.md) covers the fund count, per-fund-type numbering, unreleased Disbursement Voucher checks, outstanding PCVs/RFs, check release and the approval-aware statuses.
+- [Request for Payment](modules/cash-disbursement/request-for-payment/REQUEST_FOR_PAYMENT_DOCUMENTATION.md) covers the detail lines (aligned with Petty Cash Voucher), server-side VAT/EWT amounts, Copy From, and readiness checks.
 - [Journal Voucher](modules/general-journal/journal-voucher/JOURNAL_VOUCHER_DOCUMENTATION.md) covers API contracts, journal posting, and source reservations.
 - `modules/maintenance/` - Maintenance master documentation, submodule architecture, and reusable lookup APIs
 - `modules/import-history/` - Shared Books import upload audit events and permissions
 - `modules/system-administration/approval-management/` - Approval Management workflow rules, approval transactions, frontend contract, and backend status synchronization
+- [Master Add-Ons](modules/system-administration/MASTER_ADD_ONS_DOCUMENTATION.md) covers the Super Admin module add-on catalog, company grants, entitlement merge, and billing totals.
 - `modules/tax/` - tax and default-account APIs
+- [Realtime](modules/realtime/README.md) covers the Socket.IO ticket flow, rooms, event contract and the staging IIS/PM2 deploy note.
+- [Announcements](modules/announcements/README.md) covers the announcement lifecycle, recipient visibility rule, time handling, and read/acknowledge API.
 
 ## Agent Instructions
 

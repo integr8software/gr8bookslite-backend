@@ -194,6 +194,7 @@ model CompanySubscription {
   invoices                SubscriptionInvoice[]
   paymentMethods          BillingPaymentMethod[]
   paymentAttempts         BillingPaymentAttempt[]
+  addOns                  CompanySubscriptionAddOn[]
 
   @@index([companyId])
   @@index([subscriptionPlanId])
@@ -421,6 +422,8 @@ enum BillingPaymentPurpose {
   ADDITIONAL_COMPANY
   ADDITIONAL_USER
   ADDITIONAL_BRANCH
+  RENEWAL_ADDON
+  ADDITIONAL_SATELLITE
 }
 
 enum BillingPaymentAttemptStatus {
@@ -478,4 +481,75 @@ enum WebhookProcessingStatus {
   PROCESSED
   FAILED
   IGNORED
+}
+
+enum CompanySubscriptionAddOnStatus {
+  ACTIVE
+  CANCELED
+}
+
+model AddOn {
+  id                   Int                        @id @default(autoincrement())
+  code                 String                     @unique
+  name                 String
+  description          String?
+  currency             String                     @default("PHP")
+  status               SubscriptionPlanStatus     @default(ACTIVE)
+  isActive             Boolean                    @default(true) @map("is_active")
+  usageMetric          SubscriptionUsageMetric?   @unique @map("usage_metric")
+  createdAt            DateTime                   @default(now()) @map("created_at")
+  updatedAt            DateTime                   @updatedAt @map("updated_at")
+  prices               AddOnPrice[]
+  modules              AddOnModule[]
+  companySubscriptions CompanySubscriptionAddOn[]
+
+  @@map("add_ons")
+}
+
+model AddOnPrice {
+  id            Int                 @id @default(autoincrement())
+  addOnId       Int                 @map("add_on_id")
+  billingCycle  BillingCycle        @map("billing_cycle")
+  intervalCount Int                 @default(1) @map("interval_count")
+  intervalUnit  BillingIntervalUnit @map("interval_unit")
+  priceInCents  Int                 @map("price_in_cents")
+  isActive      Boolean             @default(true) @map("is_active")
+  createdAt     DateTime            @default(now()) @map("created_at")
+  updatedAt     DateTime            @updatedAt @map("updated_at")
+  addOn         AddOn               @relation(fields: [addOnId], references: [id], onDelete: Cascade)
+
+  @@unique([addOnId, billingCycle])
+  @@map("add_on_prices")
+}
+
+model AddOnModule {
+  id        Int      @id @default(autoincrement())
+  addOnId   Int      @map("add_on_id")
+  moduleId  Int      @map("module_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  addOn     AddOn    @relation(fields: [addOnId], references: [id], onDelete: Cascade)
+  module    Module   @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  @@unique([addOnId, moduleId])
+  @@index([moduleId])
+  @@map("add_on_modules")
+}
+
+model CompanySubscriptionAddOn {
+  id                    Int                            @id @default(autoincrement())
+  companySubscriptionId Int                            @map("company_subscription_id")
+  addOnId               Int                            @map("add_on_id")
+  billingCycle          BillingCycle                   @map("billing_cycle")
+  priceInCents          Int                            @map("price_in_cents")
+  status                CompanySubscriptionAddOnStatus @default(ACTIVE)
+  startsAt              DateTime                       @default(now()) @map("starts_at")
+  canceledAt            DateTime?                      @map("canceled_at")
+  createdAt             DateTime                       @default(now()) @map("created_at")
+  updatedAt             DateTime                       @updatedAt @map("updated_at")
+  companySubscription   CompanySubscription            @relation(fields: [companySubscriptionId], references: [id], onDelete: Cascade)
+  addOn                 AddOn                          @relation(fields: [addOnId], references: [id])
+
+  @@index([companySubscriptionId, status])
+  @@index([addOnId])
+  @@map("company_subscription_add_ons")
 }

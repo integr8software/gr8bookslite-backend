@@ -21,9 +21,28 @@ export class CollectionReceiptDetailDto {
   checkDate?: string | null;
 
   @ApiProperty({ example: 'Service Revenue', description: 'Collection Type selected in the item row.' })
+  @ApiProperty({ maxLength: 250, description: 'Collection Type name, or the account title when the line has no Collection Type.' })
   @IsString()
   @MaxLength(250)
   description!: string;
+
+  @ApiPropertyOptional({ nullable: true, description: 'Account (Chart of Accounts ID) credited by this line, e.g. a Cash Advance refund.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  accountId?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  accountCode?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  accountTitle?: string | null;
 
   @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
@@ -48,6 +67,36 @@ export class CollectionReceiptDetailDto {
   @IsString()
   @MaxLength(120)
   referenceNo?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Copy From source document ID' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  billingId?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Copy From source document ID' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  billingInvoiceId?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Copy From source document ID' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  billingStatementId?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Copy From source document ID' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  salesInvoiceId?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Copy From source document ID' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  serviceInvoiceId?: string | null;
 
   @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()

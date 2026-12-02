@@ -173,4 +173,84 @@ export class ApprovalTransactionResponseDto {
 export class ApprovalTransactionsResponseDto {
   @ApiProperty({ type: [ApprovalTransactionResponseDto] })
   transactions!: ApprovalTransactionResponseDto[];
+
+  @ApiProperty({ required: false, description: 'Whether the current user can monitor all company approval transactions.' })
+  canMonitorAll?: boolean;
+
+  @ApiProperty({ required: false, type: [ApprovalTransactionResponseDto], description: 'Completed approval transactions retained for history views.' })
+  historyTransactions?: ApprovalTransactionResponseDto[];
+}
+
+export class ApprovalTransactionAuditEventResponseDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  action!: string;
+
+  @ApiProperty()
+  label!: string;
+
+  @ApiProperty()
+  actorName!: string;
+
+  @ApiProperty()
+  description!: string;
+
+  @ApiProperty()
+  createdAt!: string;
+}
+
+export class ApprovalTransactionAuditTrailResponseDto {
+  @ApiProperty({ type: [ApprovalTransactionAuditEventResponseDto] })
+  events!: ApprovalTransactionAuditEventResponseDto[];
+
+  @ApiProperty()
+  total!: number;
+}
+
+export class ApprovalSubmissionApproverResponseDto {
+  @ApiProperty()
+  userId!: number;
+
+  @ApiProperty()
+  sequence!: number;
+
+  @ApiProperty()
+  name!: string;
+}
+
+export class ApprovalSubmissionPreviewResponseDto {
+  @ApiProperty()
+  requiresApproval!: boolean;
+
+  @ApiProperty()
+  isSequential!: boolean;
+
+  @ApiProperty({ type: [ApprovalSubmissionApproverResponseDto] })
+  approvers!: ApprovalSubmissionApproverResponseDto[];
+
+  @ApiProperty({ type: ApprovalSubmissionApproverResponseDto, nullable: true })
+  nextApprover!: ApprovalSubmissionApproverResponseDto | null;
+
+  @ApiProperty({ type: ApprovalSubmissionApproverResponseDto, nullable: true })
+  finalApprover!: ApprovalSubmissionApproverResponseDto | null;
+
+  @ApiProperty()
+  userIsApprover!: boolean;
+
+  @ApiProperty()
+  userIsNextApprover!: boolean;
+
+  @ApiProperty()
+  userIsFinalApprover!: boolean;
+
+  @ApiProperty({ description: 'The saving user is the next approver and can record the approval right after saving.' })
+  canSelfApprove!: boolean;
+
+  @ApiProperty({ description: 'Saving completes the approval because the saving user is the only remaining approver.' })
+  completesOnSave!: boolean;
+
+  @ApiProperty({ description: 'Cash Advance approval needs Approved Amounts entered in Approval Management.' })
+  amountEntryRequired!: boolean;
 }

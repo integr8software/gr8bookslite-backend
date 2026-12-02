@@ -1,10 +1,17 @@
 import { Type } from 'class-transformer';
-import { IsArray, IsDateString, IsInt, IsNumber, IsObject, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { IsArray, IsBoolean, IsDateString, IsInt, IsNumber, IsObject, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { ServiceInvoiceDetailDto } from './service-invoice-detail.dto';
 import { ServiceInvoiceJournalEntryDto } from './service-invoice-journal-entry.dto';
 
 export class CreateServiceInvoiceDto {
+  @ApiPropertyOptional({
+    description: 'Save and submit: the invoice becomes FOR_APPROVAL when an active SVI approval rule matches its amount. Omitted or false keeps it DRAFT.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  submitForApproval?: boolean;
+
   @IsOptional()
   @Type(() => Number)
   @IsInt()

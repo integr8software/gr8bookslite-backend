@@ -32,6 +32,30 @@ export class CreateWorkspaceUserDto {
   @ValidateNested({ each: true })
   @Type(() => WorkspaceUserPartyAssignmentDto)
   partyAssignments?: WorkspaceUserPartyAssignmentDto[];
+
+  @ApiPropertyOptional({
+    type: () => [WorkspaceUserAddOnPaymentDto],
+    description: 'Paid prorated add-on checkouts, one per company that charges for an extra user.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => WorkspaceUserAddOnPaymentDto)
+  addOnPayments?: WorkspaceUserAddOnPaymentDto[];
+}
+
+export class WorkspaceUserAddOnPaymentDto {
+  @ApiProperty({ type: Number, minimum: 1 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  companyId!: number;
+
+  @ApiProperty({ type: Number, minimum: 1 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  paymentAttemptId!: number;
 }
 
 export class WorkspaceUserPartyAssignmentDto {

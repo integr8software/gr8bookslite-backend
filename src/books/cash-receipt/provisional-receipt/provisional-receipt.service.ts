@@ -1,3 +1,4 @@
+import { findDefaultCashPaymentType } from '../../maintenance/payment-type-maintenance/utils/default-cash-payment-type.util';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   ChartAccount,
@@ -13,6 +14,7 @@ import {
   ProvisionalReceiptStatus,
   TransactionNumberInputMode,
 } from '#gr8neo/prisma/books';
+import { getJournalApprovalAmount, resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';
 import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { AppRole } from '../../../common/enums/app-role.enum';
@@ -23,7 +25,9 @@ import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-n
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { assertBankCheckNumbersAvailable } from '../../maintenance/bank-masterfile/bank-masterfile.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
-import { resolveReceiptNo } from '../shared/receipt-number.util';
+import { writeAuditEvent } from '../../../common/utils/audit-trail.util';
+import { resolveReceiptNo } from '../official-receipt/receipt-number.util';
+import { resolveReceiptServiceInvoiceId } from '../official-receipt/receipt-source-link.util';
 import {
   findTransactionNumberForCompanyBranch,
   lockNumberSequence,
@@ -254,6 +258,7 @@ export class ProvisionalReceiptService {
             toAccountNo: cleanOptional(dto.toAccountNo),
             receivableAccountId: references.receivableAccount?.id ?? null,
             referenceNo: cleanOptional(dto.referenceNo),
+            serviceInvoiceId: await resolveReceiptServiceInvoiceId(tx, companyId, dto.serviceInvoiceId),
             remarks: cleanOptional(dto.remarks),
             status: ProvisionalReceiptStatus.DRAFT,
             temporaryId,
@@ -268,6 +273,7 @@ export class ProvisionalReceiptService {
         await this.replaceJournalEntries(tx, created.id, companyId, branchUnitId, normalized.currencyCode, normalized.exchangeRate, references.journalEntries);
 
         const saved = await tx.provisionalReceipt.findUniqueOrThrow({ where: { id: created.id }, include: ProvisionalReceiptInclude });
+        await this.recordReceiptAudit(user, companyId, saved, 'CREATE');
         return (await this.attachJournalEntries([saved], tx))[0];
       });
 
@@ -290,7 +296,7 @@ export class ProvisionalReceiptService {
     const current = await this.findReceiptOrThrow(companyId, provisionalReceiptId);
 
     if (current.status !== ProvisionalReceiptStatus.DRAFT) {
-      throw new BadRequestException('Only draft provisional receipts can be edited.');
+      throw new BadRequestException('Only draft Provisional Receipts can be edited.');
     }
 
     if (dto.branchUnitId !== undefined && dto.branchUnitId !== current.branchUnitId) {
@@ -349,6 +355,9 @@ export class ProvisionalReceiptService {
             toAccountNo: cleanOptional(fullDto.toAccountNo),
             receivableAccountId: references.receivableAccount?.id ?? null,
             referenceNo: cleanOptional(fullDto.referenceNo),
+            ...(fullDto.serviceInvoiceId !== undefined
+              ? { serviceInvoiceId: await resolveReceiptServiceInvoiceId(tx, companyId, fullDto.serviceInvoiceId) }
+              : {}),
             remarks: cleanOptional(fullDto.remarks),
             transactionNo,
             updatedByUserId: user.id,
@@ -369,6 +378,7 @@ export class ProvisionalReceiptService {
         );
 
         const saved = await tx.provisionalReceipt.findUniqueOrThrow({ where: { id: provisionalReceiptId }, include: ProvisionalReceiptInclude });
+        await this.recordReceiptAudit(user, companyId, saved, 'UPDATE');
         return (await this.attachJournalEntries([saved], tx))[0];
       });
 
@@ -386,12 +396,22 @@ export class ProvisionalReceiptService {
   async updateStatus(user: AuthUser, id: string, dto: UpdateProvisionalReceiptStatusDto) {
     const companyId = this.getActiveCompanyId(user);
     await this.ensureCompanyAccess(user, companyId);
-    const targetStatus = this.normalizeStatus(dto.status);
-    const requiredAction = targetStatus === ProvisionalReceiptStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE;
+    const requestedStatus = this.normalizeStatus(dto.status);
+    const requiredAction = requestedStatus === ProvisionalReceiptStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE;
 
     this.ensureCan(user, companyId, requiredAction);
     const provisionalReceiptId = parsePositiveBigIntId(id);
     const current = await this.findReceiptOrThrow(companyId, provisionalReceiptId);
+    const targetStatus = await this.resolveSubmissionStatus(
+      companyId,
+      requestedStatus,
+      // Only a submission needs the approval amount.
+      requestedStatus === ProvisionalReceiptStatus.FOR_APPROVAL
+        ? await getJournalApprovalAmount(this.prisma, companyId, ProvisionalReceiptReferenceType, provisionalReceiptId, current.grossAmount)
+        : 0,
+    );
+    if (current.status === ProvisionalReceiptStatus.CANCELLED) this.ensureCan(user, companyId, PermissionAction.UNCANCEL);
+    await this.assertNotDecidedOutsideApproval(companyId, current, targetStatus);
 
     if (current.status === targetStatus) {
       return {
@@ -401,7 +421,7 @@ export class ProvisionalReceiptService {
       };
     }
 
-    this.ensureStatusTransitionAllowed(current.status, targetStatus);
+    this.ensureStatusTransitionAllowed(current.status, requestedStatus);
 
     if (targetStatus === ProvisionalReceiptStatus.FOR_APPROVAL || targetStatus === ProvisionalReceiptStatus.POSTED) {
       if (!current.partyCodeSnapshot.trim() || current.partyCodeSnapshot === 'MANUAL') {
@@ -423,6 +443,7 @@ export class ProvisionalReceiptService {
       if (latest.status !== current.status || latest.transactionNo !== current.transactionNo) {
         throw new ConflictException('Provisional receipt changed while updating its status. Refresh and try again.');
       }
+      if (current.status === ProvisionalReceiptStatus.CANCELLED) await this.assertUncancelAvailable(tx, user, latest);
       const transactionNo =
         targetStatus === ProvisionalReceiptStatus.POSTED && current.temporaryId && current.transactionNo === current.temporaryId
           ? await this.resolveTransactionNumberForCreate(tx, { branchUnitId: current.branchUnitId, companyId, requestedTransactionNo: null })
@@ -431,6 +452,7 @@ export class ProvisionalReceiptService {
         where: { id: provisionalReceiptId },
         data: {
           ...this.getStatusAuditData(targetStatus, user.id),
+          ...(current.status === ProvisionalReceiptStatus.CANCELLED ? { cancelledAt: null, cancelledByUserId: null } : {}),
           status: targetStatus,
           transactionNo,
           ...(transactionNo !== current.transactionNo && current.receiptNo === current.transactionNo ? { receiptNo: transactionNo } : {}),
@@ -438,12 +460,24 @@ export class ProvisionalReceiptService {
         },
         include: ProvisionalReceiptInclude,
       });
-      if (transactionNo !== current.transactionNo) {
-        await tx.journalEntryHeader.updateMany({
-          where: { companyId, referenceId: provisionalReceiptId, referenceType: ProvisionalReceiptReferenceType },
-          data: { referenceNo: transactionNo },
-        });
-      }
+      // Approval Management reads Provisional Receipts from their journal header, so its status must follow the receipt.
+      await tx.journalEntryHeader.updateMany({
+        where: { companyId, referenceId: provisionalReceiptId, referenceType: ProvisionalReceiptReferenceType },
+        data: {
+          ...(transactionNo !== current.transactionNo ? { referenceNo: transactionNo } : {}),
+          status:
+            targetStatus === ProvisionalReceiptStatus.POSTED
+              ? 'Posted'
+              : targetStatus === ProvisionalReceiptStatus.FOR_APPROVAL
+                ? 'For Approval'
+                : targetStatus === ProvisionalReceiptStatus.DISAPPROVED
+                  ? 'Disapproved'
+                  : targetStatus === ProvisionalReceiptStatus.CANCELLED
+                    ? 'Cancelled'
+                    : 'Draft',
+        },
+      });
+      await this.recordReceiptAudit(user, companyId, updated, 'STATUS_CHANGE');
       return updated;
     });
     const saved = (await this.attachJournalEntries([receipt]))[0];
@@ -881,7 +915,7 @@ export class ProvisionalReceiptService {
     }
 
     if (!party.partyTypes.some((partyType) => CustomerPartyTypes.has(partyType))) {
-      throw new BadRequestException('Party must be a customer or member for provisional receipt.');
+      throw new BadRequestException('Party must be a customer or member for Provisional Receipt.');
     }
 
     return party;
@@ -903,7 +937,10 @@ export class ProvisionalReceiptService {
     const parsedPaymentId = parseOptionalPositiveBigIntId(paymentId, 'paymentId');
 
     if (!parsedPaymentId) {
-      return null;
+      // No Payment Type sent: the receipt is a cash receipt, linked to the company's Cash Payment Type.
+      const cashPaymentType = await findDefaultCashPaymentType(tx, companyId);
+      if (!cashPaymentType) throw new BadRequestException('Set up a Payment Type classified as Cash first.');
+      return cashPaymentType;
     }
 
     const paymentType = await tx.paymentType.findFirst({
@@ -971,7 +1008,7 @@ export class ProvisionalReceiptService {
     });
 
     if (existing) {
-      throw new ConflictException('A provisional receipt with this transaction number already exists for this branch.');
+      throw new ConflictException('A Provisional Receipt with this transaction number already exists for this branch.');
     }
   }
 
@@ -1007,18 +1044,81 @@ export class ProvisionalReceiptService {
     return branch.id;
   }
 
+  /**
+   * Uncancel puts the receipt back to Draft, where it holds its check numbers, copied sources and fund link again.
+   * It is allowed only while all of them are still available; otherwise the receipt stays cancelled.
+   */
+  private async assertUncancelAvailable(
+    tx: Prisma.TransactionClient,
+    user: AuthUser,
+    receipt: Prisma.ProvisionalReceiptGetPayload<{ include: typeof ProvisionalReceiptInclude }>,
+  ) {
+    try {
+      if (receipt.fromBankId)
+        await assertBankCheckNumbersAvailable(tx, {
+          companyId: receipt.companyId,
+          bankId: receipt.fromBankId,
+          checkNumbers: receipt.details.map((detail) => detail.checkNo ?? ''),
+          document: 'PVR',
+          documentId: receipt.id,
+        });
+    } catch (error) {
+      if (error instanceof BadRequestException || error instanceof ConflictException) {
+        throw new BadRequestException(`Cannot uncancel ${receipt.transactionNo}: ${error.message}`);
+      }
+      throw error;
+    }
+  }
+
+  /** Approve and Disapprove of a submitted receipt belong to its approver in Approval Management. */
+  private async assertNotDecidedOutsideApproval(
+    companyId: number,
+    current: { status: ProvisionalReceiptStatus; transactionNo: string },
+    targetStatus: ProvisionalReceiptStatus,
+  ) {
+    if (current.status !== ProvisionalReceiptStatus.FOR_APPROVAL) return;
+    if (targetStatus !== ProvisionalReceiptStatus.POSTED && targetStatus !== ProvisionalReceiptStatus.DISAPPROVED) return;
+    const approval = await this.prisma.approvalTransaction.findFirst({
+      where: { companyId, moduleScope: ProvisionalReceiptModuleCode, referenceNo: current.transactionNo },
+      select: { id: true },
+    });
+    if (approval) throw new BadRequestException('Approve or disapprove this Provisional Receipt through Approval Management.');
+  }
+
   private ensureStatusTransitionAllowed(currentStatus: ProvisionalReceiptStatus, targetStatus: ProvisionalReceiptStatus) {
     const allowedStatuses: Record<ProvisionalReceiptStatus, ProvisionalReceiptStatus[]> = {
-      [ProvisionalReceiptStatus.CANCELLED]: [],
+      // Uncancel returns the receipt to Draft when it is still available (assertUncancelAvailable).
+      [ProvisionalReceiptStatus.CANCELLED]: [ProvisionalReceiptStatus.DRAFT],
       [ProvisionalReceiptStatus.DISAPPROVED]: [ProvisionalReceiptStatus.DRAFT],
-      [ProvisionalReceiptStatus.DRAFT]: [ProvisionalReceiptStatus.CANCELLED, ProvisionalReceiptStatus.DISAPPROVED, ProvisionalReceiptStatus.FOR_APPROVAL],
+      [ProvisionalReceiptStatus.DRAFT]: [ProvisionalReceiptStatus.CANCELLED, ProvisionalReceiptStatus.FOR_APPROVAL],
       [ProvisionalReceiptStatus.FOR_APPROVAL]: [ProvisionalReceiptStatus.CANCELLED, ProvisionalReceiptStatus.DISAPPROVED, ProvisionalReceiptStatus.POSTED],
       [ProvisionalReceiptStatus.POSTED]: [],
     };
 
     if (!allowedStatuses[currentStatus].includes(targetStatus)) {
-      throw new BadRequestException(`Cannot move provisional receipt from ${currentStatus} to ${targetStatus}.`);
+      throw new BadRequestException(`Cannot move Provisional Receipt from ${currentStatus} to ${targetStatus}.`);
     }
+  }
+
+  /** Submitting For Approval follows the approval rule matching the receipt journal total (direct posts have their own guard). */
+  private async resolveSubmissionStatus(companyId: number, requestedStatus: ProvisionalReceiptStatus, amount: Prisma.Decimal.Value) {
+    if (requestedStatus !== ProvisionalReceiptStatus.FOR_APPROVAL) return requestedStatus;
+    const { path } = await resolveSubmissionApproval(this.prisma, companyId, ProvisionalReceiptModuleCode, amount);
+    return path.length ? ProvisionalReceiptStatus.FOR_APPROVAL : ProvisionalReceiptStatus.POSTED;
+  }
+
+  private recordReceiptAudit(user: AuthUser, companyId: number, record: { id: bigint; transactionNo: string; status: string }, action: string) {
+    return writeAuditEvent(this.core, {
+      user,
+      companyId,
+      entityType: 'Provisional Receipt',
+      entityId: record.id,
+      action,
+      module: 'Provisional Receipt',
+      referenceNo: record.transactionNo,
+      description: `Provisional Receipt ${record.transactionNo} ${action.toLowerCase().replaceAll('_', ' ')}.`,
+      details: { status: record.status },
+    });
   }
 
   private getStatusAuditData(targetStatus: ProvisionalReceiptStatus, userId: number): Prisma.ProvisionalReceiptUncheckedUpdateInput {
@@ -1086,7 +1186,7 @@ export class ProvisionalReceiptService {
 
     for (const field of requiredFields) {
       if (dto[field] === undefined || dto[field] === null) {
-        throw new BadRequestException(`Field ${String(field)} is required when updating a provisional receipt.`);
+        throw new BadRequestException(`Field ${String(field)} is required when updating a Provisional Receipt.`);
       }
     }
 
@@ -1100,7 +1200,7 @@ export class ProvisionalReceiptService {
       .replace(/[\s-]+/g, '_');
 
     if (!Object.values(ProvisionalReceiptStatus).includes(normalized as ProvisionalReceiptStatus)) {
-      throw new BadRequestException('Invalid provisional receipt status.');
+      throw new BadRequestException('Invalid Provisional Receipt status.');
     }
 
     return normalized as ProvisionalReceiptStatus;
@@ -1146,7 +1246,7 @@ export class ProvisionalReceiptService {
       return;
     }
 
-    throw new ForbiddenException('You do not have permission to manage provisional receipts.');
+    throw new ForbiddenException('You do not have permission to manage Provisional Receipts.');
   }
 
   private getPermissions(user: AuthUser, companyId: number) {
@@ -1158,6 +1258,7 @@ export class ProvisionalReceiptService {
       canExport: this.can(user, companyId, PermissionAction.EXPORT),
       canPost: this.can(user, companyId, PermissionAction.UPDATE),
       canUpdate: this.can(user, companyId, PermissionAction.UPDATE),
+      canUncancel: this.can(user, companyId, PermissionAction.UNCANCEL),
       canView: this.can(user, companyId, PermissionAction.VIEW),
     };
   }
@@ -1184,7 +1285,7 @@ export class ProvisionalReceiptService {
 
   private throwFriendlyPrismaError(error: unknown) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-      throw new ConflictException('A provisional receipt with this transaction number already exists for this branch.');
+      throw new ConflictException('A Provisional Receipt with this transaction number already exists for this branch.');
     }
   }
 }

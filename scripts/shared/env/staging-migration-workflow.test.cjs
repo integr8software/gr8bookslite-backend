@@ -104,13 +104,13 @@ test('database guard classifies and validates domain Prisma operations correctly
   const statusResult = assertDatabaseEnvironment(stagingEnv, statusParts);
   assert.equal(statusResult.operation, 'prisma:migrate:status');
 
-  // Blocked destructive staging operations
-  const resetParts = ['ts-node', domainRunnerPath, 'core', 'reset'];
+  // Staging reset (db:rebuild:staging) needs an explicit opt-in.
+  const resetParts = ['ts-node', domainRunnerPath, 'books', 'reset'];
   assert.equal(classifyOperation(resetParts), 'prisma:migrate:reset');
-  assert.throws(
-    () => assertDatabaseEnvironment(stagingEnv, resetParts),
-    /Operation "prisma:migrate:reset" is forbidden when APP_ENV=staging/,
-  );
+  assert.throws(() => assertDatabaseEnvironment(stagingEnv, resetParts), /CONFIRM_STAGING_REBUILD=true is required for prisma:migrate:reset/);
+  assert.equal(assertDatabaseEnvironment({ ...stagingEnv, CONFIRM_STAGING_REBUILD: 'true' }, resetParts).operation, 'prisma:migrate:reset');
+
+  // Blocked destructive staging operations
 
   const devParts = ['ts-node', domainRunnerPath, 'books', 'migrate-dev'];
   assert.equal(classifyOperation(devParts), 'prisma:migrate:dev');

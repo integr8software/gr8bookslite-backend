@@ -2,6 +2,7 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { DisbursementVoucherController } from './disbursement-voucher.controller';
 import { DisbursementVoucherService } from './disbursement-voucher.service';
 import { DisbursementVoucherImportAnalysisService } from './disbursement-voucher-import-analysis.service';
+import type { DisbursementVoucherCheckReleaseService } from './services/disbursement-voucher-check-release.service';
 import type { GetDisbursementVoucherListQueryDto } from './dto/get-disbursement-voucher-list-query.dto';
 
 describe('DisbursementVoucherController', () => {
@@ -17,6 +18,7 @@ describe('DisbursementVoucherController', () => {
   const controller = new DisbursementVoucherController(
     service as unknown as DisbursementVoucherService,
     importAnalysis as unknown as DisbursementVoucherImportAnalysisService,
+    {} as unknown as DisbursementVoucherCheckReleaseService,
   );
   const user = { id: 1, companyId: 2 } as AuthUser;
 

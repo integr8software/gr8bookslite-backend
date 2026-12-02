@@ -100,6 +100,11 @@ export class RevolvingFundCopyFromCandidateDto {
   @ApiProperty({ description: 'Revolving Fund transaction number', example: 'RF-2026-000001' })
   transactionNo: string;
 
+  @ApiProperty({
+    description: 'The expense is already booked (historical opening or fluctuating release): its lines are replenished to the fund account with no tax',
+  })
+  expenseRecognized: boolean;
+
   @ApiProperty({ description: 'Document date in YYYY-MM-DD format', example: '2026-09-07' })
   documentDate: string;
 

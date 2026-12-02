@@ -52,8 +52,10 @@ jobs:
       - name: Checkout PR branch
         uses: actions/checkout@v5
         with:
-          ref: ${{ steps.context.outputs.head_ref }}
-          fetch-depth: 0
+          # Checkout the immutable approved head instead of fetching all
+          # remote refs, which can collide by case on Windows.
+          ref: ${{ steps.context.outputs.head_sha }}
+          fetch-depth: 2
           persist-credentials: true
 
       - name: Checkout QA automation

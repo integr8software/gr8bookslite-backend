@@ -3,7 +3,7 @@ import { IsEnum, IsOptional, IsString } from 'class-validator';
 import { PettyCashVoucherStatus } from '#gr8neo/prisma/books';
 
 export class UpdatePettyCashVoucherStatusDto {
-  @ApiProperty({ description: 'Target Petty Cash Voucher status', enum: PettyCashVoucherStatus, example: PettyCashVoucherStatus.SAVED })
+  @ApiProperty({ description: 'Target Petty Cash Voucher status', enum: PettyCashVoucherStatus, example: PettyCashVoucherStatus.APPROVED })
   @IsEnum(PettyCashVoucherStatus)
   status: PettyCashVoucherStatus;
 

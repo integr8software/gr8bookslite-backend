@@ -6,6 +6,8 @@ import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { RevolvingFundReplenishmentService } from './revolving-fund-replenishment.service';
 
+const fundLifecycleStub = { resolveSpendingFund: jest.fn(), assertCashAvailable: jest.fn(), syncFund: jest.fn() } as never;
+
 type RevolvingFundReplenishmentServiceInternals = {
   assertStatusChangeAllowedWhenUsed: (
     companyId: number,
@@ -15,8 +17,13 @@ type RevolvingFundReplenishmentServiceInternals = {
   ) => Promise<void>;
   buildListWhere: (companyId: number, branchUnitId: number | null, query: { sourceRfId?: string }) => Prisma.RevolvingFundReplenishmentWhereInput;
   isSubmittedStatus: (status: RevolvingFundReplenishmentStatus) => boolean;
-  resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: RevolvingFundReplenishmentStatus) => Promise<RevolvingFundReplenishmentStatus>;
+  resolveApprovalAwareSubmissionStatus: (
+    companyId: number,
+    requestedStatus: RevolvingFundReplenishmentStatus,
+    amount?: number,
+  ) => Promise<RevolvingFundReplenishmentStatus>;
   assertRevolvingFundReplenishmentReady: (record: {
+    fundId?: bigint | null;
     partyCodeSnapshot: string | null;
     partyNameSnapshot: string | null;
     amount: Prisma.Decimal;
@@ -40,6 +47,7 @@ describe('RevolvingFundReplenishmentService', () => {
       } as unknown as BooksPrismaService,
       {} as CoreLookupService,
       {} as CompanyCurrencyService,
+      fundLifecycleStub,
     ) as unknown as RevolvingFundReplenishmentServiceInternals;
 
     await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 88n, 'RFR-88', RevolvingFundReplenishmentStatus.DRAFT)).resolves.toBeUndefined();
@@ -78,6 +86,7 @@ describe('RevolvingFundReplenishmentService', () => {
       { persistence: {} } as unknown as BooksPrismaService,
       dummyCore,
       {} as CompanyCurrencyService,
+      fundLifecycleStub,
     ) as unknown as {
       createDetails: (tx: unknown, companyId: number, branchUnitId: number | null, id: bigint, details: unknown[]) => Promise<void>;
     };
@@ -102,6 +111,7 @@ describe('RevolvingFundReplenishmentService', () => {
     { persistence: {} } as unknown as BooksPrismaService,
     dummyCore,
     {} as CompanyCurrencyService,
+    fundLifecycleStub,
   ) as unknown as RevolvingFundReplenishmentServiceInternals;
 
   it('finds replenishments by their revolving fund source ID', () => {
@@ -116,7 +126,7 @@ describe('RevolvingFundReplenishmentService', () => {
 
   it('treats only submitted statuses as requiring complete data', () => {
     expect(service.isSubmittedStatus(RevolvingFundReplenishmentStatus.FOR_APPROVAL)).toBe(true);
-    expect(service.isSubmittedStatus(RevolvingFundReplenishmentStatus.SAVED)).toBe(true);
+    expect(service.isSubmittedStatus(RevolvingFundReplenishmentStatus.APPROVED)).toBe(true);
     expect(service.isSubmittedStatus(RevolvingFundReplenishmentStatus.DRAFT)).toBe(false);
     expect(service.isSubmittedStatus(RevolvingFundReplenishmentStatus.CANCELLED)).toBe(false);
   });
@@ -142,6 +152,7 @@ describe('RevolvingFundReplenishmentService', () => {
   it('requires party, positive amount, and one valid detail before submission', () => {
     expect(() =>
       service.assertRevolvingFundReplenishmentReady({
+        fundId: 1n,
         partyCodeSnapshot: 'EMP-001',
         partyNameSnapshot: 'Employee',
         amount: new Prisma.Decimal('100'),
@@ -151,6 +162,7 @@ describe('RevolvingFundReplenishmentService', () => {
 
     expect(() =>
       service.assertRevolvingFundReplenishmentReady({
+        fundId: 1n,
         partyCodeSnapshot: 'EMP-001',
         partyNameSnapshot: 'Employee',
         amount: new Prisma.Decimal('100'),
@@ -162,33 +174,43 @@ describe('RevolvingFundReplenishmentService', () => {
   it('keeps FOR_APPROVAL status only when an active approval workflow exists', async () => {
     const prismaWithWorkflow = {
       approvalRule: {
-        findFirst: jest.fn().mockResolvedValue({ id: 'rule-rfr-1' }),
+        findMany: jest.fn().mockResolvedValue([
+          {
+            ruleType: 'default',
+            routeName: 'Default',
+            amount: '',
+            amountRule: 'greaterThan',
+            approverSetup: { type: 'Approver-based', approvers: [{ userId: 1, sequence: 1 }] },
+          },
+        ]),
       },
+      approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
     };
     const serviceWithWorkflow = new RevolvingFundReplenishmentService(
       { persistence: prismaWithWorkflow } as unknown as BooksPrismaService,
       dummyCore,
       {} as CompanyCurrencyService,
+      fundLifecycleStub,
     ) as unknown as RevolvingFundReplenishmentServiceInternals;
 
     const prismaWithoutWorkflow = {
-      approvalRule: {
-        findFirst: jest.fn().mockResolvedValue(null),
-      },
+      approvalRule: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn().mockResolvedValue(null) },
+      approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
     };
     const serviceWithoutWorkflow = new RevolvingFundReplenishmentService(
       { persistence: prismaWithoutWorkflow } as unknown as BooksPrismaService,
       dummyCore,
       {} as CompanyCurrencyService,
+      fundLifecycleStub,
     ) as unknown as RevolvingFundReplenishmentServiceInternals;
 
-    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundReplenishmentStatus.FOR_APPROVAL)).resolves.toBe(
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundReplenishmentStatus.FOR_APPROVAL, 100)).resolves.toBe(
       RevolvingFundReplenishmentStatus.FOR_APPROVAL,
     );
-    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundReplenishmentStatus.FOR_APPROVAL)).resolves.toBe(
-      RevolvingFundReplenishmentStatus.SAVED,
+    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundReplenishmentStatus.FOR_APPROVAL, 100)).resolves.toBe(
+      RevolvingFundReplenishmentStatus.APPROVED,
     );
-    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundReplenishmentStatus.DRAFT)).resolves.toBe(
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundReplenishmentStatus.DRAFT, 100)).resolves.toBe(
       RevolvingFundReplenishmentStatus.DRAFT,
     );
   });
@@ -241,7 +263,12 @@ describe('RevolvingFundReplenishmentService', () => {
       findManyAuditLogs: jest.fn().mockResolvedValue(auditLogs),
       countAuditLog: jest.fn().mockResolvedValue(1),
     } as unknown as CoreLookupService;
-    const rfrService = new RevolvingFundReplenishmentService({ persistence: prisma } as unknown as BooksPrismaService, coreMock, {} as CompanyCurrencyService);
+    const rfrService = new RevolvingFundReplenishmentService(
+      { persistence: prisma } as unknown as BooksPrismaService,
+      coreMock,
+      {} as CompanyCurrencyService,
+      fundLifecycleStub,
+    );
 
     const historyResult = await rfrService.getApprovalHistory({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '701');
     expect(historyResult.history.approvers).toHaveLength(1);

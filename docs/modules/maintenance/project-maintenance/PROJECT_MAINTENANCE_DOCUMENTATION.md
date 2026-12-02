@@ -16,6 +16,16 @@ All routes require JWT authentication and company access. The base path is `/api
 | PATCH | `/:id` | Update one project | PJM update |
 | POST | `/import/analyze` | Suggest file column mappings without saving records | PJM create |
 
+## Frontend Placement And Sidebar
+
+The frontend lives at `/books/financial-maintenance/project-maintenance`, with source files under the corresponding Financial Maintenance concern folders. The backend remains under `src/books/maintenance/project-maintenance` and retains its existing API and permissions.
+
+In the Books and Accounting and Inventory sidebar templates, Project Maintenance is a child of Financial Maintenance. Its item key remains `project-maintenance` so saved sidebar preferences continue to apply. Accounting-only availability is unchanged.
+
+Rollout requires refreshing module-system sidebar metadata through the existing platform provisioning workflow. No schema migration is needed. Provisioning writes database metadata and must be run as an approved deployment step.
+
+## Architecture
+
 The list response includes `canImport`, derived from the create permission. The importer still calls `POST /` for each reviewed row, so normal project validation and code generation remain authoritative.
 
 ## Smart import analysis

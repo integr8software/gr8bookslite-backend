@@ -1,7 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { CashVoucherStatus } from '#gr8neo/prisma/books';
+import { FundSourcePurpose, CashVoucherStatus } from '#gr8neo/prisma/books';
 import { Type } from 'class-transformer';
-import { IsArray, IsDateString, IsEnum, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { IsArray, IsDateString, IsEnum, IsInt, IsNumber, IsOptional, IsString, Matches, MaxLength, Min, ValidateNested } from 'class-validator';
 import { CashVoucherDetailDto } from './cash-voucher-detail.dto';
 import { JournalEntryDto } from './journal-entry.dto';
 import { CashAdvanceReleaseConfirmationDto } from '../../cash-advance/copy-from/dto/cash-advance-release-confirmation.dto';
@@ -96,23 +96,36 @@ export class CreateCashVoucherDto {
   @MaxLength(120)
   referenceNoSnapshot?: string | null;
 
-  @ApiPropertyOptional({ description: 'Source Reference ID', example: '123' })
-  @IsString()
-  @IsOptional()
-  @MaxLength(40)
-  referenceId?: string | null;
-
   @ApiPropertyOptional({ description: 'Reference No (legacy snapshot alias)', example: 'REF-001' })
   @IsString()
   @IsOptional()
   @MaxLength(120)
   referenceNo?: string | null;
 
-  @ApiPropertyOptional({ description: 'Source Reference Module', example: 'Accounts Payable Voucher' })
-  @IsString()
+  @ApiPropertyOptional({
+    description: 'Cash Advance this voucher reimburses (Cash Advance Reimbursement Copy From). Recorded as the REIMBURSEMENT settlement document.',
+    example: '12',
+    type: String,
+    nullable: true,
+  })
   @IsOptional()
-  @MaxLength(80)
-  referenceModule?: string | null;
+  @Matches(/^[1-9]\d*$/)
+  cashAdvanceReimbursementId?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'Fund this voucher establishes or increases (Copy From Fund). The payee must be the fund custodian and the lines debit the fund account.',
+    example: '12',
+    type: String,
+    nullable: true,
+  })
+  @IsOptional()
+  @Matches(/^[1-9]\d*$/)
+  fundId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Purpose of the fund payment; required with fundId', enum: FundSourcePurpose, nullable: true })
+  @IsOptional()
+  @IsEnum(FundSourcePurpose)
+  fundSourcePurpose?: FundSourcePurpose | null;
 
   @ApiPropertyOptional({ description: 'Voucher Reference No', example: 'APV-2026-0001' })
   @IsString()
@@ -126,11 +139,17 @@ export class CreateCashVoucherDto {
   @MaxLength(120)
   invoiceReferenceNo?: string | null;
 
-  @ApiPropertyOptional({ description: 'Payment Method', example: 'Cash', default: 'Cash' })
+  @ApiPropertyOptional({ description: 'Payment Method (Payment Type name snapshot)', example: 'Cash' })
   @IsString()
   @IsOptional()
   @MaxLength(50)
   paymentMethod?: string | null;
+
+  @ApiPropertyOptional({ description: 'Payment Type ID. Must be classified Cash; defaults to the company Cash Payment Type.', example: '1' })
+  @IsString()
+  @IsOptional()
+  @MaxLength(40)
+  paymentTypeId?: string | null;
 
   @ApiPropertyOptional({ description: 'Project ID', example: '1' })
   @IsString()

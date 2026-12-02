@@ -44,8 +44,12 @@ The backend is the authority for tenant context, valid transaction modules, vali
 | `PUT`   | `/workflows/:moduleCode`                  | Replaces the approval rules for one module scope with the posted workflow.  | 30/min     |
 | `PATCH` | `/workflows/:workflowId/inactivate`       | Sets every approval rule for the workflow module scope to `Inactive`.       | 30/min     |
 | `GET`   | `/transactions`                           | Returns pending approval transactions derived from journal-entry headers.   | 120/min    |
+| `GET`   | `/notifications`                          | Returns the current user's persisted approval outcome notifications.        | 120/min    |
+| `PATCH` | `/notifications/read-all`                | Marks all current-user approval outcome notifications as read.               | 30/min     |
+| `PATCH` | `/notifications/:notificationId/read`    | Marks one current-user approval outcome notification as read.                | 60/min     |
 | `POST`  | `/transactions/:transactionId/approve`    | Approves the pending transaction for the current user when they may act.    | 30/min     |
 | `POST`  | `/transactions/:transactionId/disapprove` | Disapproves the pending transaction for the current user when they may act. | 30/min     |
+| `POST`  | `/transactions/:transactionId/return-for-revision` | Returns the pending transaction to its editable draft state with a required reason. | 30/min |
 
 All workflow and transaction endpoints require an active `AuthUser.companyId`. Without it, the service rejects the request with `An active company context is required.`
 
@@ -62,6 +66,7 @@ Approval Management uses the following Prisma models:
 | `ApprovalRule`                | `approval_rules`                 | Stores one route/condition for a module workflow. Multiple rows with the same `companyId` and `moduleScope` represent one workflow with multiple routing rules. |
 | `ApprovalTransaction`         | `approval_transactions`          | Stores durable approval progress for a real pending source transaction. It is unique by `companyId`, `moduleScope`, and synthetic `referenceNo`.                |
 | `ApprovalTransactionApprover` | `approval_transaction_approvers` | Stores each approver's sequence, status, timestamp, and optional remarks for an approval progress row.                                                          |
+| `UserNotification`            | `user_notifications`             | Stores approval outcome notifications for the source transaction creator, including read state and a source module/reference link.                             |
 | `JournalEntryHeader`          | `journal_entry_header`           | Primary source of pending Approval Transactions. The list reads pending headers with `status = "For Approval"` and supported `referenceType` values.            |
 | `PettyCashVoucher`            | `petty_cash_vouchers`            | Direct approval source for PCV, which intentionally has no journal-entry header.                                                                                |
 | `PettyCashReplenishment`      | `petty_cash_replenishments`      | Direct approval source for PCR, which intentionally has no journal-entry header.                                                                                |
@@ -150,7 +155,7 @@ Amount rules support:
 
 When evaluating a transaction, the service first sorts amount rules by route/condition number parsed from names like `Condition 1` or `Route 2`. It selects the first amount rule whose amount comparison matches. If none match, it uses the first default rule. If no rule or approval path exists, the transaction is not returned in the approval list.
 
-The current backend treats `ruleType === "amount"` as sequential approval. Default routes are treated as non-sequential for action permissions.
+Amount rules and routes using a `Level-based` approver setup are sequential. Default routes using `No condition` or `Temporary` setups retain non-sequential action permissions.
 
 ---
 
@@ -170,9 +175,11 @@ The current backend treats `ruleType === "amount"` as sequential approval. Defau
 6. Resolve source transaction numbers for APV and JV display references when available; PCV, PCR, RF, and RFR use their own `transactionNo`, ATS uses `transNo`, and CA uses the batch transaction number.
 7. Build an approval context by matching the active rule and approval path.
 8. Create or refresh durable `ApprovalTransaction` and `ApprovalTransactionApprover` progress rows.
-9. Return mapped approval transaction records for rows with valid contexts.
+9. Map valid contexts, then return only records the current user can act on from `GET /transactions` (used by personal alerts). For `GET /transactions/inbox`, ordinary users receive their currently actionable pending records plus completed transactions where they recorded a decision. Active company admins and super admins receive all current-company pending and completed records for monitoring; `canMonitorAll` identifies that view. Monitoring does not grant action rights.
 
 `ApprovalTransaction` progress is reset when the selected rule changes, when the saved progress is terminal, or when the approver path no longer matches the active rule path.
+
+The configured approval path defines the order. Sequential amount and level-based routes expose a pending record to the next approver only after earlier stages approve. Non-level default routes retain non-sequential action behavior, so multiple eligible approvers may see the same pending record. There is no separate auditor role in the current access model; monitoring is reserved for active company admins and super admins.
 
 ### Transaction Response Shape
 
@@ -250,6 +257,21 @@ Disapprove-specific behavior:
 - Marks progress `Disapproved`.
 - Syncs the source transaction to its disapproved status (updating all batch lines for `CA`).
 - Sets the journal header status to `Disapproved` (for journal-backed transactions). Direct modules (`PCV`, `PCR`, `RF`, `RFR`, `ATS`, `CA`) do not update or create journal headers.
+
+Return-for-revision behavior:
+
+- Requires a non-empty reason of at most 500 characters and applies the same current-company, pending-approver, and sequential-approval checks as approve and disapprove.
+- Marks the acting approver `Returned for Revision` and the approval progress `Draft`; the approval history and source audit trail record the reason.
+- Returns the source transaction to its module-specific editable draft state and clears approval/disapproval posting metadata. Cash Advance also records `returnedForCorrectionAt` and clears its approved amount.
+- Returns journal-backed headers to `Draft` so they leave the pending inbox. Billing headers use `Returned for Revision` because the pending-list query also includes ordinary Billing drafts.
+- On resubmission, existing approval progress in `Draft` is reset to the current active workflow and approver path.
+- Direct modules (`PCV`, `PCR`, `RF`, `RFR`, `ATS`, `CA`) update their source record without creating or updating a journal header.
+
+Requester notifications:
+
+- Creates an in-app notification for the source transaction creator when approval is complete, the request is disapproved, or it is returned for revision.
+- Includes the transaction reference and action remarks when present. Notifications are persisted in the active company and support individual and bulk read actions.
+- Notifications are shown in the application bell and link back to the source transaction when that module has a view route.
 
 ---
 

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { FundMaintenanceModule } from '../../maintenance/fund-maintenance/fund-maintenance.module';
 import { AccessControlModule } from '../../../common/access/access-control.module';
 import { PrismaModule } from '../../../prisma/prisma.module';
 import { AuthModule } from '../../../core/auth/auth.module';
@@ -10,7 +11,7 @@ import { AcknowledgementReceiptService } from './acknowledgement-receipt.service
 import { AcknowledgementReceiptAccountingService } from './services/acknowledgement-receipt-accounting.service';
 
 @Module({
-  imports: [PrismaModule, AccessControlModule, AuthModule, JournalVoucherModule, CashAdvanceModule, TransactionNumberSequencesModule],
+  imports: [FundMaintenanceModule, PrismaModule, AccessControlModule, AuthModule, JournalVoucherModule, CashAdvanceModule, TransactionNumberSequencesModule],
   controllers: [AcknowledgementReceiptController],
   providers: [AcknowledgementReceiptService, AcknowledgementReceiptAccountingService],
 })

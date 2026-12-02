@@ -19,6 +19,8 @@ export async function assertSalesInvoiceReceiptBalance(
   companyId: number,
   invoiceId: bigint,
   nextValues?: Record<string, unknown>,
+  // Drafts may hold zero-qty lines while being edited; only the over-invoicing check applies to them.
+  options: { allowZeroQuantity?: boolean } = {},
 ) {
   const invoice = await db.salesInvoice.findFirst({
     where: { id: invoiceId, companyId, deletedAt: null },
@@ -56,10 +58,11 @@ export async function assertSalesInvoiceReceiptBalance(
     }
   }
   const allocated = new Map<string, Prisma.Decimal>();
-  const addInvoiceLines = (formValues: unknown) => {
+  const addInvoiceLines = (formValues: unknown, isCurrent = false) => {
     for (const line of lines(formValues)) {
       const refNo = string(line.refNo);
       if (!receiptNumbers.includes(refNo)) continue;
+      if (isCurrent && options.allowZeroQuantity && !new Prisma.Decimal(string(line.quantity) || 0).gt(0)) continue;
       const itemCode = string(line.itemCode);
       const uom = string(line.uom);
       const sourceId = string(line.sourceDeliveryReceiptLineId);
@@ -79,7 +82,7 @@ export async function assertSalesInvoiceReceiptBalance(
     select: { formValues: true },
   });
   for (const prior of priorInvoices) addInvoiceLines(prior.formValues);
-  addInvoiceLines(values);
+  addInvoiceLines(values, true);
   for (const [key, quantity] of allocated) {
     if (quantity.gt(sourceLines.get(key)!.quantity)) {
       throw new BadRequestException('Invoiced quantity cannot exceed the remaining Delivery Receipt quantity.');

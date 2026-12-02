@@ -1,0 +1,69 @@
+enum AnnouncementSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum AnnouncementCompanyScope {
+  ALL
+  SELECTED
+}
+
+enum AnnouncementRecipientScope {
+  ALL_ACCOUNTS
+  ADMINS_ONLY
+}
+
+enum AnnouncementStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model Announcement {
+  id             String                     @id @default(uuid()) @db.Uuid
+  title          String                     @db.VarChar(160)
+  /// Plain text, no HTML.
+  body           String                     @db.VarChar(2000)
+  severity       AnnouncementSeverity
+  companyScope   AnnouncementCompanyScope   @map("company_scope")
+  recipientScope AnnouncementRecipientScope @map("recipient_scope")
+  status         AnnouncementStatus         @default(DRAFT)
+  /// Set on publish; may be in the future.
+  publishAt      DateTime?                  @map("publish_at")
+  /// Required; must be later than publishAt.
+  expiresAt      DateTime                   @map("expires_at")
+  createdById    Int                        @map("created_by_id")
+  updatedById    Int?                       @map("updated_by_id")
+  createdAt      DateTime                   @default(now()) @map("created_at")
+  updatedAt      DateTime?                  @updatedAt @map("updated_at")
+  companies      AnnouncementCompany[]
+  receipts       AnnouncementReceipt[]
+
+  @@index([status, publishAt, expiresAt])
+  @@map("announcements")
+}
+
+/// Only used when companyScope = SELECTED.
+model AnnouncementCompany {
+  announcementId String       @map("announcement_id") @db.Uuid
+  companyId      Int          @map("company_id")
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+
+  @@id([announcementId, companyId])
+  @@index([companyId])
+  @@map("announcement_companies")
+}
+
+/// Per user, not per company.
+model AnnouncementReceipt {
+  announcementId String       @map("announcement_id") @db.Uuid
+  userId         Int          @map("user_id")
+  readAt         DateTime?    @map("read_at")
+  /// CRITICAL only.
+  acknowledgedAt DateTime?    @map("acknowledged_at")
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+
+  @@id([announcementId, userId])
+  @@map("announcement_receipts")
+}

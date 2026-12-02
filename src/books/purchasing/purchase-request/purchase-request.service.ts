@@ -1,9 +1,10 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   ChartAccountStatus,
   Party,
   PartyStatus,
   Prisma,
+  PurchaseOrderStatus,
   PurchaseRequestStatus,
   ResponsibilityCenterStatus,
   ProjectMaintenance,
@@ -17,6 +18,8 @@ import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-n
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { generateTemporaryTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+import { EmployeePartyLookupService } from '../../maintenance/party-maintenance/lookups/employee-party-lookup.service';
+import { PurchaseRequestSettingsService } from './settings/purchase-request-settings.service';
 import { CreatePurchaseRequestDto } from './dto/create-purchase-request.dto';
 import { GetPurchaseRequestListQueryDto } from './dto/get-purchase-request-list-query.dto';
 import { PurchaseRequestItemDto } from './dto/purchase-request-item.dto';
@@ -24,6 +27,18 @@ import { UpdatePurchaseRequestDto } from './dto/update-purchase-request.dto';
 import { UpdatePurchaseRequestStatusDto } from './dto/update-purchase-request-status.dto';
 
 const DefaultPurchaseRequestTypes = ['Goods', 'Services', 'Assets', 'Goods & Services'];
+
+type PurchaseRequestRequestor = {
+  requestorPartyId: bigint | null;
+  requestorCodeSnapshot: string | null;
+  requestorNameSnapshot: string | null;
+};
+
+type RequestorPartyNameFields = Pick<Party, 'partyCodeNo' | 'partyName' | 'firstName' | 'middleName' | 'lastName' | 'suffixName'>;
+
+function getRequestorPartyName(party: RequestorPartyNameFields) {
+  return party.partyName?.trim() || [party.firstName, party.middleName, party.lastName, party.suffixName].filter(Boolean).join(' ') || party.partyCodeNo;
+}
 
 export function reconcilePurchaseRequestEntryIds(
   existingEntries: Array<{ id: bigint; lineNo: number }>,
@@ -51,6 +66,20 @@ export function reconcilePurchaseRequestEntryIds(
   };
 }
 
+/**
+ * PR No. to store when a request is saved again. A request that already has its final number
+ * (assigned on approval) keeps it; only a request still on its temporary number gets the temporary number.
+ */
+export function resolvePurchaseRequestSavedTransNo(
+  existing: { transNo: string; temporaryId: string | null },
+  temporaryId: string | null,
+  requestedTransNo: string,
+) {
+  const hasFinalNumber = existing.temporaryId ? existing.transNo !== existing.temporaryId : !/TMP-/i.test(existing.transNo);
+  if (hasFinalNumber) return existing.transNo;
+  return temporaryId ?? requestedTransNo;
+}
+
 @Injectable()
 export class PurchaseRequestService {
   private get prisma() {
@@ -60,6 +89,8 @@ export class PurchaseRequestService {
   constructor(
     private readonly prismaProvider: BooksPrismaService,
     private readonly core: CoreLookupService,
+    private readonly employeeParties: EmployeePartyLookupService,
+    private readonly purchaseRequestSettings: PurchaseRequestSettingsService,
   ) {}
 
   async findAll(user: AuthUser, query: GetPurchaseRequestListQueryDto) {
@@ -68,16 +99,32 @@ export class PurchaseRequestService {
     const branchUnitId = query.branchUnitId ? await this.resolveBranchUnitId(companyId, query.branchUnitId) : undefined;
     const page = query.page ?? DefaultPage;
     const limit = query.limit ?? DefaultLimit;
+    const requestorPartyId = parseOptionalPositiveBigIntId(query.requestorPartyId, 'requestorPartyId');
+    const requestorSearch = query.requestor?.trim();
     const where: Prisma.PurchaseRequestWhereInput = {
       companyId,
       branchUnitId,
       deletedAt: null,
+      ...(requestorPartyId ? { requestorPartyId } : {}),
+      ...(requestorSearch
+        ? {
+            AND: [
+              {
+                OR: [
+                  { requestorCodeSnapshot: { contains: requestorSearch, mode: 'insensitive' } },
+                  { requestorNameSnapshot: { contains: requestorSearch, mode: 'insensitive' } },
+                ],
+              },
+            ],
+          }
+        : {}),
       ...(query.search?.trim()
         ? {
             OR: [
               { transNo: { contains: query.search.trim(), mode: 'insensitive' } },
               { partyCodeSnapshot: { contains: query.search.trim(), mode: 'insensitive' } },
               { partyNameSnapshot: { contains: query.search.trim(), mode: 'insensitive' } },
+              { requestorNameSnapshot: { contains: query.search.trim(), mode: 'insensitive' } },
             ],
           }
         : {}),
@@ -97,7 +144,9 @@ export class PurchaseRequestService {
     const branchMap = await this.resolveBranchNames(records.map((record) => record.branchUnitId));
 
     return {
-      purchaseRequests: records.map((record) => this.map(record, branchMap.get(record.branchUnitId))),
+      // Keep base64 attachment contents out of paged list responses. The detail
+      // endpoint returns full contents when a user opens a specific request.
+      purchaseRequests: records.map((record) => this.map(record, branchMap.get(record.branchUnitId), false)),
       pagination: {
         page,
         limit,
@@ -120,14 +169,16 @@ export class PurchaseRequestService {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
     const record = await this.findRecordOrThrow(companyId, parsePositiveBigIntId(id));
-    const approval = await this.prisma.approvalTransaction.findFirst({
-      where: { companyId, moduleScope: 'PR', referenceNo: record.transNo },
-      include: {
-        approvers: {
-          orderBy: { sequence: 'asc' },
-        },
-      },
-    });
+    const approvalWhere = { companyId, moduleScope: 'PR' };
+    const approval =
+      (await this.prisma.approvalTransaction.findFirst({
+        where: { ...approvalWhere, referenceNo: 'PR-' + record.id.toString() },
+        include: { approvers: { orderBy: { sequence: 'asc' } } },
+      })) ??
+      (await this.prisma.approvalTransaction.findFirst({
+        where: { ...approvalWhere, referenceNo: record.transNo },
+        include: { approvers: { orderBy: { sequence: 'asc' } } },
+      }));
 
     const approverUserIds = approval?.approvers.map((a) => a.userId).filter((uid): uid is number => typeof uid === 'number') ?? [];
     const userMap = await this.core.auditUserNames(approverUserIds);
@@ -153,6 +204,25 @@ export class PurchaseRequestService {
     };
   }
 
+  async getRequestorContext(user: AuthUser, requestedBranchUnitId?: number) {
+    const companyId = getActiveCompanyId(user);
+    await this.core.assertCompanyAccess(user, companyId);
+    const branchUnitId = await this.resolveBranchUnitId(companyId, requestedBranchUnitId);
+    const [settings, defaultRequestor] = await Promise.all([
+      this.purchaseRequestSettings.getPurchaseRequestSettings(companyId, branchUnitId),
+      this.resolveDefaultRequestor(user, companyId),
+    ]);
+
+    return {
+      allowRequestorOverride: settings.allowRequestorOverride,
+      defaultRequestor: {
+        partyId: defaultRequestor.requestorPartyId?.toString() ?? null,
+        partyCode: defaultRequestor.requestorCodeSnapshot,
+        partyName: defaultRequestor.requestorNameSnapshot,
+      },
+    };
+  }
+
   async findPurchaseTypes(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
@@ -171,7 +241,8 @@ export class PurchaseRequestService {
     await this.core.assertCompanyAccess(user, companyId);
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const references = await this.resolveReferences(companyId, dto);
-    const status = dto.saveAsDraft ? PurchaseRequestStatus.DRAFT : await this.resolveApprovalAwareSubmissionStatus(companyId);
+    const requestor = await this.resolveRequestor(user, companyId, branchUnitId, dto.requestorPartyId);
+    const status = dto.saveAsDraft ? PurchaseRequestStatus.DRAFT : this.resolveApprovalAwareSubmissionStatus();
     const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(
       this.prisma,
       { branchUnitId, companyId, moduleCode: 'PR' },
@@ -184,6 +255,8 @@ export class PurchaseRequestService {
       const created = await tx.purchaseRequest.create({
         data: {
           ...this.buildHeaderData(companyId, branchUnitId, { ...dto, transNo: temporaryId ?? dto.transNo }, references, user.id, status, temporaryId),
+          ...requestor,
+          attachments: (dto.attachments ?? []) as Prisma.InputJsonValue,
           entries: {
             create: await this.buildItemData(companyId, branchUnitId, dto.items, references.purchaseType, dto.saveAsDraft === true, dto.vatInclusive === true),
           },
@@ -212,6 +285,7 @@ export class PurchaseRequestService {
     await this.core.assertCompanyAccess(user, companyId);
     const recordId = parsePositiveBigIntId(id);
     const existing = await this.findRecordOrThrow(companyId, recordId);
+    await this.assertPurchaseRequestEditable(existing);
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId ?? existing.branchUnitId);
     const merged: CreatePurchaseRequestDto = {
       branchUnitId,
@@ -234,6 +308,7 @@ export class PurchaseRequestService {
       forDepartment: dto.forDepartment ?? existing.forDepartment,
       bomNo: dto.bomNo ?? existing.bomNo,
       remarks: dto.remarks ?? existing.remarks,
+      attachments: dto.attachments ?? getPurchaseRequestAttachments(existing.attachments),
       items:
         dto.items ??
         existing.entries.map((item) => ({
@@ -252,10 +327,12 @@ export class PurchaseRequestService {
         })),
     };
     const references = await this.resolveReferences(companyId, merged);
-    const status = dto.saveAsDraft ? PurchaseRequestStatus.DRAFT : await this.resolveApprovalAwareSubmissionStatus(companyId);
+    const requestor = await this.resolveRequestor(user, companyId, branchUnitId, dto.requestorPartyId, existing);
+    const status = dto.saveAsDraft ? PurchaseRequestStatus.DRAFT : this.resolveApprovalAwareSubmissionStatus();
     const temporaryId =
       existing.temporaryId ??
       (await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, { branchUnitId, companyId, moduleCode: 'PR' }, this.core.numberingReferences()));
+    const savedTransNo = resolvePurchaseRequestSavedTransNo(existing, temporaryId, merged.transNo);
 
     if (merged.transNo !== existing.transNo || branchUnitId !== existing.branchUnitId) {
       await this.ensureTransactionNoAvailable(companyId, branchUnitId, merged.transNo, recordId);
@@ -316,7 +393,9 @@ export class PurchaseRequestService {
       const saved = await tx.purchaseRequest.update({
         where: { id: recordId },
         data: {
-          ...this.buildHeaderData(companyId, branchUnitId, { ...merged, transNo: temporaryId ?? merged.transNo }, references, user.id, status, temporaryId),
+          ...this.buildHeaderData(companyId, branchUnitId, { ...merged, transNo: savedTransNo }, references, user.id, status, temporaryId),
+          ...requestor,
+          attachments: (merged.attachments ?? []) as Prisma.InputJsonValue,
         },
         include: this.include(),
       });
@@ -334,6 +413,10 @@ export class PurchaseRequestService {
   }
 
   async updateStatus(user: AuthUser, id: string, dto: UpdatePurchaseRequestStatusDto) {
+    if (dto.status === PurchaseRequestStatus.RETURNED_FOR_REVISION) {
+      throw new BadRequestException('Purchase requests can only be returned for revision through the approval workflow.');
+    }
+
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
     const record = await this.findRecordOrThrow(companyId, parsePositiveBigIntId(id));
@@ -501,6 +584,55 @@ export class PurchaseRequestService {
     }
 
     return party;
+  }
+
+  /**
+   * The Requestor defaults to the signed-in user's employee record. Picking someone else
+   * needs the Purchase Request "Allow Requestor override" module setting. A saved Requestor
+   * is kept when an edit leaves it unchanged, even when another user saves the request.
+   */
+  private async resolveRequestor(
+    user: AuthUser,
+    companyId: number,
+    branchUnitId: number,
+    requestedPartyId: string | null | undefined,
+    existing?: PurchaseRequestRequestor,
+  ): Promise<PurchaseRequestRequestor> {
+    const requestedId = parseOptionalPositiveBigIntId(requestedPartyId, 'requestorPartyId');
+    if (existing && (requestedPartyId === undefined || (requestedId !== null && requestedId === existing.requestorPartyId))) {
+      return {
+        requestorPartyId: existing.requestorPartyId,
+        requestorCodeSnapshot: existing.requestorCodeSnapshot,
+        requestorNameSnapshot: existing.requestorNameSnapshot,
+      };
+    }
+
+    const defaultRequestor = await this.resolveDefaultRequestor(user, companyId);
+    if (!requestedId || requestedId === defaultRequestor.requestorPartyId) return defaultRequestor;
+
+    const settings = await this.purchaseRequestSettings.getPurchaseRequestSettings(companyId, branchUnitId);
+    if (!settings.allowRequestorOverride) {
+      throw new ForbiddenException('You are not allowed to choose another Requestor for this Purchase Request.');
+    }
+
+    const party = await this.prisma.party.findFirst({
+      where: { id: requestedId, companyId, deletedAt: null, status: PartyStatus.ACTIVE, partyTypes: { has: 'EMPLOYEE' } },
+      select: { id: true, partyCodeNo: true, partyName: true, firstName: true, middleName: true, lastName: true, suffixName: true },
+    });
+    if (!party) throw new BadRequestException('Select an active employee as the Requestor.');
+
+    return { requestorPartyId: party.id, requestorCodeSnapshot: party.partyCodeNo, requestorNameSnapshot: getRequestorPartyName(party) };
+  }
+
+  /** Signed-in user's employee record, or their user name when they have none. */
+  private async resolveDefaultRequestor(user: AuthUser, companyId: number): Promise<PurchaseRequestRequestor> {
+    const party = await this.employeeParties.findActiveEmployeeParty(companyId, user.id);
+    if (party) {
+      return { requestorPartyId: party.id, requestorCodeSnapshot: party.partyCodeNo, requestorNameSnapshot: getRequestorPartyName(party) };
+    }
+
+    const userName = (await this.core.auditUserNames([user.id])).get(user.id)?.trim() || null;
+    return { requestorPartyId: null, requestorCodeSnapshot: null, requestorNameSnapshot: userName };
   }
 
   private resolvePurchaseType(companyId: number, dto: CreatePurchaseRequestDto) {
@@ -682,13 +814,8 @@ export class PurchaseRequestService {
     };
   }
 
-  private async resolveApprovalAwareSubmissionStatus(companyId: number) {
-    const workflow = await this.prisma.approvalRule.findFirst({
-      where: { companyId, moduleScope: 'PR', status: 'Active' },
-      select: { id: true },
-    });
-
-    return workflow ? PurchaseRequestStatus.FOR_APPROVAL : PurchaseRequestStatus.DRAFT;
+  private resolveApprovalAwareSubmissionStatus() {
+    return PurchaseRequestStatus.FOR_APPROVAL;
   }
 
   private async resolveBranchNames(branchUnitIds: number[]) {
@@ -745,6 +872,21 @@ export class PurchaseRequestService {
     }
   }
 
+  /** A request stays editable (even when Closed) until a Purchase Order copied from it is Closed. */
+  private async assertPurchaseRequestEditable(existing: { id: bigint; status: PurchaseRequestStatus; transNo: string }) {
+    const linkedOrder = await this.prisma.purchaseOrder.findFirst({
+      where: {
+        deletedAt: null,
+        status: PurchaseOrderStatus.POSTED,
+        OR: [{ purchaseRequestId: existing.id }, { entries: { some: { purchaseRequestEntry: { purchaseRequestId: existing.id } } } }],
+      },
+      select: { transNo: true },
+    });
+    if (linkedOrder) {
+      throw new BadRequestException(`${existing.transNo} is already copied to Closed Purchase Order ${linkedOrder.transNo} and cannot be edited.`);
+    }
+  }
+
   private async findRecordOrThrow(companyId: number, id: bigint) {
     const record = await this.prisma.purchaseRequest.findFirst({
       where: { id, companyId, deletedAt: null },
@@ -769,7 +911,11 @@ export class PurchaseRequestService {
     } satisfies Prisma.PurchaseRequestInclude;
   }
 
-  private map(record: Prisma.PurchaseRequestGetPayload<{ include: ReturnType<PurchaseRequestService['include']> }>, branchName?: string) {
+  private map(
+    record: Prisma.PurchaseRequestGetPayload<{ include: ReturnType<PurchaseRequestService['include']> }>,
+    branchName?: string,
+    includeAttachmentContents = true,
+  ) {
     return {
       id: record.id.toString(),
       branchUnitId: record.branchUnitId,
@@ -784,6 +930,9 @@ export class PurchaseRequestService {
       vendorAddress: record.vendorAddress,
       deliveryAddress: record.deliveryAddress,
       deliveryLocation: record.deliveryLocation,
+      requestorPartyId: record.requestorPartyId?.toString() ?? null,
+      requestorCode: record.requestorCodeSnapshot,
+      requestorName: record.requestorNameSnapshot,
       partialDelivery: record.partialDelivery,
       vatInclusive: record.vatInclusive,
       projectResponsibilityCenterId: record.projectId?.toString() ?? null,
@@ -795,6 +944,7 @@ export class PurchaseRequestService {
       bomNo: record.bomNo,
       remarks: record.remarks,
       status: record.status,
+      attachments: getPurchaseRequestAttachments(record.attachments, includeAttachmentContents),
       items: record.entries.map((item) => ({
         id: item.id.toString(),
         itemId: item.itemId,
@@ -820,4 +970,19 @@ export class PurchaseRequestService {
       party.partyName || party.tradeName || [party.firstName, party.middleName, party.lastName, party.suffixName].filter(Boolean).join(' ') || party.partyCodeNo
     );
   }
+}
+
+function getPurchaseRequestAttachments(value: Prisma.JsonValue, includeContents = true): Record<string, unknown>[] {
+  if (!Array.isArray(value)) return [];
+
+  const attachments = value.filter(
+    (attachment): attachment is Prisma.JsonObject => typeof attachment === 'object' && attachment !== null && !Array.isArray(attachment),
+  );
+  if (includeContents) return attachments;
+
+  return attachments.map((attachment) => {
+    const metadata = { ...attachment };
+    delete metadata.dataUrl;
+    return metadata;
+  });
 }

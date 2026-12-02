@@ -1,8 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 
 export class CashAdvanceTypeResponseDto {
-  @ApiProperty({ nullable: true, type: String }) advanceDisbursementTypeId!: string | null;
-  @ApiProperty({ nullable: true, type: String }) advanceDisbursementTypeName!: string | null;
+  @ApiProperty({ nullable: true, type: String, description: 'Advance Account (Chart of Accounts ID).' }) advanceAccountId!: string | null;
   @ApiProperty({ nullable: true, type: String }) advanceAccountCode!: string | null;
   @ApiProperty({ nullable: true, type: String }) advanceAccountTitle!: string | null;
 
@@ -15,7 +14,13 @@ export class CashAdvanceTypeResponseDto {
   @ApiProperty({ nullable: true, type: Number }) limit!: number | null;
   @ApiProperty({ nullable: true, enum: ['CASH_RELEASE', 'ACTUAL_ARRIVAL'] }) dueDateBasis!: 'CASH_RELEASE' | 'ACTUAL_ARRIVAL' | null;
   @ApiProperty({ nullable: true, type: String }) defaultPaymentTypeId!: string | null;
-  @ApiProperty({ nullable: true, type: String }) defaultPaymentTypeName!: string | null;
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: "Default Disbursement Method name; the company's Cash Payment Type name when defaultDisbursementMethod is CASH.",
+  })
+  defaultPaymentTypeName!: string | null;
+  @ApiProperty({ nullable: true, enum: ['CASH'] }) defaultDisbursementMethod!: 'CASH' | null;
   @ApiProperty({ enum: ['ACTIVE', 'INACTIVE'] }) status!: 'ACTIVE' | 'INACTIVE';
   @ApiProperty({ nullable: true, type: Number }) term!: number | null;
   @ApiProperty({ nullable: true, type: String }) termUnit!: string | null;
@@ -36,8 +41,7 @@ export class SaveCashAdvanceTypeResponseDto {
 }
 
 export class CashAdvanceTypeAccountOptionDto {
-  @ApiProperty() disbursementTypeId!: string;
-  @ApiProperty() disbursementTypeName!: string;
+  @ApiProperty({ description: 'Chart of Accounts ID.' }) accountId!: string;
   @ApiProperty() accountCode!: string;
   @ApiProperty() accountTitle!: string;
 }

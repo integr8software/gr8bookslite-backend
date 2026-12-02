@@ -43,6 +43,22 @@ export async function buildJournalVoucherDetails(tx: Prisma.TransactionClient, c
   const id = (value?: string) => (value && /^[1-9]\d*$/.test(value) ? BigInt(value) : undefined);
   const identifiers = rows.map((row) => row.id).filter(Boolean);
   if (new Set(identifiers).size !== identifiers.length) throw new BadRequestException('Journal Voucher detail row identifiers must be unique.');
+  // Copy From links by id: each copied line keeps a foreign key to its Cash or Disbursement Voucher.
+  const sourceVoucherIds = new Map<string, bigint | null>();
+  for (const row of rows) {
+    const voucherNo = row.voucherNo?.trim();
+    if ((row.source !== 'CV' && row.source !== 'DV') || !voucherNo) continue;
+    const key = `${row.source}:${voucherNo.toLowerCase()}`;
+    if (sourceVoucherIds.has(key)) continue;
+    const where = { companyId, branchUnitId, transactionNo: { equals: voucherNo, mode: 'insensitive' as const }, deletedAt: null };
+    const voucher =
+      row.source === 'CV'
+        ? await tx.cashVoucher.findFirst({ where, select: { id: true } })
+        : await tx.disbursementVoucher.findFirst({ where, select: { id: true } });
+    sourceVoucherIds.set(key, voucher?.id ?? null);
+  }
+  const sourceVoucherId = (row: JournalVoucherSourceDetailDto) =>
+    row.voucherNo?.trim() ? (sourceVoucherIds.get(`${row.source}:${row.voucherNo.trim().toLowerCase()}`) ?? null) : null;
   return Promise.all(
     rows.map(async (row, index) => {
       const account = row.accountCode ? await tx.chartAccount.findFirst({ where: { companyId, accountCode: row.accountCode, deletedAt: null } }) : null;
@@ -115,6 +131,8 @@ export async function buildJournalVoucherDetails(tx: Prisma.TransactionClient, c
         clientRowId: row.id ?? null,
         source: row.source,
         voucherNo: row.voucherNo,
+        cashVoucherId: row.source === 'CV' ? sourceVoucherId(row) : null,
+        disbursementVoucherId: row.source === 'DV' ? sourceVoucherId(row) : null,
         date: row.date ? new Date(row.date) : null,
         partyId: party?.id ?? null,
         partyCodeSnapshot: party?.partyCodeNo ?? row.partyCode ?? null,

@@ -1,3 +1,4 @@
+import { mapFundReceiptLink } from '../../official-receipt/fund-receipt-link';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
 import type { CollectionReceiptWithDetails } from '../types/collection-receipt-with-details.type';
 
@@ -10,6 +11,7 @@ export function mapCollectionReceipt(receipt: CollectionReceiptWithDetails, user
     dueDate: toDateValue(receipt.dueDate),
     receiptNo: receipt.receiptNo ?? null,
     referenceNo: receipt.referenceNo ?? null,
+    ...mapFundReceiptLink(receipt),
     partyId: receipt.partyId?.toString() ?? null,
     customerCode: receipt.partyCodeSnapshot,
     customerName: receipt.partyNameSnapshot,
@@ -21,7 +23,8 @@ export function mapCollectionReceipt(receipt: CollectionReceiptWithDetails, user
     fromAccountNo: receipt.fromAccountNo ?? null,
     toBank: receipt.toBank ?? null,
     toAccountNo: receipt.toAccountNo ?? null,
-    paymentType: receipt.payment?.name ?? 'Cash',
+    paymentType: receipt.payment?.name ?? null,
+    paymentClassification: receipt.payment?.classification ?? null,
     currency: receipt.currencyCode,
     exchangeRate: Number(receipt.exchangeRate),
     netAmount: Number(receipt.netAmount),
@@ -43,10 +46,18 @@ export function mapCollectionReceipt(receipt: CollectionReceiptWithDetails, user
       checkNo: detail.checkNo ?? null,
       checkDate: detail.checkDate ?? null,
       description: detail.description,
+      accountId: detail.accountId?.toString() ?? null,
+      accountCode: detail.accountCodeSnapshot ?? null,
+      accountTitle: detail.accountTitleSnapshot ?? null,
       partyCode: detail.partyCodeSnapshot ?? null,
       partyName: detail.partyNameSnapshot ?? null,
       particulars: detail.particulars ?? null,
       referenceNo: detail.referenceNo ?? null,
+      billingId: detail.billingId?.toString() ?? null,
+      billingInvoiceId: detail.billingInvoiceId?.toString() ?? null,
+      billingStatementId: detail.billingStatementId?.toString() ?? null,
+      salesInvoiceId: detail.salesInvoiceId?.toString() ?? null,
+      serviceInvoiceId: detail.serviceInvoiceId?.toString() ?? null,
       responsibilityCenterId: detail.responsibilityCenterId?.toString() ?? null,
       responsibilityCenter: detail.responsibilityCenterSnapshot ?? null,
       vatType: detail.vatType ?? null,

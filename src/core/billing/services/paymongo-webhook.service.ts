@@ -14,6 +14,7 @@ import { CorePrismaService } from '../../../prisma/core-prisma.service';
 import { PaymongoWebhookEventEnvelope } from '../types/paymongo-webhook-event.type';
 import { readFirstProviderArrayObject, readProviderNumber, readProviderObject, readProviderString, readProviderUnixDate } from '../utils/ProviderPayload.util';
 import { deriveSubscriptionStatusFromWebhookEvent, mapProviderSubscriptionStatus } from '../utils/SubscriptionStatus.util';
+import { BillingService } from '../billing.service';
 import { BillingPaymentApplicationService } from './billing-payment-application.service';
 import { PaymongoService } from './paymongo.service';
 
@@ -29,6 +30,7 @@ export class PaymongoWebhookService {
     private readonly prismaProvider: CorePrismaService,
     private readonly paymongoService: PaymongoService,
     private readonly paymentApplicationService: BillingPaymentApplicationService,
+    private readonly billingService?: BillingService,
   ) {}
 
   async handleWebhook(rawBody: Buffer | string | undefined, signatureHeader: string | undefined) {
@@ -224,6 +226,7 @@ export class PaymongoWebhookService {
     }
 
     const paymentIntent = readProviderObject(attributes.payment_intent);
+    const invoiceStatus = this.mapProviderInvoiceStatus(readProviderString(attributes.status), event.eventType);
 
     await this.prisma.$transaction(async (tx) => {
       await tx.subscriptionInvoice.upsert({
@@ -273,6 +276,14 @@ export class PaymongoWebhookService {
         },
       });
     });
+
+    // PayMongo charged only the plan amount; collect add-ons and extra units separately (once per period).
+    if (invoiceStatus === SubscriptionInvoiceStatus.PAID && this.billingService) {
+      await this.billingService.chargeRenewalAddOns(subscription.id, {
+        periodStartAt: readProviderUnixDate(attributes.period_start_at),
+        periodEndAt: readProviderUnixDate(attributes.period_end_at),
+      });
+    }
   }
 
   private async processPaymentEvent(event: ReturnType<PaymongoWebhookService['extractEvent']>) {

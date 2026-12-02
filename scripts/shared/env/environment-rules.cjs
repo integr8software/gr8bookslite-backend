@@ -54,12 +54,20 @@ const ENVIRONMENT_RULES = {
       ...COMMON_APPLICATION_OPERATIONS,
       'prisma:generate',
       'prisma:migrate:deploy',
+      'prisma:migrate:reset',
       'prisma:migrate:resolve',
       'prisma:migrate:status',
       ...SAFE_INFRASTRUCTURE_SEED_OPERATIONS,
       'seed:reference',
       'verify',
     ],
+    // Staging data is disposable, but a reset wipes the domain database: require an explicit opt-in.
+    confirmationByOperation: {
+      'prisma:migrate:reset': {
+        variable: 'CONFIRM_STAGING_REBUILD',
+        value: 'true',
+      },
+    },
   },
   production: {
     allowedHostsFromEnvironment: true,

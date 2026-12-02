@@ -116,14 +116,23 @@ export class BillingPaymentApplicationService {
                 intervalUnit: lockedAttempt.subscriptionPlanPrice?.intervalUnit ?? fallbackIntervalUnit,
               });
 
+        // Add-ons are prorated against the existing period, so they must not move any period dates.
+        const isAddOnPayment =
+          lockedAttempt.purpose === BillingPaymentPurpose.ADDITIONAL_USER ||
+          lockedAttempt.purpose === BillingPaymentPurpose.ADDITIONAL_BRANCH ||
+          lockedAttempt.purpose === BillingPaymentPurpose.ADDITIONAL_SATELLITE ||
+          lockedAttempt.purpose === BillingPaymentPurpose.RENEWAL_ADDON;
+
         if (tx.subscriptionInvoice?.update && lockedAttempt.subscriptionInvoiceId) {
           await tx.subscriptionInvoice.update({
             where: { id: lockedAttempt.subscriptionInvoiceId },
-            data: {
-              amountDueInCents: 0,
-              periodStartAt: periodStart,
-              periodEndAt: periodEnd,
-            },
+            data: isAddOnPayment
+              ? { amountDueInCents: 0 }
+              : {
+                  amountDueInCents: 0,
+                  periodStartAt: periodStart,
+                  periodEndAt: periodEnd,
+                },
           });
         }
 
@@ -131,7 +140,7 @@ export class BillingPaymentApplicationService {
           lockedAttempt.purpose === BillingPaymentPurpose.ONBOARDING && Boolean(lockedAttempt.subscriptionInvoice.description?.toLowerCase().includes('trial'));
         const nextBillingCycle = lockedAttempt.subscriptionInvoice.billingCycle ?? lockedAttempt.subscriptionPlanPrice?.billingCycle;
 
-        if (lockedAttempt.companySubscriptionId) {
+        if (lockedAttempt.companySubscriptionId && !isAddOnPayment) {
           await tx.companySubscription.update({
             where: {
               id: lockedAttempt.companySubscriptionId,
@@ -166,10 +175,9 @@ export class BillingPaymentApplicationService {
         } else if (lockedAttempt.purpose === BillingPaymentPurpose.ADDITIONAL_COMPANY && !lockedAttempt.companySubscriptionId) {
           // Additional-company checkout is paid before the company exists.
           // Company creation will attach the paid attempt to the new company.
-        } else if (lockedAttempt.purpose === BillingPaymentPurpose.ADDITIONAL_USER) {
-          this.logger.log(`Payment confirmed for ADDITIONAL_USER attempt ${lockedAttempt.id} on company ${lockedAttempt.companyId}.`);
-        } else if (lockedAttempt.purpose === BillingPaymentPurpose.ADDITIONAL_BRANCH) {
-          this.logger.log(`Payment confirmed for ADDITIONAL_BRANCH attempt ${lockedAttempt.id} on company ${lockedAttempt.companyId}.`);
+        } else if (isAddOnPayment) {
+          // The user/branch is created by the workspace flow, which consumes this paid attempt.
+          this.logger.log(`Payment confirmed for ${lockedAttempt.purpose} attempt ${lockedAttempt.id} on company ${lockedAttempt.companyId}.`);
         } else {
           if (!lockedAttempt.companyId) {
             throw new Error('Paid payment attempt is not linked to a company.');

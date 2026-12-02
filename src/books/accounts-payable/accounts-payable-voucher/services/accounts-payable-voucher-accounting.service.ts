@@ -3,7 +3,13 @@ import type { AccountsPayableVoucherDetails } from '#gr8neo/prisma/books';
 import type { AccountsPayableVoucherDetailsDto } from '../dto/accounts-payable-voucher-details.dto';
 import type { JournalEntryDto } from '../dto/journal-entry.dto';
 import type { AccountsPayableVoucherJournalEntry } from '../types/accounts-payable-voucher-with-details.type';
-import { amountsMatch, getAccountsPayableVoucherDetailTotals, getJournalEntryTotals, roundCurrency } from '../utils/accounts-payable-voucher-totals.util';
+import {
+  amountsMatch,
+  getAccountsPayableVoucherDetailGrossAmount,
+  getAccountsPayableVoucherDetailTotals,
+  getJournalEntryTotals,
+  roundCurrency,
+} from '../utils/accounts-payable-voucher-totals.util';
 
 const AccountsPayableVoucherReferenceType = 'APV';
 
@@ -65,13 +71,13 @@ export class AccountsPayableVoucherAccountingService {
       throw new BadRequestException('Add at least two journal entry rows before approval.');
     }
 
-    const detailGrossAmount = roundCurrency(details.reduce((sum, detail) => sum + Number(detail.amount), 0));
+    const detailGrossAmount = roundCurrency(details.reduce((sum, detail) => sum + Number(detail.grossAmount), 0));
     const detailTotalAmountDue = roundCurrency(details.reduce((sum, detail) => sum + Number(detail.totalAmountDue), 0));
     const totalDebit = roundCurrency(journalEntries.reduce((sum, entry) => sum + Number(entry.debit), 0));
     const totalCredit = roundCurrency(journalEntries.reduce((sum, entry) => sum + Number(entry.credit), 0));
 
     for (const detail of details) {
-      if (Math.abs(Number(detail.amount)) <= 0) {
+      if (Math.abs(Number(detail.grossAmount)) <= 0) {
         throw new BadRequestException('Detail row amount must be non-zero before approval.');
       }
     }
@@ -112,7 +118,7 @@ export class AccountsPayableVoucherAccountingService {
     }
 
     for (const detail of details) {
-      if (Math.abs(Number(detail.amount || 0)) <= 0) {
+      if (Math.abs(getAccountsPayableVoucherDetailGrossAmount(detail)) <= 0) {
         throw new BadRequestException(`Detail line ${detail.lineNumber} amount must be non-zero.`);
       }
 

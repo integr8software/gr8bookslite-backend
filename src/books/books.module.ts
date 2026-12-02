@@ -7,6 +7,7 @@ import { DeliveryReceiptModule } from './inventory/delivery-receipt/delivery-rec
 import { WarehouseStockModule } from './inventory/warehouse-stock/warehouse-stock.module';
 import { BankMasterfileModule } from './maintenance/bank-masterfile/bank-masterfile.module';
 import { CashAdvanceTypeModule } from './maintenance/cash-advance-type/cash-advance-type.module';
+import { FundMaintenanceModule } from './maintenance/fund-maintenance/fund-maintenance.module';
 import { ChartOfAccountsModule } from './maintenance/chart-of-accounts/chart-of-accounts.module';
 import { CollectionTypeModule } from './maintenance/collection-type/collection-type.module';
 import { CreditDebitMaintenanceModule } from './maintenance/credit-debit-maintenance/credit-debit-maintenance.module';
@@ -22,6 +23,8 @@ import { ProjectMaintenanceModule } from './maintenance/project-maintenance/proj
 import { ResponsibilityCenterModule } from './maintenance/responsibility-center/responsibility-center.module';
 import { ServicesMaintenanceModule } from './maintenance/services-maintenance/services-maintenance.module';
 import { TermsMaintenanceModule } from './maintenance/terms-maintenance/terms-maintenance.module';
+import { CurrencyDenominationModule } from './maintenance/currency-denomination/currency-denomination.module';
+import { VehicleTypeModule } from './maintenance/vehicle-type/vehicle-type.module';
 import { UnitOfMeasurementModule } from './maintenance/unit-of-measurement/unit-of-measurement.module';
 import { WarehouseAccessModule } from './maintenance/warehouse-access/warehouse-access.module';
 import { WarehouseMaintenanceModule } from './maintenance/warehouse-maintenance/warehouse-maintenance.module';
@@ -49,6 +52,8 @@ import { ImportHistoryModule } from './import-history/import-history.module';
     FormSignatoriesModule,
     ChartOfAccountsModule,
     TermsMaintenanceModule,
+    CurrencyDenominationModule,
+    VehicleTypeModule,
     ProjectMaintenanceModule,
     ItemVariationsModule,
     ItemCategoryModule,
@@ -58,6 +63,7 @@ import { ImportHistoryModule } from './import-history/import-history.module';
     PartyMaintenanceModule,
     BankMasterfileModule,
     CashAdvanceTypeModule,
+    FundMaintenanceModule,
     DisbursementTypeModule,
     CollectionTypeModule,
     ServicesMaintenanceModule,

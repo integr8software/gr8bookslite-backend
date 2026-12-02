@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { FundMaintenanceModule } from '../../maintenance/fund-maintenance/fund-maintenance.module';
 import { CashAdvanceModule } from '../../cash-disbursement/cash-advance/cash-advance.module';
 import { AccessControlModule } from '../../../common/access/access-control.module';
 import { CompanyCurrencyModule } from '../../../common/currency/company-currency.module';
@@ -20,6 +21,7 @@ import { JournalVoucherImportAnalysisService } from './journal-voucher-import-an
   imports: [
     CashAdvanceModule,
     ConfigModule,
+    FundMaintenanceModule,
     PrismaModule,
     CompanyCurrencyModule,
     AccessControlModule,

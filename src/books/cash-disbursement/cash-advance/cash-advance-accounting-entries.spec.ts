@@ -5,7 +5,7 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
-import { ModuleSettingsService } from '../../system-administration/module-settings/module-settings.service';
+import { CashAdvanceSettingsService } from './settings/cash-advance-settings.service';
 import { CashAdvanceSettlementService } from './cash-advance-settlement.service';
 
 const user = {
@@ -22,7 +22,15 @@ const voucher = (id = 31n, status = 'POSTED') => ({
   currencyCode: 'PHP',
   details: [],
 });
-const link = (type = 'DV', purpose = 'ADVANCE_RELEASE', id = 31n) => ({ documentType: type, documentId: id, purpose });
+const settlementFk = (type: string, id: bigint) =>
+  ({
+    CV: { cashVoucherId: id },
+    DV: { disbursementVoucherId: id },
+    OR: { officialReceiptId: id },
+    AR: { acknowledgementReceiptId: id },
+    CR: { collectionReceiptId: id },
+  })[type]!;
+const link = (type = 'DV', purpose = 'ADVANCE_RELEASE', id = 31n) => ({ ...settlementFk(type, id), purpose });
 const header = (type = 'DV', id = 31n, debit = '8000.00', credit = debit) => ({
   referenceType: type,
   referenceId: id,
@@ -66,7 +74,7 @@ function setup() {
   const service = new CashAdvanceSettlementService(
     { persistence: prisma } as unknown as BooksPrismaService,
     core as unknown as CoreLookupService,
-    {} as ModuleSettingsService,
+    {} as CashAdvanceSettingsService,
   );
   return { service, prisma, core };
 }
@@ -139,9 +147,7 @@ describe('Cash Advance linked accounting entries', () => {
 
   it('retains the full shared-voucher journal and marks related liquidations', async () => {
     const { service, prisma } = setup();
-    prisma.disbursementVoucher.findMany.mockResolvedValue([
-      { ...voucher(), details: [{ sourceAllocations: [{ cashAdvanceDetail: { cashAdvanceId: 20n } }] }] },
-    ]);
+    prisma.disbursementVoucher.findMany.mockResolvedValue([{ ...voucher(), details: [{ cashAdvanceId: 20n }] }]);
     prisma.journalVoucher.findMany.mockResolvedValue([{ ...voucher(60n), cvId: null, dvId: 31n, details: [] }]);
     prisma.journalEntryHeader.findMany.mockResolvedValue([header(), header('JV', 60n)]);
     const { documents } = await service.accountingEntries(user, '19');
