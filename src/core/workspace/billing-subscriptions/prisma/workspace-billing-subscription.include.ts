@@ -22,7 +22,13 @@ export const WorkspaceBillingSubscriptionCompanyInclude = {
   },
   units: {
     where: { isActive: true, type: { in: [CompanyUnitType.BRANCH, CompanyUnitType.SATELLITE] } },
-    select: { type: true },
+    select: { id: true, name: true, type: true, cancelAtPeriodEnd: true },
+    orderBy: [{ id: 'asc' }],
+  },
+  memberships: {
+    where: { status: { not: MembershipStatus.REMOVED } },
+    select: { userId: true, role: true, cancelAtPeriodEnd: true, user: { select: { name: true, email: true } } },
+    orderBy: [{ userId: 'asc' }],
   },
   createdByUser: {
     select: {

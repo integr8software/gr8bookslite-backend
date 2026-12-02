@@ -5,6 +5,8 @@ import {
   BillingMode,
   BillingProvider,
   CompanyStatus,
+  CompanySubscriptionAddOnStatus,
+  CompanyUnitType,
   MembershipRole,
   MembershipStatus,
   SubscriptionStatus,
@@ -12,6 +14,8 @@ import {
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { CorePrismaService } from '../../../prisma/core-prisma.service';
+import { applyScheduledAddOnCancellations } from '../../billing/utils/ScheduledAddOnCancellation.util';
+import { WorkspaceAuditLogsService } from '../audit-logs/workspace-audit-logs.service';
 import type { UpdateWorkspaceBillingPaymentMethodDto } from './dto/update-workspace-billing-payment-method.dto';
 import type {
   WorkspaceBillingCompanySubscriptionItemResponseDto,
@@ -32,7 +36,10 @@ export class WorkspaceBillingSubscriptionsService {
     return this.prismaProvider?.persistence ?? (this.prismaProvider as unknown as CorePrismaService['persistence']);
   }
 
-  constructor(private readonly prismaProvider: CorePrismaService) {}
+  constructor(
+    private readonly prismaProvider: CorePrismaService,
+    private readonly auditLogsService: WorkspaceAuditLogsService,
+  ) {}
 
   async findAll(user: AuthUser): Promise<WorkspaceBillingSubscriptionsResponseDto> {
     const companies = await this.prisma.company.findMany({
@@ -222,8 +229,93 @@ export class WorkspaceBillingSubscriptionsService {
       },
     });
 
+    // The period moved forward, so add-ons scheduled to end with the previous one go now.
+    await this.prisma.$transaction((tx) => applyScheduledAddOnCancellations(tx, companyId, user.id, now));
+
     const updatedCompany = await this.findCompanyWithSubscriptionOrThrow(companyId);
     return mapWorkspaceBillingCompanySubscription(updatedCompany, now, await this.prisma.addOn.findMany(UsageAddOnPriceQuery));
+  }
+
+  // Add-on cancellation is end-of-cycle only: the item stays usable, is left out of the next renewal bill,
+  // and is removed when the next period starts. No refund here; Return & Refund is the money path.
+  async setUserCancelAtPeriodEnd(user: AuthUser, companyId: number, userId: number, cancelAtPeriodEnd: boolean) {
+    await this.assertCanManageCompanyBilling(user, companyId);
+    const where = { userId_companyId: { userId, companyId } };
+    const membership = await this.prisma.membership.findUnique({ where, select: { role: true, status: true, user: { select: { name: true } } } });
+
+    if (!membership || membership.status === MembershipStatus.REMOVED) {
+      throw new NotFoundException('User is not a member of this company.');
+    }
+
+    if (cancelAtPeriodEnd && membership.role === MembershipRole.ADMIN) {
+      const remainingAdmins = await this.prisma.membership.count({
+        where: { companyId, role: MembershipRole.ADMIN, status: MembershipStatus.ACTIVE, cancelAtPeriodEnd: false, userId: { not: userId } },
+      });
+      if (remainingAdmins === 0) {
+        throw new BadRequestException('Cannot remove the last company admin.');
+      }
+    }
+
+    await this.prisma.membership.update({ where, data: { cancelAtPeriodEnd } });
+    return this.recordAddOnCancellationChange(user, companyId, 'Membership', userId, `User ${membership.user.name}`, cancelAtPeriodEnd);
+  }
+
+  async setUnitCancelAtPeriodEnd(user: AuthUser, companyId: number, unitId: number, cancelAtPeriodEnd: boolean) {
+    await this.assertCanManageCompanyBilling(user, companyId);
+    const unit = await this.prisma.companyUnit.findUnique({ where: { id: unitId }, select: { companyId: true, type: true, isActive: true, name: true } });
+
+    // Not-found first so another company's unit ids are never confirmed by a different error.
+    if (!unit || unit.companyId !== companyId) {
+      throw new NotFoundException('Branch or satellite not found.');
+    }
+    if (unit.type === CompanyUnitType.HEAD_OFFICE) {
+      throw new BadRequestException('Head office cannot be cancelled.');
+    }
+    if (!unit.isActive) {
+      throw new NotFoundException('Branch or satellite not found.');
+    }
+
+    await this.prisma.companyUnit.update({ where: { id: unitId }, data: { cancelAtPeriodEnd } });
+    return this.recordAddOnCancellationChange(user, companyId, 'CompanyUnit', unitId, `Unit ${unit.name}`, cancelAtPeriodEnd);
+  }
+
+  async setModuleCancelAtPeriodEnd(user: AuthUser, companyId: number, grantId: number, cancelAtPeriodEnd: boolean) {
+    await this.assertCanManageCompanyBilling(user, companyId);
+    const grant = await this.prisma.companySubscriptionAddOn.findFirst({
+      where: { id: grantId, companySubscription: { companyId } },
+      select: { status: true, addOn: { select: { name: true } } },
+    });
+
+    if (!grant || grant.status !== CompanySubscriptionAddOnStatus.ACTIVE) {
+      throw new NotFoundException('Module add-on not found.');
+    }
+
+    await this.prisma.companySubscriptionAddOn.update({ where: { id: grantId }, data: { cancelAtPeriodEnd } });
+    return this.recordAddOnCancellationChange(user, companyId, 'CompanySubscriptionAddOn', grantId, `Module ${grant.addOn.name}`, cancelAtPeriodEnd);
+  }
+
+  private async recordAddOnCancellationChange(
+    user: AuthUser,
+    companyId: number,
+    entityType: string,
+    entityId: number,
+    label: string,
+    cancelAtPeriodEnd: boolean,
+  ): Promise<WorkspaceBillingCompanySubscriptionItemResponseDto> {
+    await this.auditLogsService.record({
+      actorUserId: user.id,
+      action: 'UPDATE',
+      companyId,
+      entityType,
+      entityId,
+      metadata: {
+        description: cancelAtPeriodEnd ? `${label} add-on scheduled to end with the billing cycle.` : `${label} add-on cancellation undone.`,
+        module: 'Billing & Subscription',
+      },
+    });
+
+    const updatedCompany = await this.findCompanyWithSubscriptionOrThrow(companyId);
+    return mapWorkspaceBillingCompanySubscription(updatedCompany, new Date(), await this.prisma.addOn.findMany(UsageAddOnPriceQuery));
   }
 
   async cancelSubscription(user: AuthUser, companyId: number): Promise<WorkspaceBillingCompanySubscriptionItemResponseDto> {

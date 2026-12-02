@@ -1417,6 +1417,270 @@
         ]
       }
     },
+    "/api/v1/workspace/billing-subscriptions/{companyId}/add-ons/users/{userId}/cancel": {
+      "post": {
+        "operationId": "WorkspaceBillingSubscriptionsController_cancelUserAddOn_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Schedule a user seat add-on to end with the current billing cycle",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
+    "/api/v1/workspace/billing-subscriptions/{companyId}/add-ons/users/{userId}/undo-cancel": {
+      "post": {
+        "operationId": "WorkspaceBillingSubscriptionsController_undoCancelUserAddOn_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Undo a scheduled user seat add-on cancellation",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
+    "/api/v1/workspace/billing-subscriptions/{companyId}/add-ons/units/{unitId}/cancel": {
+      "post": {
+        "operationId": "WorkspaceBillingSubscriptionsController_cancelUnitAddOn_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "unitId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Schedule a branch or satellite add-on to end with the current billing cycle",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
+    "/api/v1/workspace/billing-subscriptions/{companyId}/add-ons/units/{unitId}/undo-cancel": {
+      "post": {
+        "operationId": "WorkspaceBillingSubscriptionsController_undoCancelUnitAddOn_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "unitId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Undo a scheduled branch or satellite add-on cancellation",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
+    "/api/v1/workspace/billing-subscriptions/{companyId}/add-ons/modules/{grantId}/cancel": {
+      "post": {
+        "operationId": "WorkspaceBillingSubscriptionsController_cancelModuleAddOn_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "grantId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Schedule a module add-on to end with the current billing cycle",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
+    "/api/v1/workspace/billing-subscriptions/{companyId}/add-ons/modules/{grantId}/undo-cancel": {
+      "post": {
+        "operationId": "WorkspaceBillingSubscriptionsController_undoCancelModuleAddOn_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "grantId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Undo a scheduled module add-on cancellation",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
     "/api/v1/workspace/return-and-refund": {
       "get": {
         "operationId": "WorkspaceReturnAndRefundController_findAll_v1",
@@ -33687,6 +33951,120 @@
           "billingAmountInCents"
         ]
       },
+      "WorkspaceBillingCancellableUserResponseDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "ADMIN",
+              "USER"
+            ],
+            "type": "string"
+          },
+          "cancelAtPeriodEnd": {
+            "type": "boolean",
+            "description": "Ends when the current billing cycle ends; not billed at renewal."
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "email",
+          "role",
+          "cancelAtPeriodEnd"
+        ]
+      },
+      "WorkspaceBillingCancellableUnitResponseDto": {
+        "type": "object",
+        "properties": {
+          "unitId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "HEAD_OFFICE",
+              "BRANCH",
+              "SATELLITE"
+            ],
+            "type": "string"
+          },
+          "cancelAtPeriodEnd": {
+            "type": "boolean",
+            "description": "Ends when the current billing cycle ends; not billed at renewal."
+          }
+        },
+        "required": [
+          "unitId",
+          "name",
+          "type",
+          "cancelAtPeriodEnd"
+        ]
+      },
+      "WorkspaceBillingCancellableModuleResponseDto": {
+        "type": "object",
+        "properties": {
+          "grantId": {
+            "type": "number",
+            "description": "CompanySubscriptionAddOn id."
+          },
+          "name": {
+            "type": "string"
+          },
+          "billingAmountInCents": {
+            "type": "number"
+          },
+          "cancelAtPeriodEnd": {
+            "type": "boolean",
+            "description": "Ends when the current billing cycle ends; not billed at renewal."
+          }
+        },
+        "required": [
+          "grantId",
+          "name",
+          "billingAmountInCents",
+          "cancelAtPeriodEnd"
+        ]
+      },
+      "WorkspaceBillingCancellableAddOnsResponseDto": {
+        "type": "object",
+        "properties": {
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceBillingCancellableUserResponseDto"
+            }
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceBillingCancellableUnitResponseDto"
+            }
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceBillingCancellableModuleResponseDto"
+            }
+          }
+        },
+        "required": [
+          "users",
+          "units",
+          "modules"
+        ]
+      },
       "WorkspaceBillingCompanyRenewalResponseDto": {
         "type": "object",
         "properties": {
@@ -34019,10 +34397,19 @@
             }
           },
           "moduleAddOns": {
+            "description": "Module add-ons billed at the next renewal (scheduled cancellations excluded).",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/WorkspaceBillingModuleAddOnResponseDto"
             }
+          },
+          "cancellableAddOns": {
+            "$ref": "#/components/schemas/WorkspaceBillingCancellableAddOnsResponseDto"
+          },
+          "addOnsEndAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "Date scheduled add-on cancellations take effect (the subscription next billing date)."
           },
           "renewal": {
             "$ref": "#/components/schemas/WorkspaceBillingCompanyRenewalResponseDto"
@@ -34077,6 +34464,8 @@
           "pricing",
           "addOns",
           "moduleAddOns",
+          "cancellableAddOns",
+          "addOnsEndAt",
           "renewal",
           "paymentMethod",
           "lastPaymentMethodDisplay",

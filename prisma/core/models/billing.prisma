@@ -631,6 +631,7 @@ model CompanySubscriptionAddOn {
   status                CompanySubscriptionAddOnStatus @default(ACTIVE)
   startsAt              DateTime                       @default(now()) @map("starts_at")
   canceledAt            DateTime?                      @map("canceled_at")
+  cancelAtPeriodEnd     Boolean                        @default(false) @map("cancel_at_period_end")
   createdAt             DateTime                       @default(now()) @map("created_at")
   updatedAt             DateTime                       @updatedAt @map("updated_at")
   companySubscription   CompanySubscription            @relation(fields: [companySubscriptionId], references: [id], onDelete: Cascade)

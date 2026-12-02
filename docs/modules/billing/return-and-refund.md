@@ -102,3 +102,22 @@ A PENDING refund holds its balance until the webhook settles it, so a missed or 
 ## Response fields
 
 Workspace Billing & Subscription (`GET /api/v1/workspace/billing-subscriptions`) reports per payment: `refundedInCents`, `refundableInCents` (always 0 for paid-invoice fallback rows, whose id is an invoice id), and status `REFUNDED`. It no longer exposes `canRefund`, `billableUnits` or `members`, and the refund and add-on cancel routes were removed.
+
+## Add-on cancellation (end of cycle)
+
+A company admin (or super admin) can schedule an add-on to end with the current billing cycle from Workspace › Billing & Subscription › [company] › Subscription. No refund is issued; Return & Refund stays the money path. This is not the removed immediate add-on cancel.
+
+Endpoints (each returns the refreshed company billing item):
+
+- `POST /api/v1/workspace/billing-subscriptions/:companyId/add-ons/users/:userId/cancel` and `.../undo-cancel`
+- `POST /api/v1/workspace/billing-subscriptions/:companyId/add-ons/units/:unitId/cancel` and `.../undo-cancel`
+- `POST /api/v1/workspace/billing-subscriptions/:companyId/add-ons/modules/:grantId/cancel` and `.../undo-cancel` (`grantId` = `CompanySubscriptionAddOn.id`)
+
+Rules:
+
+- Scheduling sets `cancel_at_period_end` on the `Membership`, `CompanyUnit` or `CompanySubscriptionAddOn`. The item stays ACTIVE, so access, entitlements and add-on purchase proration are unchanged until it is removed.
+- 404 for an item of another company or one already removed (so an undo after the cycle rolled over is a 404, never a resurrection). 400 `Head office cannot be cancelled.` 400 `Cannot remove the last company admin.` when no other ACTIVE admin that is not itself scheduled remains. The Return & Refund last-admin check also ignores scheduled admins.
+- Renewal amounts leave scheduled items out from the moment they are scheduled: the Billing page next-renewal total (`pricing`, `addOns`, `moduleAddOns`), the manual RENEWAL checkout and the AUTO `RENEWAL_ADDON` charge all use the same exclusion. `userCount`/`branchCount` still report current counts.
+- Removal happens when the next period starts, in every period-advancing path: a paid non-add-on attempt in `BillingPaymentApplicationService` (same transaction), a paid PayMongo `subscription.invoice.*` event for the current or a later period (after the `RENEWAL_ADDON` charge), and `POST :companyId/renew`. Seats become `REMOVED`, units `is_active = false`, grants `CANCELED` with `canceled_at`; flags are cleared and each removal is audit-logged. Add-on payments never apply removals.
+- Removing a member through Return & Refund, or deactivating a unit, clears its flag so a later reactivation is not removed at renewal.
+- The response adds `cancellableAddOns { users, units, modules }` and `addOnsEndAt` (the subscription `nextBillingAt`).

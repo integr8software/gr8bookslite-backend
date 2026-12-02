@@ -7,7 +7,10 @@ import {
   SubscriptionInvoiceStatus,
   SubscriptionStatus,
 } from '#gr8neo/prisma/core';
+import { applyScheduledAddOnCancellations } from '../utils/ScheduledAddOnCancellation.util';
 import { BillingPaymentApplicationService } from './billing-payment-application.service';
+
+jest.mock('../utils/ScheduledAddOnCancellation.util', () => ({ applyScheduledAddOnCancellations: jest.fn().mockResolvedValue(undefined) }));
 
 type AttemptRecord = Record<string, unknown>;
 
@@ -304,6 +307,33 @@ describe('BillingPaymentApplicationService', () => {
       expect(result).toEqual({ applied: true, reason: 'applied' });
       expect(tx.companySubscription.update).not.toHaveBeenCalled();
       expect(tx.company.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Scheduled add-on cancellations', () => {
+    beforeEach(() => jest.mocked(applyScheduledAddOnCancellations).mockClear());
+
+    it('removes scheduled add-ons in the same transaction when a renewal starts a new period', async () => {
+      const renewal = { ...defaultAttempt, purpose: BillingPaymentPurpose.RENEWAL };
+      const { service, tx } = createService({ attempt: renewal, txAttempt: renewal });
+
+      await expect(service.applyPaidAttempt(1)).resolves.toEqual({ applied: true, reason: 'applied' });
+
+      expect(applyScheduledAddOnCancellations).toHaveBeenCalledWith(tx, 100, null);
+    });
+
+    it.each([
+      BillingPaymentPurpose.ADDITIONAL_USER,
+      BillingPaymentPurpose.ADDITIONAL_BRANCH,
+      BillingPaymentPurpose.ADDITIONAL_SATELLITE,
+      BillingPaymentPurpose.RENEWAL_ADDON,
+    ])('never removes scheduled add-ons for a %s payment', async (purpose) => {
+      const addOnAttempt = { ...defaultAttempt, purpose };
+      const { service } = createService({ attempt: addOnAttempt, txAttempt: addOnAttempt });
+
+      await service.applyPaidAttempt(1);
+
+      expect(applyScheduledAddOnCancellations).not.toHaveBeenCalled();
     });
   });
 

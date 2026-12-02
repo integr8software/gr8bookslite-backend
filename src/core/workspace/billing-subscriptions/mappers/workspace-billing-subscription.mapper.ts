@@ -327,6 +327,11 @@ export function mapWorkspaceBillingCompanySubscription(
   const units = company.units ?? [];
   const satelliteCount = units.filter((unit) => unit.type === CompanyUnitType.SATELLITE).length;
   const userCount = company._count?.memberships ?? 0;
+  const memberships = company.memberships ?? [];
+  const activeModuleGrants = subscription?.addOns ?? [];
+  // The next renewal bills only what is not scheduled to end with the current cycle.
+  const renewalBranchCount = branchCount - units.filter((unit) => unit.cancelAtPeriodEnd).length;
+  const renewalUserCount = userCount - memberships.filter((membership) => membership.cancelAtPeriodEnd).length;
 
   const prices = subscription?.plan.prices ?? [];
   const selectedPrice = getSubscriptionPlanPriceByCycle(prices, billingCycle) ?? subscription?.planPrice ?? prices[0] ?? null;
@@ -341,10 +346,30 @@ export function mapWorkspaceBillingCompanySubscription(
 
   const pricing = { billingCycle, usageRules, discountTiers, usageAddOns };
   // Satellites are included in branchCount and share the Branch add-on price.
-  const branchAddOn = calculateMetricAddOnQuote({ ...pricing, metric: SubscriptionUsageMetric.BRANCH, actualCount: branchCount });
-  const userAddOn = calculateMetricAddOnQuote({ ...pricing, metric: SubscriptionUsageMetric.USER, actualCount: userCount });
+  const branchAddOn = calculateMetricAddOnQuote({ ...pricing, metric: SubscriptionUsageMetric.BRANCH, actualCount: renewalBranchCount });
+  const userAddOn = calculateMetricAddOnQuote({ ...pricing, metric: SubscriptionUsageMetric.USER, actualCount: renewalUserCount });
 
-  const moduleAddOns = calculateModuleAddOns(subscription?.addOns ?? [], billingCycle);
+  const moduleAddOns = calculateModuleAddOns(
+    activeModuleGrants.filter((grant) => !grant.cancelAtPeriodEnd),
+    billingCycle,
+  );
+  const moduleGrantAmounts = calculateModuleAddOns(activeModuleGrants, billingCycle);
+  const cancellableAddOns = {
+    users: memberships.map((membership) => ({
+      userId: membership.userId,
+      name: membership.user.name,
+      email: membership.user.email,
+      role: membership.role,
+      cancelAtPeriodEnd: membership.cancelAtPeriodEnd,
+    })),
+    units: units.map((unit) => ({ unitId: unit.id, name: unit.name, type: unit.type, cancelAtPeriodEnd: unit.cancelAtPeriodEnd })),
+    modules: activeModuleGrants.map((grant, index) => ({
+      grantId: grant.id,
+      name: grant.addOn.name,
+      billingAmountInCents: moduleGrantAmounts[index]?.billingAmountInCents ?? 0,
+      cancelAtPeriodEnd: grant.cancelAtPeriodEnd,
+    })),
+  };
 
   const addOns = [branchAddOn, userAddOn];
   const addOnTotalInCents =
@@ -606,6 +631,8 @@ export function mapWorkspaceBillingCompanySubscription(
     },
     addOns,
     moduleAddOns,
+    cancellableAddOns,
+    addOnsEndAt: toIsoDateString(subscription?.nextBillingAt),
     renewal: {
       date: renewalState.renewalDate,
       state: renewalState.state,

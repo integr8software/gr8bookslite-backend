@@ -11,6 +11,7 @@ import {
 } from '#gr8neo/prisma/core';
 import * as crypto from 'crypto';
 import { CorePrismaService } from '../../../prisma/core-prisma.service';
+import { applyScheduledAddOnCancellations } from '../utils/ScheduledAddOnCancellation.util';
 import { PaymongoWebhookEventEnvelope } from '../types/paymongo-webhook-event.type';
 import { readFirstProviderArrayObject, readProviderNumber, readProviderObject, readProviderString, readProviderUnixDate } from '../utils/ProviderPayload.util';
 import { deriveSubscriptionStatusFromWebhookEvent, mapProviderSubscriptionStatus } from '../utils/SubscriptionStatus.util';
@@ -309,6 +310,13 @@ export class PaymongoWebhookService {
         periodStartAt: readProviderUnixDate(attributes.period_start_at),
         periodEndAt: readProviderUnixDate(attributes.period_end_at),
       });
+    }
+
+    // The paid PayMongo renewal starts a new period; end the add-ons scheduled for the previous one (skip invoices of older periods).
+    const invoicePeriodStart = readProviderUnixDate(attributes.period_start_at);
+    const isStaleInvoice = Boolean(invoicePeriodStart && subscription.currentPeriodStartAt && invoicePeriodStart < subscription.currentPeriodStartAt);
+    if (invoiceStatus === SubscriptionInvoiceStatus.PAID && !isStaleInvoice) {
+      await this.prisma.$transaction((tx) => applyScheduledAddOnCancellations(tx, subscription.companyId, null));
     }
   }
 

@@ -65,6 +65,12 @@ describe('BillingReturnTargetService', () => {
     await expect(service.assertReturnable(db as never, user)).rejects.toThrow(new BadRequestException('Cannot remove the last company admin.'));
   });
 
+  it('does not count admins already scheduled for cancellation as the remaining admin', async () => {
+    const { service, db } = createService({ membership: { role: MembershipRole.ADMIN, status: MembershipStatus.ACTIVE, user: { name: 'Ana' } } });
+    await service.assertReturnable(db as never, user);
+    expect(db.membership.count).toHaveBeenCalledWith({ where: expect.objectContaining({ status: MembershipStatus.ACTIVE, cancelAtPeriodEnd: false }) });
+  });
+
   it('rejects returning the last company admin', async () => {
     const { service, db } = createService({
       membership: { role: MembershipRole.ADMIN, status: MembershipStatus.ACTIVE, user: { name: 'Ana' } },
@@ -104,7 +110,7 @@ describe('BillingReturnTargetService', () => {
     await service.removeTarget(actor, user);
     expect(db.membership.update).toHaveBeenCalledWith({
       where: { userId_companyId: { userId: 3, companyId: 10 } },
-      data: { status: MembershipStatus.REMOVED },
+      data: { status: MembershipStatus.REMOVED, cancelAtPeriodEnd: false },
     });
     expect(auditLogs.record).toHaveBeenCalledWith(expect.objectContaining({ entityType: 'Membership', entityId: 3, companyId: 10 }));
   });

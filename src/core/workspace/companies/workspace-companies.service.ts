@@ -609,6 +609,8 @@ export class WorkspaceCompaniesService {
         contactNumber: cleanOptional(dto.contactNumber),
         email: dto.email === undefined ? undefined : dto.email.trim().toLowerCase(),
         isActive: dto.isActive,
+        // An inactive unit never keeps a pending end-of-cycle cancellation.
+        ...(dto.isActive === false ? { cancelAtPeriodEnd: false } : {}),
       },
     });
 
@@ -646,7 +648,7 @@ export class WorkspaceCompaniesService {
 
     const unit = await this.prisma.companyUnit.update({
       where: { id: unitId },
-      data: { isActive: false },
+      data: { isActive: false, cancelAtPeriodEnd: false },
     });
 
     await this.auditLogsService.record({

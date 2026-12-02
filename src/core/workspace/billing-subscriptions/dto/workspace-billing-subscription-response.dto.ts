@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { BillingCycle, BillingMode, SubscriptionStatus, SubscriptionUsageMetric } from '#gr8neo/prisma/core';
+import { BillingCycle, BillingMode, CompanyUnitType, MembershipRole, SubscriptionStatus, SubscriptionUsageMetric } from '#gr8neo/prisma/core';
 import { WorkspaceBillingRenewalStates, type WorkspaceBillingRenewalStateCode } from '../utils/renewal-state.util';
 
 export class WorkspaceBillingAddOnReductionTierResponseDto {
@@ -247,6 +247,62 @@ export class WorkspaceBillingPaymentItemResponseDto {
   refundableInCents!: number;
 }
 
+export class WorkspaceBillingCancellableUserResponseDto {
+  @ApiProperty()
+  userId!: number;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty()
+  email!: string;
+
+  @ApiProperty({ enum: MembershipRole })
+  role!: MembershipRole;
+
+  @ApiProperty({ description: 'Ends when the current billing cycle ends; not billed at renewal.' })
+  cancelAtPeriodEnd!: boolean;
+}
+
+export class WorkspaceBillingCancellableUnitResponseDto {
+  @ApiProperty()
+  unitId!: number;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty({ enum: CompanyUnitType })
+  type!: CompanyUnitType;
+
+  @ApiProperty({ description: 'Ends when the current billing cycle ends; not billed at renewal.' })
+  cancelAtPeriodEnd!: boolean;
+}
+
+export class WorkspaceBillingCancellableModuleResponseDto {
+  @ApiProperty({ description: 'CompanySubscriptionAddOn id.' })
+  grantId!: number;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty()
+  billingAmountInCents!: number;
+
+  @ApiProperty({ description: 'Ends when the current billing cycle ends; not billed at renewal.' })
+  cancelAtPeriodEnd!: boolean;
+}
+
+export class WorkspaceBillingCancellableAddOnsResponseDto {
+  @ApiProperty({ type: () => [WorkspaceBillingCancellableUserResponseDto] })
+  users!: WorkspaceBillingCancellableUserResponseDto[];
+
+  @ApiProperty({ type: () => [WorkspaceBillingCancellableUnitResponseDto] })
+  units!: WorkspaceBillingCancellableUnitResponseDto[];
+
+  @ApiProperty({ type: () => [WorkspaceBillingCancellableModuleResponseDto] })
+  modules!: WorkspaceBillingCancellableModuleResponseDto[];
+}
+
 export class WorkspaceBillingCompanySubscriptionItemResponseDto {
   @ApiProperty()
   companyId!: number;
@@ -293,8 +349,17 @@ export class WorkspaceBillingCompanySubscriptionItemResponseDto {
   @ApiProperty({ type: () => [WorkspaceBillingAddOnQuoteResponseDto] })
   addOns!: WorkspaceBillingAddOnQuoteResponseDto[];
 
-  @ApiProperty({ type: () => [WorkspaceBillingModuleAddOnResponseDto] })
+  @ApiProperty({
+    type: () => [WorkspaceBillingModuleAddOnResponseDto],
+    description: 'Module add-ons billed at the next renewal (scheduled cancellations excluded).',
+  })
   moduleAddOns!: WorkspaceBillingModuleAddOnResponseDto[];
+
+  @ApiProperty({ type: () => WorkspaceBillingCancellableAddOnsResponseDto })
+  cancellableAddOns!: WorkspaceBillingCancellableAddOnsResponseDto;
+
+  @ApiProperty({ nullable: true, description: 'Date scheduled add-on cancellations take effect (the subscription next billing date).' })
+  addOnsEndAt!: string | null;
 
   @ApiProperty({ type: () => WorkspaceBillingCompanyRenewalResponseDto })
   renewal!: WorkspaceBillingCompanyRenewalResponseDto;

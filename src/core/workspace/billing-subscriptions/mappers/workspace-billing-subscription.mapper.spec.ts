@@ -302,6 +302,96 @@ describe('workspace-billing-subscription.mapper', () => {
     expect(mapped.pricing.totalDueInCents).toBe(1600000);
   });
 
+  it('lists cancellable add-ons and leaves the scheduled ones out of the next renewal total', () => {
+    const mapped = mapWorkspaceBillingCompanySubscription(
+      {
+        id: 10,
+        name: 'Gr8Books HQ',
+        baseCurrencyCode: 'PHP',
+        isActive: true,
+        status: CompanyStatus.ACTIVE,
+        createdAt: new Date('2025-06-01T00:00:00.000Z'),
+        _count: { units: 2, memberships: 3 },
+        units: [
+          { id: 4, name: 'Cebu', type: CompanyUnitType.BRANCH, cancelAtPeriodEnd: true },
+          { id: 5, name: 'Mall Kiosk', type: CompanyUnitType.SATELLITE, cancelAtPeriodEnd: false },
+        ],
+        memberships: [
+          { userId: 1, role: 'ADMIN', cancelAtPeriodEnd: false, user: { name: 'Ana', email: 'ana@example.com' } },
+          { userId: 2, role: 'USER', cancelAtPeriodEnd: true, user: { name: 'Ben', email: 'ben@example.com' } },
+          { userId: 3, role: 'USER', cancelAtPeriodEnd: false, user: { name: 'Cy', email: 'cy@example.com' } },
+        ],
+        createdByUser: null,
+        billingPaymentMethods: [],
+        billingPaymentAttempts: [],
+        subscriptions: [
+          {
+            id: 42,
+            status: SubscriptionStatus.ACTIVE,
+            billingCycle: BillingCycle.MONTHLY,
+            billingMode: BillingMode.MANUAL,
+            externalPaymentMethodId: null,
+            cancelAtPeriodEnd: false,
+            startsAt: new Date('2026-06-01T00:00:00.000Z'),
+            nextBillingAt: new Date('2026-07-01T00:00:00.000Z'),
+            endsAt: new Date('2026-07-01T00:00:00.000Z'),
+            trialEndsAt: null,
+            plan: {
+              id: 3,
+              code: 'PLAN',
+              name: 'Plan',
+              currency: 'PHP',
+              prices: [{ billingCycle: BillingCycle.MONTHLY, priceInCents: 50000, compareAtInCents: null }],
+              usageRules: [
+                { metric: SubscriptionUsageMetric.BRANCH, freeCount: 0, unitPriceInCents: 6000 },
+                { metric: SubscriptionUsageMetric.USER, freeCount: 0, unitPriceInCents: 5000 },
+              ],
+              discountTiers: [],
+            },
+            planPrice: null,
+            addOns: [
+              {
+                id: 70,
+                addOnId: 7,
+                billingCycle: BillingCycle.MONTHLY,
+                priceInCents: 20000,
+                cancelAtPeriodEnd: false,
+                addOn: { name: 'Reporting', prices: [] },
+              },
+              { id: 71, addOnId: 8, billingCycle: BillingCycle.MONTHLY, priceInCents: 30000, cancelAtPeriodEnd: true, addOn: { name: 'Payroll', prices: [] } },
+            ],
+            paymentMethods: [],
+            invoices: [],
+          },
+        ],
+      } as never,
+      fixedNow,
+    );
+
+    // Current counts are unchanged; the renewal bills 1 branch, 2 users and the Reporting module only.
+    expect(mapped.branchCount).toBe(2);
+    expect(mapped.userCount).toBe(3);
+    expect(mapped.moduleAddOns).toEqual([{ addOnId: 7, name: 'Reporting', billingAmountInCents: 20000 }]);
+    expect(mapped.pricing.addOnTotalInCents).toBe(6000 + 2 * 5000 + 20000);
+    expect(mapped.pricing.totalDueInCents).toBe(50000 + 6000 + 2 * 5000 + 20000);
+    expect(mapped.addOnsEndAt).toBe('2026-07-01');
+    expect(mapped.cancellableAddOns).toEqual({
+      users: [
+        { userId: 1, name: 'Ana', email: 'ana@example.com', role: 'ADMIN', cancelAtPeriodEnd: false },
+        { userId: 2, name: 'Ben', email: 'ben@example.com', role: 'USER', cancelAtPeriodEnd: true },
+        { userId: 3, name: 'Cy', email: 'cy@example.com', role: 'USER', cancelAtPeriodEnd: false },
+      ],
+      units: [
+        { unitId: 4, name: 'Cebu', type: CompanyUnitType.BRANCH, cancelAtPeriodEnd: true },
+        { unitId: 5, name: 'Mall Kiosk', type: CompanyUnitType.SATELLITE, cancelAtPeriodEnd: false },
+      ],
+      modules: [
+        { grantId: 70, name: 'Reporting', billingAmountInCents: 20000, cancelAtPeriodEnd: false },
+        { grantId: 71, name: 'Payroll', billingAmountInCents: 30000, cancelAtPeriodEnd: true },
+      ],
+    });
+  });
+
   it('maps paid manual renewal invoices and payment attempts with GCash provider details and updated 1-year period', () => {
     const rawWebhookPayload = {
       data: {

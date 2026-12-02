@@ -45,6 +45,8 @@ export class BillingReturnTargetService {
               companyId: target.companyId,
               role: MembershipRole.ADMIN,
               status: MembershipStatus.ACTIVE,
+              // An admin already scheduled to end with the cycle cannot be the one who stays.
+              cancelAtPeriodEnd: false,
               userId: { not: target.targetUserId ?? 0 },
             },
           });
@@ -81,7 +83,7 @@ export class BillingReturnTargetService {
         const userId = target.targetUserId ?? 0;
         await this.prisma.membership.update({
           where: { userId_companyId: { userId, companyId: target.companyId } },
-          data: { status: MembershipStatus.REMOVED },
+          data: { status: MembershipStatus.REMOVED, cancelAtPeriodEnd: false },
         });
         await this.auditLogsService.record({
           actorUserId: actor.id,
