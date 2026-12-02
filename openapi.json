@@ -3675,6 +3675,42 @@
         ]
       }
     },
+    "/api/v1/master/refund-requests/{requestId}/retry-refund": {
+      "post": {
+        "operationId": "MasterRefundRequestsController_retryRefund_v1",
+        "parameters": [
+          {
+            "name": "requestId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceReturnRequestItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Retry the refund of an approved request whose refund failed",
+        "tags": [
+          "Master Refund Requests"
+        ]
+      }
+    },
     "/api/v1/master/refund-requests/{requestId}/reject": {
       "post": {
         "operationId": "MasterRefundRequestsController_reject_v1",

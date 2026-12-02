@@ -5,7 +5,7 @@ import { CorePrismaService } from '../../../prisma/core-prisma.service';
 import { BillingRefundService } from '../../billing/services/billing-refund.service';
 import { WorkspaceAuditLogsService } from '../../workspace/audit-logs/workspace-audit-logs.service';
 import type { WorkspaceReturnRequestItemResponseDto } from '../../workspace/return-and-refund/dto/workspace-return-and-refund-response.dto';
-import { toReturnRequestItems } from '../../workspace/return-and-refund/mappers/workspace-return-and-refund.mapper';
+import { isWithinCurrentPeriod, toReturnRequestItems } from '../../workspace/return-and-refund/mappers/workspace-return-and-refund.mapper';
 import { ReturnRequestInclude } from '../../workspace/return-and-refund/prisma/workspace-return-and-refund.include';
 import { BillingReturnTargetService, type BillingReturnTarget } from '../../workspace/return-and-refund/services/billing-return-target.service';
 import type { ApproveBillingReturnRequestDto, RejectBillingReturnRequestDto } from './dto/review-billing-return-request.dto';
@@ -38,7 +38,7 @@ export class MasterRefundRequestsService {
 
   async approve(user: AuthUser, id: number, dto: ApproveBillingReturnRequestDto): Promise<WorkspaceReturnRequestItemResponseDto> {
     await this.claim(user, id);
-    const request = await this.prisma.billingReturnRequest.findUniqueOrThrow({ where: { id } });
+    const request = await this.prisma.billingReturnRequest.findUniqueOrThrow({ where: { id }, include: ReturnRequestInclude });
     const target: BillingReturnTarget = {
       companyId: request.companyId,
       targetType: request.targetType,
@@ -47,6 +47,15 @@ export class MasterRefundRequestsService {
     };
 
     try {
+      // Same period rule as the workspace create: the request may have waited past a renewal or a subscription change.
+      const current = await this.prisma.companySubscription.findFirst({
+        where: { companyId: request.companyId },
+        orderBy: [{ startsAt: 'desc' }, { createdAt: 'desc' }],
+        select: { id: true },
+      });
+      if (!isWithinCurrentPeriod(request.paymentAttempt, current?.id, new Date())) {
+        throw new BadRequestException('This payment is outside the current billing period.');
+      }
       await this.targetService.assertReturnable(this.prisma, target);
     } catch (error) {
       await this.releaseClaim(id);
@@ -116,6 +125,67 @@ export class MasterRefundRequestsService {
       entityType: 'BillingReturnRequest',
       entityId: id,
       metadata: { description: `Return request approved; refunded ${dto.amountInCents} centavos.`, module: 'Refund Requests' },
+    });
+    return this.loadItem(id);
+  }
+
+  // Re-sends the approved amount after the refund for an approved request FAILED (e.g. settled by webhook after an unknown outcome).
+  // The item was already removed at approval, so this never touches the target.
+  async retryRefund(user: AuthUser, id: number): Promise<WorkspaceReturnRequestItemResponseDto> {
+    const notRetryable = new BadRequestException('Only approved requests with a failed refund can be retried.');
+    const request = await this.prisma.billingReturnRequest.findUnique({ where: { id }, include: ReturnRequestInclude });
+    if (
+      !request ||
+      request.status !== BillingReturnRequestStatus.APPROVED ||
+      request.billingRefundId === null ||
+      request.approvedAmountInCents === null ||
+      request.billingRefund?.status !== BillingRefundStatus.FAILED
+    ) {
+      throw notRetryable;
+    }
+    const failedRefundId = request.billingRefundId;
+
+    // Atomic claim: unlinking the failed refund makes a concurrent retry match nothing.
+    const { count } = await this.prisma.billingReturnRequest.updateMany({
+      where: { id, status: BillingReturnRequestStatus.APPROVED, billingRefundId: failedRefundId },
+      data: { billingRefundId: null },
+    });
+    if (count === 0) throw notRetryable;
+
+    let linkedRefundId: number | null = null;
+    try {
+      await this.billingRefundService.refundPayment(
+        user,
+        request.companyId,
+        request.billingPaymentAttemptId,
+        { amountInCents: request.approvedAmountInCents, reason: request.reason, notes: request.reviewNotes ?? undefined },
+        {
+          onReserved: async (refundId) => {
+            await this.prisma.billingReturnRequest.update({ where: { id }, data: { billingRefundId: refundId } });
+            linkedRefundId = refundId;
+          },
+        },
+      );
+    } catch (error) {
+      // Nothing reserved: put the old FAILED refund back so the request can be retried again.
+      if (linkedRefundId === null) {
+        await this.prisma.billingReturnRequest.update({ where: { id }, data: { billingRefundId: failedRefundId } });
+        throw error;
+      }
+      // Reserved: the newest refund stays linked (FAILED after a 4xx, so retryable). Only an unknown outcome still PENDING succeeds.
+      const pending =
+        error instanceof InternalServerErrorException &&
+        (await this.prisma.billingRefund.findUnique({ where: { id: linkedRefundId }, select: { status: true } }))?.status === BillingRefundStatus.PENDING;
+      if (!pending) throw error;
+    }
+
+    await this.auditLogsService.record({
+      actorUserId: user.id,
+      action: 'UPDATE',
+      companyId: request.companyId,
+      entityType: 'BillingReturnRequest',
+      entityId: id,
+      metadata: { description: `Failed refund retried; refunded ${request.approvedAmountInCents} centavos.`, module: 'Refund Requests' },
     });
     return this.loadItem(id);
   }

@@ -255,7 +255,16 @@ describe('WorkspaceReturnAndRefundService', () => {
       reviewedAt: null,
       createdAt: now,
       company: { name: 'Acme' },
-      paymentAttempt: { subscriptionInvoiceId: 9, subscriptionInvoice: { invoiceNumber: null } },
+      paymentAttempt: {
+        purpose: BillingPaymentPurpose.ADDITIONAL_USER,
+        amountInCents: 10000,
+        confirmedAt: new Date('2026-06-01T00:00:00.000Z'),
+        createdAt: new Date('2026-06-01T00:00:00.000Z'),
+        subscriptionInvoiceId: 9,
+        subscriptionInvoice: { invoiceNumber: null, periodStartAt: null, periodEndAt: null },
+        companySubscription: { nextBillingAt: new Date('2026-07-01T00:00:00.000Z'), currentPeriodStartAt: null },
+        refunds: [],
+      },
       billingRefund: null,
       ...overrides,
     });
@@ -312,7 +321,16 @@ describe('WorkspaceReturnAndRefundService', () => {
     reviewedAt: null,
     createdAt: now,
     company: { name: 'Acme' },
-    paymentAttempt: { subscriptionInvoiceId: 9, subscriptionInvoice: { invoiceNumber: null } },
+    paymentAttempt: {
+      purpose: BillingPaymentPurpose.ADDITIONAL_USER,
+      amountInCents: 10000,
+      confirmedAt: new Date('2026-06-01T00:00:00.000Z'),
+      createdAt: new Date('2026-06-01T00:00:00.000Z'),
+      subscriptionInvoiceId: 9,
+      subscriptionInvoice: { invoiceNumber: null, periodStartAt: null, periodEndAt: null },
+      companySubscription: { nextBillingAt: new Date('2026-07-01T00:00:00.000Z'), currentPeriodStartAt: null },
+      refunds: [],
+    },
     billingRefund: null,
   };
 
@@ -370,6 +388,18 @@ describe('WorkspaceReturnAndRefundService', () => {
 
       const { returnableItems } = await service.findAll(admin);
       expect(returnableItems.map((item) => item.paymentAttemptId)).toEqual([11, 16, 17]);
+    });
+
+    it('recomputes the suggested amount live for pending requests and keeps the stored one otherwise', async () => {
+      const { service, prisma } = createService();
+      prisma.membership.findMany.mockResolvedValueOnce([{ companyId: 10, company: { name: 'Acme' } }]);
+      prisma.billingReturnRequest.findMany.mockResolvedValue([
+        { id: 1, billingPaymentAttemptId: 12, status: BillingReturnRequestStatus.PENDING_REVIEW, ...requestRow, suggestedAmountInCents: 9999 },
+        { id: 2, billingPaymentAttemptId: 13, status: BillingReturnRequestStatus.APPROVED, ...requestRow, suggestedAmountInCents: 9999 },
+      ]);
+      const { requests } = await service.findAll(admin);
+      // 16 of 30 days left on a 10000 add-on paid 2026-06-01 with next billing 2026-07-01.
+      expect(requests.map((item) => item.suggestedAmountInCents)).toEqual([5333, 9999]);
     });
 
     it('returns nothing when the caller administers no company', async () => {

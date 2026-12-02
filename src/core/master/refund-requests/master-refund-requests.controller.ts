@@ -36,6 +36,14 @@ export class MasterRefundRequestsController {
     return this.masterRefundRequestsService.approve(user, requestId, dto);
   }
 
+  @Post(':requestId/retry-refund')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Retry the refund of an approved request whose refund failed' })
+  @ApiOkResponse({ type: WorkspaceReturnRequestItemResponseDto })
+  retryRefund(@CurrentUser() user: AuthUser, @Param('requestId', ParseIntPipe) requestId: number) {
+    return this.masterRefundRequestsService.retryRefund(user, requestId);
+  }
+
   @Post(':requestId/reject')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Reject a return request' })

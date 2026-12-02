@@ -15,6 +15,7 @@ Super admin (`/api/v1/master/refund-requests`, `SUPER_ADMIN` only).
 - `GET /?status=` lists requests (newest first, at most 500), optionally filtered by status.
 - `POST /:requestId/approve` with `{ amountInCents, reviewNotes? }`.
 - `POST /:requestId/reject` with `{ reviewNotes }` (required).
+- `POST /:requestId/retry-refund` re-sends the refund of an `APPROVED` request whose refund is `FAILED` (see [Retry a failed refund](#retry-a-failed-refund)).
 
 ## Request lifecycle
 
@@ -28,7 +29,7 @@ Statuses: `PENDING_REVIEW`, `APPROVED`, `REJECTED`, `CANCELED`.
 ### Approval order
 
 1. Claim the request.
-2. Re-validate the target (`BillingReturnTargetService.assertReturnable`). If it is already gone, the claim is released and the error is returned before any money moves.
+2. Re-check the billing period with the same rule as filing (the payment must still be in the current period; see Return rules), then re-validate the target (`BillingReturnTargetService.assertReturnable`). If either fails, the claim is released and the error (400 `This payment is outside the current billing period.`, or the target error) is returned before any money moves.
 3. Call `BillingRefundService.refundPayment` with the approved amount. Its `onReserved` hook links the reserved refund to the request and flips it to `APPROVED` with `approvedAmountInCents`, before PayMongo is called.
 4. Settle by refund status. A definite failure (a 4xx, or the linked refund is `FAILED`) releases the claim and returns the request to `PENDING_REVIEW`. An unknown outcome (500, refund still `PENDING`) continues like a success, and the webhook settles the refund later.
 5. Re-check the target and remove it. If removal fails the refund has already been issued, so the call returns 500 `Refund issued but the item could not be removed; remove it manually.`
@@ -42,6 +43,7 @@ Approval removes the target: a member seat becomes `REMOVED`, a branch or satell
 - Only a `PAID` payment with a refundable balance can be returned, and the payment must match the selected item type.
 - Add-on payments (`ADDITIONAL_USER`, `ADDITIONAL_BRANCH`, `ADDITIONAL_SATELLITE`) are returnable only within the current subscription period. Subscription payments (`ONBOARDING`, `RENEWAL`) only for the current subscription while its `periodEndAt` has not passed.
 - `ADDITIONAL_COMPANY` and `RENEWAL_ADDON` payments are not returnable.
+- For `PENDING_REVIEW` requests, both list endpoints recompute the suggested amount live on every read (other statuses show the value stored when the request was filed), so the reviewer never pre-fills a stale amount.
 - Suggested amount = `round(amount x remaining / total)` clamped to `[0, refundable]`, where `remaining` runs from now (or the period start, if later) to the period end and `total` is the whole period (`src/core/workspace/return-and-refund/utils/return-proration.util.ts`). With no period the suggestion is the refundable balance. A super admin may approve a different amount up to the refundable balance.
 - An unknown company or non-member gets 404, so other companies' records are not revealed.
 
@@ -73,6 +75,25 @@ Then verify in PayMongo test mode before enabling the feature for real payments:
 1. Do a full refund, a partial refund, and a refund on an intent-only attempt (a payment with no payment id of its own).
 2. Confirm each `BillingRefund` row goes from `PENDING` to `SUCCEEDED` once the webhook arrives.
 3. Check that the delivered payload matches the assumptions above (refund `metadata` echoed, `refunds[]` shape) and correct the matching code and this doc if it does not.
+
+### Retry a failed refund
+
+After an unknown outcome the request is `APPROVED` and the item is already removed, but the refund can later turn `FAILED` through the webhook. A super admin then uses `POST /api/v1/master/refund-requests/:requestId/retry-refund` (the "Retry refund" action on the Master Refund Requests page).
+
+- Allowed only when the request is `APPROVED` and its linked refund is `FAILED`; anything else returns 400 `Only approved requests with a failed refund can be retried.`
+- The retry claims the request atomically by unlinking the failed refund (`billingRefundId` set to NULL where it still points at the failed refund), so a concurrent retry gets the same 400.
+- It refunds `approvedAmountInCents` again with the request's reason and review notes. The new refund is linked as soon as it is reserved. The item is never removed again.
+- A failure before reservation re-links the old FAILED refund. A 4xx after reservation leaves the new (FAILED) refund linked, so the request can be retried again. An unknown outcome (500, new refund still `PENDING`) returns 200 with `refundStatus: PENDING`.
+- If the process crashes between the claim and the reservation, the request is left `APPROVED` with no linked refund. Check PayMongo and `billing_refunds` for the payment, then set `billing_refund_id` back to the failed refund's id.
+
+The workspace page shows "Refund failed — INTEGR8 will retry" next to such a request.
+
+### Stuck claim
+
+A crash during approval (after the claim, before the refund is linked) leaves a request `PENDING_REVIEW` with `reviewed_at` set. Workspace withdrawal and other reviewers then see it as claimed. To reset it:
+
+1. Check the PayMongo dashboard and `billing_refunds` (by `billing_payment_attempt_id`) for a refund created by this approval. If one exists and is `PENDING` or `SUCCEEDED`, do not reset; link it instead (`status = 'APPROVED'`, `billing_refund_id`, `approved_amount_in_cents`) and remove the item manually.
+2. If there is no such refund (or it is `FAILED`), set `reviewed_at` and `reviewed_by_user_id` to NULL on the request. It can then be reviewed again.
 
 ### Stuck PENDING refunds
 

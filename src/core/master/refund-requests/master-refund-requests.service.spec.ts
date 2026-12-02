@@ -1,5 +1,5 @@
 import { BadRequestException, InternalServerErrorException, Logger, NotFoundException } from '@nestjs/common';
-import { BillingRefundReason, BillingRefundStatus, BillingReturnRequestStatus, BillingReturnTargetType } from '#gr8neo/prisma/core';
+import { BillingPaymentPurpose, BillingRefundReason, BillingRefundStatus, BillingReturnRequestStatus, BillingReturnTargetType } from '#gr8neo/prisma/core';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { MasterRefundRequestsService } from './master-refund-requests.service';
@@ -19,6 +19,8 @@ describe('MasterRefundRequestsService', () => {
       assertReturnable?: jest.Mock;
       removeTarget?: jest.Mock;
       request?: RequestRow;
+      attempt?: Record<string, unknown>;
+      currentSubscriptionId?: number;
     } = {},
   ) {
     // In-memory billing_return_requests row so tests can assert its final state.
@@ -41,11 +43,23 @@ describe('MasterRefundRequestsService', () => {
       createdAt: now,
       ...overrides.request,
     };
+    const attemptOverrides = overrides.attempt ?? {};
     const refunds = new Map<number, { status: BillingRefundStatus }>();
     const withIncludes = () => ({
       ...row,
       company: { name: 'Acme' },
-      paymentAttempt: { subscriptionInvoiceId: 9, subscriptionInvoice: { invoiceNumber: 'INV-2026-1' } },
+      paymentAttempt: {
+        purpose: BillingPaymentPurpose.ADDITIONAL_USER,
+        amountInCents: 10000,
+        confirmedAt: new Date('2026-06-01T00:00:00.000Z'),
+        createdAt: new Date('2026-06-01T00:00:00.000Z'),
+        subscriptionInvoiceId: 9,
+        subscriptionInvoice: { invoiceNumber: 'INV-2026-1', periodStartAt: null, periodEndAt: null },
+        companySubscriptionId: 1,
+        companySubscription: { nextBillingAt: new Date('2026-07-01T00:00:00.000Z'), currentPeriodStartAt: null as Date | null },
+        refunds: [] as { amountInCents: number; status: BillingRefundStatus }[],
+        ...attemptOverrides,
+      },
       billingRefund: row.billingRefundId ? (refunds.get(row.billingRefundId as number) ?? null) : null,
     });
     const matches = (where: Record<string, unknown>) => Object.entries(where).every(([key, value]) => row[key] === value);
@@ -63,6 +77,7 @@ describe('MasterRefundRequestsService', () => {
         findMany: jest.fn(() => Promise.resolve([withIncludes()])),
       },
       billingRefund: { findUnique: jest.fn(({ where }: { where: { id: number } }) => Promise.resolve(refunds.get(where.id) ?? null)) },
+      companySubscription: { findFirst: jest.fn().mockResolvedValue({ id: overrides.currentSubscriptionId ?? 1 }) },
       user: { findMany: jest.fn().mockResolvedValue([{ id: 3, name: 'Ana' }]) },
       companyUnit: { findMany: jest.fn().mockResolvedValue([]) },
     };
@@ -94,6 +109,44 @@ describe('MasterRefundRequestsService', () => {
       expect.objectContaining({ where: { status: BillingReturnRequestStatus.PENDING_REVIEW }, orderBy: { createdAt: 'desc' }, take: 500 }),
     );
     expect(items).toEqual([expect.objectContaining({ id: 70, companyName: 'Acme', targetLabel: 'Ana', invoiceNo: 'INV-2026-1' })]);
+  });
+
+  it('list recomputes the suggested amount live only for pending requests', async () => {
+    jest.useFakeTimers().setSystemTime(now);
+    try {
+      const pending = createService({ request: { suggestedAmountInCents: 9999 } });
+      const [live] = await pending.service.list();
+      // 16 of 30 days left on a 10000 add-on paid 2026-06-01 with next billing 2026-07-01.
+      expect(live.suggestedAmountInCents).toBe(5333);
+
+      const approved = createService({ request: { suggestedAmountInCents: 9999, status: BillingReturnRequestStatus.APPROVED } });
+      const [stored] = await approved.service.list();
+      expect(stored.suggestedAmountInCents).toBe(9999);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('approve rejects a payment that is no longer in the current billing period and releases the claim', async () => {
+    const { service, row, refundPayment } = createService({
+      attempt: { companySubscription: { nextBillingAt: new Date('2026-07-01T00:00:00.000Z'), currentPeriodStartAt: new Date('2026-06-10T00:00:00.000Z') } },
+    });
+    await expect(service.approve(superAdmin, 70, { amountInCents: 4000 })).rejects.toThrow(
+      new BadRequestException('This payment is outside the current billing period.'),
+    );
+    expect(refundPayment).not.toHaveBeenCalled();
+    expect(row).toMatchObject({ status: BillingReturnRequestStatus.PENDING_REVIEW, reviewedAt: null, reviewedByUserId: null });
+  });
+
+  it('approve rejects a renewal payment whose subscription is no longer the current one', async () => {
+    const { service, row, refundPayment } = createService({
+      attempt: { purpose: BillingPaymentPurpose.RENEWAL, companySubscriptionId: 1 },
+      request: { targetType: BillingReturnTargetType.SUBSCRIPTION, targetUserId: null },
+      currentSubscriptionId: 2,
+    });
+    await expect(service.approve(superAdmin, 70, { amountInCents: 4000 })).rejects.toThrow('This payment is outside the current billing period.');
+    expect(refundPayment).not.toHaveBeenCalled();
+    expect(row).toMatchObject({ reviewedAt: null });
   });
 
   it('approve refunds edited amount, links refund, removes target', async () => {
@@ -290,6 +343,98 @@ describe('MasterRefundRequestsService', () => {
     );
     expect(row).toMatchObject({ status: BillingReturnRequestStatus.APPROVED, billingRefundId: 55 });
     expect(Logger.prototype.error).toHaveBeenCalled();
+  });
+
+  describe('retryRefund', () => {
+    const approvedWithFailedRefund = { status: BillingReturnRequestStatus.APPROVED, billingRefundId: 55, approvedAmountInCents: 4000, reviewedAt: now };
+
+    function createRetry(
+      refundPayment?: (created: ReturnType<typeof createService>, onReserved: (refundId: number) => Promise<void>) => Promise<{ refundId: number }>,
+    ) {
+      const created: ReturnType<typeof createService> = createService({
+        request: approvedWithFailedRefund,
+        refundPayment: async (onReserved) => {
+          if (refundPayment) return refundPayment(created, onReserved);
+          created.refunds.set(56, { status: BillingRefundStatus.SUCCEEDED });
+          await onReserved(56);
+          return { refundId: 56 };
+        },
+      });
+      created.refunds.set(55, { status: BillingRefundStatus.FAILED });
+      return created;
+    }
+
+    it('refunds the approved amount again, links the new refund and never removes the target', async () => {
+      const { service, row, refundPayment, targets, prisma } = createRetry();
+      const item = await service.retryRefund(superAdmin, 70);
+
+      expect(prisma.billingReturnRequest.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 70, status: BillingReturnRequestStatus.APPROVED, billingRefundId: 55 } }),
+      );
+      expect(refundPayment).toHaveBeenCalledWith(
+        superAdmin,
+        10,
+        1,
+        { amountInCents: 4000, reason: BillingRefundReason.REQUESTED_BY_CUSTOMER, notes: undefined },
+        { onReserved: expect.any(Function) },
+      );
+      expect(row).toMatchObject({ status: BillingReturnRequestStatus.APPROVED, billingRefundId: 56 });
+      expect(item).toMatchObject({ id: 70, status: BillingReturnRequestStatus.APPROVED, refundStatus: BillingRefundStatus.SUCCEEDED });
+      expect(targets.removeTarget).not.toHaveBeenCalled();
+      expect(targets.assertReturnable).not.toHaveBeenCalled();
+    });
+
+    it('rejects when the linked refund has not failed', async () => {
+      const { service, refunds, refundPayment } = createRetry();
+      refunds.set(55, { status: BillingRefundStatus.PENDING });
+      await expect(service.retryRefund(superAdmin, 70)).rejects.toThrow(new BadRequestException('Only approved requests with a failed refund can be retried.'));
+      expect(refundPayment).not.toHaveBeenCalled();
+    });
+
+    it('rejects when the request is not APPROVED', async () => {
+      const { service, row, refundPayment, targets } = createRetry();
+      row.status = BillingReturnRequestStatus.PENDING_REVIEW;
+      await expect(service.retryRefund(superAdmin, 70)).rejects.toThrow(new BadRequestException('Only approved requests with a failed refund can be retried.'));
+      expect(refundPayment).not.toHaveBeenCalled();
+      expect(targets.removeTarget).not.toHaveBeenCalled();
+    });
+
+    it('a concurrent retry loses the claim', async () => {
+      const { service, prisma, refundPayment } = createRetry();
+      // Another retry claimed the row between our read and our claim.
+      prisma.billingReturnRequest.updateMany.mockResolvedValueOnce({ count: 0 });
+      await expect(service.retryRefund(superAdmin, 70)).rejects.toThrow(new BadRequestException('Only approved requests with a failed refund can be retried.'));
+      expect(refundPayment).not.toHaveBeenCalled();
+    });
+
+    it('a 4xx after reservation leaves the newest FAILED refund linked and rethrows', async () => {
+      const { service, row } = createRetry(async (created, onReserved) => {
+        created.refunds.set(56, { status: BillingRefundStatus.PENDING });
+        await onReserved(56);
+        created.refunds.set(56, { status: BillingRefundStatus.FAILED });
+        throw new BadRequestException('Payment is no longer refundable');
+      });
+      await expect(service.retryRefund(superAdmin, 70)).rejects.toBeInstanceOf(BadRequestException);
+      expect(row).toMatchObject({ status: BillingReturnRequestStatus.APPROVED, billingRefundId: 56 });
+    });
+
+    it('a 4xx before reservation restores the old FAILED refund link and rethrows', async () => {
+      const { service, row } = createRetry(() => Promise.reject(new BadRequestException('Refund exceeds the refundable balance of 0 centavos.')));
+      await expect(service.retryRefund(superAdmin, 70)).rejects.toBeInstanceOf(BadRequestException);
+      expect(row).toMatchObject({ status: BillingReturnRequestStatus.APPROVED, billingRefundId: 55 });
+    });
+
+    it('an unknown outcome with the new refund still PENDING returns refundStatus PENDING', async () => {
+      const { service, row, targets } = createRetry(async (created, onReserved) => {
+        created.refunds.set(56, { status: BillingRefundStatus.PENDING });
+        await onReserved(56);
+        throw new InternalServerErrorException('Refund status is unknown; it will update when PayMongo confirms.');
+      });
+      const item = await service.retryRefund(superAdmin, 70);
+      expect(item).toMatchObject({ status: BillingReturnRequestStatus.APPROVED, refundStatus: BillingRefundStatus.PENDING });
+      expect(row).toMatchObject({ billingRefundId: 56 });
+      expect(targets.removeTarget).not.toHaveBeenCalled();
+    });
   });
 
   it('reject requires reviewNotes, sets REJECTED, never calls refundPayment/removeTarget', async () => {

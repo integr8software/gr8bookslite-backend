@@ -50,6 +50,21 @@ describe('BillingReturnTargetService', () => {
     await expect(service.assertReturnable(db as never, user)).rejects.toBeInstanceOf(NotFoundException);
   });
 
+  it('rejects returning the only ACTIVE admin while another admin is only INVITED', async () => {
+    const { service, db } = createService({ membership: { role: MembershipRole.ADMIN, status: MembershipStatus.ACTIVE, user: { name: 'Ana' } } });
+    const otherAdmins = [{ userId: 8, role: MembershipRole.ADMIN, status: MembershipStatus.INVITED }];
+    db.membership.count.mockImplementation(({ where }: { where: { status: unknown } }) =>
+      Promise.resolve(
+        otherAdmins.filter((row) =>
+          typeof where.status === 'object' && where.status !== null
+            ? row.status !== (where.status as { not: MembershipStatus }).not
+            : row.status === where.status,
+        ).length,
+      ),
+    );
+    await expect(service.assertReturnable(db as never, user)).rejects.toThrow(new BadRequestException('Cannot remove the last company admin.'));
+  });
+
   it('rejects returning the last company admin', async () => {
     const { service, db } = createService({
       membership: { role: MembershipRole.ADMIN, status: MembershipStatus.ACTIVE, user: { name: 'Ana' } },

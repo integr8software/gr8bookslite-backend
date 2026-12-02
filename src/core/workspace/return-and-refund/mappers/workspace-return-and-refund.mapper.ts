@@ -1,4 +1,4 @@
-import { BillingPaymentPurpose, BillingRefundStatus, BillingReturnTargetType } from '#gr8neo/prisma/core';
+import { BillingPaymentPurpose, BillingRefundStatus, BillingReturnRequestStatus, BillingReturnTargetType } from '#gr8neo/prisma/core';
 import type { CorePrismaService } from '../../../../prisma/core-prisma.service';
 import type { ReturnableAttemptRow, ReturnRequestRow } from '../prisma/workspace-return-and-refund.include';
 import type { WorkspaceReturnableItemResponseDto, WorkspaceReturnRequestItemResponseDto } from '../dto/workspace-return-and-refund-response.dto';
@@ -88,6 +88,7 @@ export function mapReturnableItem(
 const SubscriptionTargetTypes: BillingReturnTargetType[] = [BillingReturnTargetType.SUBSCRIPTION, BillingReturnTargetType.ADDITIONAL_COMPANY];
 
 // Labels are looked up by id so they survive the target being removed after approval.
+// Pending requests show a live suggestion (same source as create) so reviewers never pre-fill a stale amount.
 export async function toReturnRequestItems(
   db: Pick<CorePrismaService['persistence'], 'user' | 'companyUnit'>,
   rows: ReturnRequestRow[],
@@ -101,7 +102,9 @@ export async function toReturnRequestItems(
   const userNames = new Map(users.map((row) => [row.id, row.name]));
   const unitNames = new Map(units.map((row) => [row.id, row.name]));
 
+  const now = new Date();
   return rows.map((row) => {
+    if (row.status === BillingReturnRequestStatus.PENDING_REVIEW) row = { ...row, suggestedAmountInCents: suggestedReturnForAttempt(row.paymentAttempt, now) };
     const label = SubscriptionTargetTypes.includes(row.targetType)
       ? 'Company subscription'
       : ((row.targetUserId ? userNames.get(row.targetUserId) : unitNames.get(row.targetUnitId ?? 0)) ?? 'Removed item');

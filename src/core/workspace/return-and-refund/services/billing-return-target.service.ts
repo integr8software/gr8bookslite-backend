@@ -44,7 +44,7 @@ export class BillingReturnTargetService {
             where: {
               companyId: target.companyId,
               role: MembershipRole.ADMIN,
-              status: { not: MembershipStatus.REMOVED },
+              status: MembershipStatus.ACTIVE,
               userId: { not: target.targetUserId ?? 0 },
             },
           });
