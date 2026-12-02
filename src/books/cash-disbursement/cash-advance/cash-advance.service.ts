@@ -12,6 +12,7 @@ import { parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { cleanOptional } from '../../../common/utils/string-normalization.util';
 import { AuditLogDetails, getApprovalHistory, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { RealtimeService } from '../../../core/realtime/realtime.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
@@ -74,6 +75,7 @@ export class CashAdvanceService {
     private readonly moduleSettings: CashAdvanceSettingsService,
     private readonly settlement?: CashAdvanceSettlementService,
     private readonly limits?: CashAdvanceLimitService,
+    private readonly realtime?: RealtimeService,
   ) {}
 
   async findAll(user: AuthUser, query: GetCashAdvanceListQueryDto) {
@@ -234,6 +236,7 @@ export class CashAdvanceService {
         : null;
       return this.createInTransaction(user, companyId, branchUnitId, dto, targetStatus, tx, limitEvaluation);
     });
+    this.realtime?.signalApprovalSubmitted(companyId, CashAdvanceModuleCode, targetStatus);
     return this.findOne(user, transactionNo);
   }
 
@@ -432,6 +435,7 @@ export class CashAdvanceService {
         tx,
       );
     });
+    this.realtime?.signalApprovalSubmitted(companyId, CashAdvanceModuleCode, targetStatus);
 
     return this.findOne(user, resultingBatchNo);
   }
@@ -574,6 +578,7 @@ export class CashAdvanceService {
         tx,
       );
     });
+    this.realtime?.signalApprovalSubmitted(companyId, CashAdvanceModuleCode, targetStatus);
 
     return this.findOne(user, finalBatchNo);
   }

@@ -14,4 +14,16 @@ describe('RealtimeService', () => {
     const service = new RealtimeService({ server: undefined } as unknown as RealtimeGateway);
     expect(() => service.emit('user:u-1', 'data.changed', { id: 'x' })).not.toThrow();
   });
+
+  it('signals the company room only when a submission lands in FOR_APPROVAL', () => {
+    const emit = jest.fn();
+    const to = jest.fn(() => ({ emit }));
+    const service = new RealtimeService({ server: { to } } as unknown as RealtimeGateway);
+    service.signalApprovalSubmitted(7, 'CV', 'DRAFT');
+    service.signalApprovalSubmitted(7, 'CV', 'POSTED');
+    expect(to).not.toHaveBeenCalled();
+    service.signalApprovalSubmitted(7, 'CV', 'FOR_APPROVAL');
+    expect(to).toHaveBeenCalledWith('company:7');
+    expect(emit).toHaveBeenCalledWith('approvals.changed', { moduleScope: 'CV' });
+  });
 });

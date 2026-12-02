@@ -9,9 +9,19 @@ import { OfficialReceiptController } from './official-receipt.controller';
 import { OfficialReceiptService } from './official-receipt.service';
 import { OfficialReceiptAccountingService } from './services/official-receipt-accounting.service';
 import { CashAdvanceModule } from '../../cash-disbursement/cash-advance/cash-advance.module';
+import { RealtimeModule } from '../../../core/realtime/realtime.module';
 
 @Module({
-  imports: [FundMaintenanceModule, PrismaModule, AccessControlModule, AuthModule, JournalVoucherModule, TransactionNumberSequencesModule, CashAdvanceModule],
+  imports: [
+    RealtimeModule,
+    FundMaintenanceModule,
+    PrismaModule,
+    AccessControlModule,
+    AuthModule,
+    JournalVoucherModule,
+    TransactionNumberSequencesModule,
+    CashAdvanceModule,
+  ],
   controllers: [OfficialReceiptController],
   providers: [OfficialReceiptService, OfficialReceiptAccountingService],
 })

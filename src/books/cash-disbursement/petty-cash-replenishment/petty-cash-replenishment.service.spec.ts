@@ -84,6 +84,7 @@ describe('PettyCashReplenishmentService', () => {
       dummyCore,
       {} as CompanyCurrencyService,
       fundLifecycleStub,
+      { signalApprovalSubmitted: jest.fn() } as never,
     ) as unknown as {
       createDetails: (tx: unknown, companyId: number, branchUnitId: number | null, id: bigint, details: unknown[]) => Promise<void>;
     };
@@ -108,6 +109,7 @@ describe('PettyCashReplenishmentService', () => {
     dummyCore,
     {} as CompanyCurrencyService,
     fundLifecycleStub,
+    { signalApprovalSubmitted: jest.fn() } as never,
   ) as unknown as PettyCashReplenishmentServiceInternals;
 
   it('treats only submitted statuses as requiring complete data', () => {
@@ -131,6 +133,7 @@ describe('PettyCashReplenishmentService', () => {
         dummyCore,
         {} as CompanyCurrencyService,
         fundLifecycleStub,
+        { signalApprovalSubmitted: jest.fn() } as never,
       ) as unknown as PettyCashReplenishmentServiceInternals;
 
       await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 88n, 'PCR-88', targetStatus)).rejects.toThrow('CV-9');
@@ -155,6 +158,7 @@ describe('PettyCashReplenishmentService', () => {
       dummyCore,
       {} as CompanyCurrencyService,
       fundLifecycleStub,
+      { signalApprovalSubmitted: jest.fn() } as never,
     ) as unknown as PettyCashReplenishmentServiceInternals;
 
     await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 88n, 'PCR-88', PettyCashReplenishmentStatus.DRAFT)).resolves.toBeUndefined();
@@ -177,6 +181,7 @@ describe('PettyCashReplenishmentService', () => {
       dummyCore,
       {} as CompanyCurrencyService,
       fundLifecycleStub,
+      { signalApprovalSubmitted: jest.fn() } as never,
     ) as unknown as PettyCashReplenishmentServiceInternals;
 
     await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 88n, 'PCR-88', PettyCashReplenishmentStatus.CANCELLED)).rejects.toThrow('DV-12');
@@ -193,6 +198,7 @@ describe('PettyCashReplenishmentService', () => {
       dummyCore,
       {} as CompanyCurrencyService,
       fundLifecycleStub,
+      { signalApprovalSubmitted: jest.fn() } as never,
     ) as unknown as PettyCashReplenishmentServiceInternals;
 
     await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 88n, 'PCR-88', PettyCashReplenishmentStatus.CANCELLED)).resolves.toBeUndefined();
@@ -480,6 +486,7 @@ describe('PettyCashReplenishmentService', () => {
       dummyCore,
       {} as CompanyCurrencyService,
       fundLifecycleStub,
+      { signalApprovalSubmitted: jest.fn() } as never,
     ) as unknown as PettyCashReplenishmentServiceInternals;
 
     const prismaWithoutWorkflow = {
@@ -491,6 +498,7 @@ describe('PettyCashReplenishmentService', () => {
       dummyCore,
       {} as CompanyCurrencyService,
       fundLifecycleStub,
+      { signalApprovalSubmitted: jest.fn() } as never,
     ) as unknown as PettyCashReplenishmentServiceInternals;
 
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashReplenishmentStatus.FOR_APPROVAL, 100)).resolves.toBe(
@@ -557,6 +565,7 @@ describe('PettyCashReplenishmentService', () => {
       coreMock,
       {} as CompanyCurrencyService,
       fundLifecycleStub,
+      { signalApprovalSubmitted: jest.fn() } as never,
     );
 
     const historyResult = await pcrService.getApprovalHistory({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '501');

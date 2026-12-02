@@ -11,6 +11,7 @@ import { ensureModuleAction } from '../../../common/utils/module-permissions.uti
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { RealtimeService } from '../../../core/realtime/realtime.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
@@ -64,6 +65,7 @@ export class RequestForPaymentService {
   constructor(
     private readonly prismaProvider: BooksPrismaService,
     private readonly core: CoreLookupService,
+    private readonly realtime: RealtimeService,
   ) {}
 
   async findAll(user: AuthUser, query: GetRequestForPaymentListQueryDto) {
@@ -229,7 +231,7 @@ export class RequestForPaymentService {
   async create(user: AuthUser, dto: CreateRequestForPaymentDto) {
     const companyId = await this.authorize(user, PermissionAction.CREATE);
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const requestedStatus = assertSavableStatus(dto.status ?? RequestForPaymentStatus.DRAFT);
       const status = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus, this.calculateAmount(dto.details));
       const temporaryTransactionNo =
@@ -300,6 +302,8 @@ export class RequestForPaymentService {
       );
       return this.toResponseWithBalance(tx, companyId, reloaded);
     });
+    this.realtime.signalApprovalSubmitted(companyId, RequestForPaymentModuleCode, result.status);
+    return result;
   }
 
   async update(user: AuthUser, id: string, dto: UpdateRequestForPaymentDto) {
@@ -312,7 +316,7 @@ export class RequestForPaymentService {
     const requestedStatus = assertSavableStatus(dto.status ?? existing.status);
     const amount = dto.details === undefined ? Number(existing.amount) : this.calculateAmount(dto.details);
     const status = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus, amount);
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       // An unissued draft keeps its MANUAL entry (or temporary ID) and is issued on submit.
       const requestedTransactionNo = dto.transactionNo ?? existing.transactionNo;
       const numberingContext = {
@@ -370,6 +374,8 @@ export class RequestForPaymentService {
       );
       return this.toResponseWithBalance(tx, companyId, reloaded);
     });
+    this.realtime.signalApprovalSubmitted(companyId, RequestForPaymentModuleCode, result.status);
+    return result;
   }
 
   async updateStatus(user: AuthUser, id: string, dto: UpdateRequestForPaymentStatusDto) {
@@ -381,7 +387,7 @@ export class RequestForPaymentService {
     const found = await this.findRecord(companyId, id);
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status, found.amount);
     if (found.status === targetStatus) return this.toResponseWithBalance(this.prisma, companyId, found);
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       // Same lock CV/DV take before reading the balance, so a voucher save cannot slip past a cancel or reopen.
       await lockRequestForPayment(tx, found.id);
       const existing = await this.findRecord(companyId, id, tx);
@@ -430,6 +436,8 @@ export class RequestForPaymentService {
       );
       return this.toResponseWithBalance(tx, companyId, updated);
     });
+    this.realtime.signalApprovalSubmitted(companyId, RequestForPaymentModuleCode, result.status);
+    return result;
   }
 
   async remove(user: AuthUser, id: string) {
