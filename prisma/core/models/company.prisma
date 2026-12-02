@@ -33,6 +33,7 @@ model Company {
   billingPaymentMethods  BillingPaymentMethod[]
   billingPaymentAttempts BillingPaymentAttempt[]
   billingRefunds         BillingRefund[]
+  billingReturnRequests  BillingReturnRequest[]
   memberships            Membership[]
   roles                  CompanyRole[]
   units                  CompanyUnit[]

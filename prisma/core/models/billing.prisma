@@ -246,6 +246,7 @@ model BillingPaymentAttempt {
   subscriptionPlan          SubscriptionPlan            @relation(fields: [subscriptionPlanId], references: [id])
   subscriptionPlanPrice     SubscriptionPlanPrice?      @relation(fields: [subscriptionPlanPriceId], references: [id], onDelete: SetNull)
   refunds                   BillingRefund[]
+  returnRequests            BillingReturnRequest[]
 
   @@unique([subscriptionInvoiceId, attemptNumber])
   @@unique([billingProvider, externalCheckoutSessionId], map: "billing_payment_attempts_provider_checkout_session_key")
@@ -282,10 +283,42 @@ model BillingRefund {
   updatedAt               DateTime              @updatedAt @map("updated_at")
   paymentAttempt          BillingPaymentAttempt @relation(fields: [billingPaymentAttemptId], references: [id], onDelete: Restrict)
   company                 Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  returnRequest           BillingReturnRequest?
 
   @@index([billingPaymentAttemptId])
   @@index([companyId])
   @@map("billing_refunds")
+}
+
+// A company admin's request to return an add-on or the subscription; INTEGR8 approves (refund + removal) or rejects it.
+model BillingReturnRequest {
+  id                      Int                        @id @default(autoincrement())
+  companyId               Int                        @map("company_id")
+  billingPaymentAttemptId Int                        @map("billing_payment_attempt_id")
+  requestedByUserId       Int?                       @map("requested_by_user_id")
+  targetType              BillingReturnTargetType    @map("target_type")
+  targetUserId            Int?                       @map("target_user_id")
+  targetUnitId            Int?                       @map("target_unit_id")
+  reason                  BillingRefundReason
+  notes                   String?
+  suggestedAmountInCents  Int                        @map("suggested_amount_in_cents")
+  approvedAmountInCents   Int?                       @map("approved_amount_in_cents")
+  status                  BillingReturnRequestStatus @default(PENDING_REVIEW)
+  reviewedByUserId        Int?                       @map("reviewed_by_user_id")
+  reviewedAt              DateTime?                  @map("reviewed_at")
+  reviewNotes             String?                    @map("review_notes")
+  billingRefundId         Int?                       @unique @map("billing_refund_id")
+  createdAt               DateTime                   @default(now()) @map("created_at")
+  updatedAt               DateTime                   @updatedAt @map("updated_at")
+  company                 Company                    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  paymentAttempt          BillingPaymentAttempt      @relation(fields: [billingPaymentAttemptId], references: [id], onDelete: Restrict)
+  billingRefund           BillingRefund?             @relation(fields: [billingRefundId], references: [id], onDelete: SetNull)
+
+  // One open request per target is enforced by the partial unique index billing_return_requests_open_target_key (migration SQL).
+  @@index([companyId])
+  @@index([status])
+  @@index([billingPaymentAttemptId])
+  @@map("billing_return_requests")
 }
 
 model BillingCustomer {
@@ -443,6 +476,21 @@ enum BillingRefundReason {
   FRAUDULENT
   REQUESTED_BY_CUSTOMER
   OTHERS
+}
+
+enum BillingReturnTargetType {
+  USER
+  BRANCH
+  SATELLITE
+  ADDITIONAL_COMPANY
+  SUBSCRIPTION
+}
+
+enum BillingReturnRequestStatus {
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  CANCELED
 }
 
 enum BillingProvider {
