@@ -49,7 +49,8 @@ User-owned data:
 - user-customized sidebars
 - operational records
 
-Provisioning updates platform templates. It does not materialize per-user sidebars or overwrite user preference deltas.
+Provisioning may create missing user-sidebar rows for active memberships, but it
+must not delete or overwrite customized sidebars.
 
 ## Provision Lifecycle
 

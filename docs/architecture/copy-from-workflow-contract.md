@@ -439,20 +439,20 @@ async function assertSourceAmountAvailableForTarget(
     throw new BadRequestException('The selected source transaction uses a different currency.');
   }
 
-  const consumed = await tx.<targetDetailModel>.aggregate({
+  const consumed = await tx.<targetSourceAllocationModel>.aggregate({
     where: {
-      <sourceLineFk>: source.id,
-      voucher: {
+      sourceId: source.id,
+      target: {
         companyId: input.companyId,
         deletedAt: null,
         status: { notIn: ['CANCELLED', 'DISAPPROVED'] },
         ...(input.currentTargetId ? { NOT: { id: input.currentTargetId } } : {}),
       },
     },
-    _sum: { netPayableAmount: true },
+    _sum: { amount: true },
   });
 
-  const consumedAmount = consumed._sum.netPayableAmount ?? new Prisma.Decimal(0);
+  const consumedAmount = consumed._sum.amount ?? new Prisma.Decimal(0);
   const availableAmount = source.totalAmount.minus(consumedAmount);
 
   if (input.requestedAmount.gt(availableAmount)) {
@@ -463,7 +463,7 @@ async function assertSourceAmountAvailableForTarget(
 }
 ```
 
-Use the actual target detail table and source foreign key for each module. Consumption is always read from the consuming lines' direct source foreign keys (see section 10); do not add an allocation table, and do not parse `referenceId` text or comma-separated reference numbers to calculate consumption.
+Use the actual target allocation/detail table names for each module. If the current schema does not have an allocation table, add one when partial amount consumption is required. Do not parse comma-separated reference numbers to calculate consumption.
 
 ## 10. Data Modeling Recommendation
 
@@ -488,50 +488,26 @@ quantity     Decimal     @db.Decimal(18, 6)
 
 ### Amount Balance
 
-Standard (confirmed 2026-11-26): **no source allocation tables**. A consuming line holds a direct, typed foreign key to the source it uses, and the line's own `netPayableAmount` is the amount consumed. One consuming line consumes at most one source.
+Preferred when the schema needs a clean many-to-many allocation ledger:
 
 ```prisma
-// on the consuming detail line (CV/DV/PCV/JV line, ...)
-accountsPayableVoucherId       BigInt?
-accountsPayableVoucher         AccountsPayableVoucher?        @relation("DvDetailApv", fields: [accountsPayableVoucherId], references: [apvId], onDelete: Restrict)
-requestForPaymentDetailId      BigInt?
-requestForPaymentDetail        RequestForPaymentDetail?       @relation("DvDetailRfpDetail", fields: [requestForPaymentDetailId], references: [id], onDelete: Restrict)
-cashAdvanceId                  BigInt?
-cashAdvance                    CashAdvance?                   @relation("DvDetailCashAdvance", fields: [cashAdvanceId], references: [id], onDelete: Restrict)
+model <TargetSourceAllocation> {
+  id             BigInt  @id @default(autoincrement())
+  targetId       BigInt  @map("target_id")
+  sourceId       BigInt  @map("source_id")
+  amount         Decimal @db.Decimal(18, 2)
 
-@@index([accountsPayableVoucherId])
-@@index([requestForPaymentDetailId])
-@@index([cashAdvanceId])
+  target         <TargetModule> @relation(fields: [targetId], references: [id], onDelete: Cascade)
+  source         <SourceModule> @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+
+  @@index([sourceId])
+  @@index([targetId])
+}
 ```
 
-```sql
--- migration SQL (Prisma cannot express CHECK constraints)
-CHECK (num_nonnulls(accounts_payable_voucher_id, request_for_payment_detail_id, cash_advance_id,
-                    advances_to_supplier_id, petty_cash_replenishment_id, revolving_fund_replenishment_id, journal_entry_detail_id) <= 1)
-```
+This makes `<SourceModule>` 5000, `<TargetModule>` 3000, remaining 2000 easy to query and safe under concurrency.
 
-Rules:
-
-- **Consumption FK** (on the line): `onDelete: Restrict`. Point at the level where the source keeps its balance: the source line when each source line has its own balance (APV line, RFP line), the source header when the source is one amount (Cash Advance).
-- **Origin FK** (on the header, e.g. `DisbursementVoucher.requestForPaymentId`): `onDelete: SetNull`, plus a reference-number snapshot. Display and filtering only; never read it to compute a balance.
-- **One balance function per source module** reads the consuming lines (filtered to active statuses, excluding the document being saved) and is the only place that computes remaining amounts. Examples: `getRequestForPaymentLineConsumption`, `getAccountsPayableVoucherConsumedAmounts`.
-- **No generic references** for new work: no `referenceModule` + `referenceId` pairs, no `sourceModule` / `sourceRecordId` / `sourceDetailId`, no IDs parsed out of text. Existing ones are being retired.
-- **Purpose links** (a document with a role, such as Cash Advance release/reimbursement/refund in `CashAdvanceSettlementDocument`): typed FKs plus a `purpose` enum, with `num_nonnulls(...) = 1`. No `documentType` + `documentId` pair.
-
-Revisit an allocation table only if a business rule requires one line to consume several sources, or an amount different from the line's own amount.
-
-### Implemented for cash disbursement (phase 1, 2026-11-26)
-
-| Copy From source | CV/DV line FK | Level | Why |
-| --- | --- | --- | --- |
-| Accounts Payable Voucher | `accountsPayableVoucherId` | header | CV/DV copy one line per APV; APV balances are kept per voucher |
-| Request for Payment | `requestForPaymentDetailId` | line | RFP balances are kept per line |
-| Employee Advance (release) | `cashAdvanceId` | header | a Cash Advance is one amount |
-| Advances to Suppliers / PCR / RFR | `advancesToSupplierId` / `pettyCashReplenishmentId` / `revolvingFundReplenishmentId` | header | one amount (gross and net caps) |
-| Journal Voucher | `journalEntryDetailId` | posted GL line | candidates are posted JV GL lines; posted JVs cannot be edited, so ids are stable |
-| Cash Advance reimbursement | none on lines | header | `cashAdvanceReimbursementId` in the API, stored as the REIMBURSEMENT `CashAdvanceSettlementDocument` |
-
-CV/DV lines store no reference text (the line `reference_id` / `reference_no` column was dropped, migration `20261126150000_drop_voucher_line_reference_no`): the response's `sourceReferenceNo` is the linked document's number, derived from the line FK. Manual references go on the voucher header (Voucher Ref No, Other/Invoice Ref No). Code (owned by Cash Voucher): `src/books/cash-disbursement/cash-voucher/payment-voucher-source.ts` (contract, parser, derived module, header origin links) and `cash-voucher/voucher-line-consumption.util.ts` (header-level source balances). `JournalEntryHeader.referenceType` / `referenceId` stays generic by decision (GL posting pointer). Receipts, sales and memos still use text references (phase 2).
+If the existing target detail table already has stable source reference and amount fields, a new allocation table is not required for the first implementation. In that case, the target detail table itself is the allocation ledger.
 
 Required target detail fields:
 
@@ -540,7 +516,7 @@ Required target detail fields:
 - `grossAmount` stores the gross amount consumed from the source.
 - `consumptionAmount` or a workflow-defined equivalent stores the amount consumed from the workflow's `amount` balance.
 - `vatAmount`, `ewtAmount`, and `netAmount` remain accounting and tax presentation values.
-- The target's Copy From module is **derived** from its line FKs (CV/DV responses expose it as `sourceModule`); it is not stored. One voucher copies from one module; mixing is rejected on save.
+- Target header `referenceModule` identifies the copied source module.
 
 Availability must be calculated from active target detail rows:
 
@@ -661,7 +637,7 @@ The candidate endpoint returns only sources whose required available balance is 
 
 When `<source-module>` is copied into `<target-module>`:
 
-- Set the typed source FK on each copied target line; do not write a module label to the target.
+- Set target `referenceModule` to the configured `<source-module>` identifier.
 - Format the public reference as `<source-code>:<transactionNo>`.
 - Store the public reference in the target header reference and every copied target detail `refId`.
 - Never display or persist the candidate `id` as Data Entry Reference No.
@@ -674,7 +650,7 @@ When `<source-module>` is copied into `<target-module>`:
 Example:
 
 ```typescript
-line.<sourceFk> = source.id; // the module is derived from which FK is set
+target.referenceModule = '<source-module>';
 target.referenceNo = `<source-code>:${source.transactionNo}`;
 
 targetDetail.refId = `<source-code>:${source.transactionNo}`;
