@@ -8,9 +8,19 @@ import { TablePreferencesModule } from '../../../core/table-preferences/table-pr
 import { PettyCashVoucherController } from './petty-cash-voucher.controller';
 import { PettyCashVoucherService } from './petty-cash-voucher.service';
 import { RequestForPaymentModule } from '../request-for-payment/request-for-payment.module';
+import { RealtimeModule } from '../../../core/realtime/realtime.module';
 
 @Module({
-  imports: [FundMaintenanceModule, PrismaModule, AccessControlModule, AuthModule, CompanyCurrencyModule, TablePreferencesModule, RequestForPaymentModule],
+  imports: [
+    RealtimeModule,
+    FundMaintenanceModule,
+    PrismaModule,
+    AccessControlModule,
+    AuthModule,
+    CompanyCurrencyModule,
+    TablePreferencesModule,
+    RequestForPaymentModule,
+  ],
   controllers: [PettyCashVoucherController],
   providers: [PettyCashVoucherService],
   exports: [PettyCashVoucherService],

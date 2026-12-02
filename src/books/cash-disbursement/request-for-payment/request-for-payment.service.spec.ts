@@ -43,6 +43,7 @@ describe('RequestForPaymentService', () => {
   const service = new RequestForPaymentService(
     { persistence: {} } as BooksPrismaService,
     {} as CoreLookupService,
+    { signalApprovalSubmitted: jest.fn() } as never,
   ) as unknown as RequestForPaymentServiceInternals;
 
   it('calculates the header amount from its request details', () => {
@@ -171,7 +172,11 @@ describe('RequestForPaymentService', () => {
         approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
       },
     } as unknown as BooksPrismaService;
-    const serviceWithWorkflow = new RequestForPaymentService(prismaWithWorkflow, {} as CoreLookupService) as unknown as RequestForPaymentServiceInternals;
+    const serviceWithWorkflow = new RequestForPaymentService(
+      prismaWithWorkflow,
+      {} as CoreLookupService,
+      { signalApprovalSubmitted: jest.fn() } as never,
+    ) as unknown as RequestForPaymentServiceInternals;
 
     const prismaWithoutWorkflow = {
       persistence: {
@@ -179,7 +184,11 @@ describe('RequestForPaymentService', () => {
         approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
       },
     } as unknown as BooksPrismaService;
-    const serviceWithoutWorkflow = new RequestForPaymentService(prismaWithoutWorkflow, {} as CoreLookupService) as unknown as RequestForPaymentServiceInternals;
+    const serviceWithoutWorkflow = new RequestForPaymentService(
+      prismaWithoutWorkflow,
+      {} as CoreLookupService,
+      { signalApprovalSubmitted: jest.fn() } as never,
+    ) as unknown as RequestForPaymentServiceInternals;
 
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RequestForPaymentStatus.FOR_APPROVAL, 100)).resolves.toBe(
       RequestForPaymentStatus.FOR_APPROVAL,
@@ -244,7 +253,7 @@ describe('RequestForPaymentService', () => {
       findManyAuditLogs: jest.fn().mockResolvedValue(auditLogs),
       countAuditLog: jest.fn().mockResolvedValue(1),
     } as unknown as CoreLookupService;
-    const paymentService = new RequestForPaymentService(prisma, core);
+    const paymentService = new RequestForPaymentService(prisma, core, { signalApprovalSubmitted: jest.fn() } as never);
 
     const historyResult = await paymentService.getApprovalHistory({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '401');
     expect(historyResult.history.approvers).toHaveLength(1);
@@ -436,7 +445,11 @@ describe('RequestForPaymentService', () => {
   });
 
   it('only saves a request as Draft, For Approval or Approved', async () => {
-    const real = new RequestForPaymentService({ persistence: {} } as BooksPrismaService, {} as CoreLookupService) as unknown as {
+    const real = new RequestForPaymentService(
+      { persistence: {} } as BooksPrismaService,
+      {} as CoreLookupService,
+      { signalApprovalSubmitted: jest.fn() } as never,
+    ) as unknown as {
       authorize: () => Promise<number>;
       resolveBranchUnitId: () => Promise<number>;
       create: (user: unknown, dto: { status: RequestForPaymentStatus; details: [] }) => Promise<unknown>;
@@ -450,7 +463,11 @@ describe('RequestForPaymentService', () => {
   });
 
   it('leaves disapproval to the approval decision', async () => {
-    const real = new RequestForPaymentService({ persistence: {} } as BooksPrismaService, {} as CoreLookupService) as unknown as {
+    const real = new RequestForPaymentService(
+      { persistence: {} } as BooksPrismaService,
+      {} as CoreLookupService,
+      { signalApprovalSubmitted: jest.fn() } as never,
+    ) as unknown as {
       authorize: () => Promise<number>;
       updateStatus: (user: unknown, id: string, dto: { status: RequestForPaymentStatus }) => Promise<unknown>;
     };

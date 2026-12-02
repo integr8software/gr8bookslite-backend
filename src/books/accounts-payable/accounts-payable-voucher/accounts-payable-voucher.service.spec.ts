@@ -19,6 +19,7 @@ describe('AccountsPayableVoucherService', () => {
     {} as CompanyCurrencyService,
     {} as AccountsPayableVoucherAccountingService,
     {} as JournalVoucherCopySourceService,
+    { signalApprovalSubmitted: jest.fn() } as never,
   ) as unknown as AccountsPayableVoucherServiceInternals;
 
   it('allows only APV lifecycle transitions supported by the workflow', () => {

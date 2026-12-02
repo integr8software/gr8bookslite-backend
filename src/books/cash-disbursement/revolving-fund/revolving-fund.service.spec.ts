@@ -39,6 +39,7 @@ describe('RevolvingFundService', () => {
       {} as CoreLookupService,
       {} as CompanyCurrencyService,
       fundLifecycleStub,
+      { signalApprovalSubmitted: jest.fn() } as never,
     ) as unknown as RevolvingFundServiceInternals;
 
     await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 301n, 'RF-301', RevolvingFundStatus.DRAFT)).resolves.toBeUndefined();
@@ -59,12 +60,9 @@ describe('RevolvingFundService', () => {
     findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 10 }),
   } as unknown as CoreLookupService;
 
-  const service = new RevolvingFundService(
-    { persistence: {} } as unknown as BooksPrismaService,
-    dummyCore,
-    {} as CompanyCurrencyService,
-    fundLifecycleStub,
-  ) as unknown as RevolvingFundServiceInternals;
+  const service = new RevolvingFundService({ persistence: {} } as unknown as BooksPrismaService, dummyCore, {} as CompanyCurrencyService, fundLifecycleStub, {
+    signalApprovalSubmitted: jest.fn(),
+  } as never) as unknown as RevolvingFundServiceInternals;
 
   it('treats only submitted statuses as requiring complete data', () => {
     expect(service.isSubmittedStatus(RevolvingFundStatus.FOR_APPROVAL)).toBe(true);
@@ -136,6 +134,7 @@ describe('RevolvingFundService', () => {
       dummyCore,
       {} as CompanyCurrencyService,
       fundLifecycleStub,
+      { signalApprovalSubmitted: jest.fn() } as never,
     ) as unknown as RevolvingFundServiceInternals;
 
     const prismaWithoutWorkflow = {
@@ -147,6 +146,7 @@ describe('RevolvingFundService', () => {
       dummyCore,
       {} as CompanyCurrencyService,
       fundLifecycleStub,
+      { signalApprovalSubmitted: jest.fn() } as never,
     ) as unknown as RevolvingFundServiceInternals;
 
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundStatus.FOR_APPROVAL, 100)).resolves.toBe(
@@ -219,6 +219,7 @@ describe('RevolvingFundService', () => {
       dummyCore,
       {} as CompanyCurrencyService,
       fundLifecycleStub,
+      { signalApprovalSubmitted: jest.fn() } as never,
     );
 
     const result = await copyFromService.findCopyFromCandidates({ companyId: 7, id: 1, permissions: [], role: AppRole.SUPER_ADMIN } as never, {});
@@ -282,6 +283,7 @@ describe('RevolvingFundService', () => {
       coreMock,
       {} as CompanyCurrencyService,
       fundLifecycleStub,
+      { signalApprovalSubmitted: jest.fn() } as never,
     );
 
     const historyResult = await rfService.getApprovalHistory({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '601');

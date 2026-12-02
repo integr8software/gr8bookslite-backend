@@ -24,6 +24,7 @@ import { roundMoney } from '../../../common/utils/money.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { FundLifecycleSyncService, type SpendingFundSnapshot } from '../../maintenance/fund-maintenance/services/fund-lifecycle-sync.service';
+import { RealtimeService } from '../../../core/realtime/realtime.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { resolveTaxId } from '../../../common/utils/tax.util';
@@ -89,6 +90,7 @@ export class RevolvingFundReplenishmentService {
     private readonly core: CoreLookupService,
     private readonly companyCurrencyService: CompanyCurrencyService,
     private readonly fundLifecycle: FundLifecycleSyncService,
+    private readonly realtime: RealtimeService,
   ) {}
   async findAll(user: AuthUser, query: GetRevolvingFundReplenishmentListQueryDto) {
     const companyId = getActiveCompanyId(user);
@@ -218,7 +220,7 @@ export class RevolvingFundReplenishmentService {
     );
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const resolvedReferences = await this.resolveReferences(companyId, dto);
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const inputNo = cleanOptional(dto.transactionNo);
       let calculatedAmount = dto.amount ?? 0;
       if (dto.details && dto.details.length > 0) {
@@ -338,6 +340,8 @@ export class RevolvingFundReplenishmentService {
       );
       return RevolvingFundReplenishmentMapper.toResponseDto(reloaded);
     });
+    this.realtime.signalApprovalSubmitted(companyId, RevolvingFundReplenishmentModuleCode, result.status);
+    return result;
   }
   async update(user: AuthUser, id: string, dto: UpdateRevolvingFundReplenishmentDto) {
     const companyId = getActiveCompanyId(user);
@@ -362,7 +366,7 @@ export class RevolvingFundReplenishmentService {
     }
     const branchUnitId = dto.branchUnitId !== undefined ? await this.resolveBranchUnitId(companyId, dto.branchUnitId) : existing.branchUnitId;
     const resolvedReferences = await this.resolveReferences(companyId, dto as CreateRevolvingFundReplenishmentDto);
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const currencyCode =
         dto.currencyCode || dto.currency ? (cleanCurrencyCode(dto.currencyCode ?? dto.currency ?? 'PHP') ?? existing.currencyCode) : existing.currencyCode;
       // The fund is re-validated on every save: its status, branch or currency may have changed.
@@ -477,6 +481,8 @@ export class RevolvingFundReplenishmentService {
       );
       return RevolvingFundReplenishmentMapper.toResponseDto(reloaded);
     });
+    this.realtime.signalApprovalSubmitted(companyId, RevolvingFundReplenishmentModuleCode, result.status);
+    return result;
   }
   async updateStatus(user: AuthUser, id: string, dto: UpdateRevolvingFundReplenishmentStatusDto) {
     const companyId = getActiveCompanyId(user);
@@ -614,6 +620,7 @@ export class RevolvingFundReplenishmentService {
       if (record.fundId) await this.fundLifecycle.syncFund(tx, user, companyId, record.fundId, `RFR ${record.transactionNo}`);
       return record;
     });
+    this.realtime.signalApprovalSubmitted(companyId, RevolvingFundReplenishmentModuleCode, updated.status);
     return RevolvingFundReplenishmentMapper.toResponseDto(updated);
   }
   async remove(user: AuthUser, id: string) {

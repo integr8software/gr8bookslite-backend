@@ -10,9 +10,10 @@ import { AccountsPayableVoucherService } from './accounts-payable-voucher.servic
 import { AccountsPayableVoucherCopySourceService } from './copy-from/accounts-payable-voucher-copy-source.service';
 import { AccountsPayableVoucherAccountingService } from './services/accounts-payable-voucher-accounting.service';
 import { AccountsPayableVoucherLookupService } from './services/accounts-payable-voucher-lookup.service';
+import { RealtimeModule } from '../../../core/realtime/realtime.module';
 
 @Module({
-  imports: [PrismaModule, CompanyCurrencyModule, AccessControlModule, AuthModule, JournalVoucherModule, TransactionNumberSequencesModule],
+  imports: [RealtimeModule, PrismaModule, CompanyCurrencyModule, AccessControlModule, AuthModule, JournalVoucherModule, TransactionNumberSequencesModule],
   controllers: [AccountsPayableVoucherController],
   providers: [
     AccountsPayableVoucherService,
