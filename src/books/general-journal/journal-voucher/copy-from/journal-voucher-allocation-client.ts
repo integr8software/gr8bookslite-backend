@@ -7,7 +7,13 @@ import type {
   AcknowledgementReceiptStatus,
 } from '#gr8neo/prisma/books';
 
-type HeaderFilter<Status> = { deletedAt: null; status: { in: Status[] }; id?: { not: bigint }; referenceModule?: string };
+type HeaderFilter<Status> = { deletedAt: null; status: { in: Status[] }; id?: { not: bigint } };
+type JournalLineGroupArgs<Status> = {
+  by: ['journalEntryDetailId'];
+  where: { companyId: number; journalEntryDetailId: { in: bigint[] }; voucher: HeaderFilter<Status> };
+  _sum: { netPayableAmount: true };
+};
+type JournalLineGroupResult = Array<{ journalEntryDetailId: bigint | null; _sum: { netPayableAmount: Prisma.Decimal | null } }>;
 type ReferenceGroupArgs<Key extends string, Parent extends string, Status, Sum extends string> = {
   by: [Key];
   where: { companyId: number } & Record<Key, { in: string[] }> & Record<Parent, HeaderFilter<Status>>;
@@ -47,14 +53,17 @@ export interface JournalVoucherAllocationClient {
       },
     ): PromiseLike<GroupResult<'referenceNo', 'totalAmountDue'>>;
   };
+  journalEntryDetail: {
+    findMany(args: {
+      where: { id: { in: bigint[] }; companyId: number };
+      include: { journalEntryHeader: true };
+    }): PromiseLike<Array<Prisma.JournalEntryDetailGetPayload<{ include: { journalEntryHeader: true } }>>>;
+  };
+  /** CV/DV lines link the copied JV GL line through journalEntryDetailId. */
   cashVoucherDetail: {
-    groupBy(
-      args: ReferenceGroupArgs<'referenceId', 'voucher', CashVoucherStatus, 'netPayableAmount'>,
-    ): PromiseLike<GroupResult<'referenceId', 'netPayableAmount'>>;
+    groupBy(args: JournalLineGroupArgs<CashVoucherStatus>): PromiseLike<JournalLineGroupResult>;
   };
   disbursementVoucherDetail: {
-    groupBy(
-      args: ReferenceGroupArgs<'referenceId', 'voucher', DisbursementVoucherStatus, 'netPayableAmount'>,
-    ): PromiseLike<GroupResult<'referenceId', 'netPayableAmount'>>;
+    groupBy(args: JournalLineGroupArgs<DisbursementVoucherStatus>): PromiseLike<JournalLineGroupResult>;
   };
 }

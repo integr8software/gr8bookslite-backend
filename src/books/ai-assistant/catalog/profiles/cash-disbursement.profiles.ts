@@ -45,6 +45,14 @@ export const CashDisbursementProfiles = defineAiModuleProfiles([
     summary: 'Prepares replenishment of a petty cash fund based on supported fund activity.',
   },
   {
+    moduleCode: 'CHKR',
+    name: 'Payment / Check Release',
+    area: 'Cash Disbursement',
+    aliases: ['check releasing', 'payment release', 'check release', 'release check', 'check register', 'checks', 'clear check', 'cancel check'],
+    summary:
+      'Lists checks issued by Disbursement Vouchers and records their release, clearing or cancellation. A Cash Advance paid by check moves forward only when all its checks are released.',
+  },
+  {
     moduleCode: 'PRCS',
     name: 'PCF/RF Count Sheet',
     area: 'Cash Disbursement',

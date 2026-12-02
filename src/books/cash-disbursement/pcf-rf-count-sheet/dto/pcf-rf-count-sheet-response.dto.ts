@@ -14,7 +14,9 @@ export class PcfRfCountSheetCustodianDefaultResponseDto {
   @ApiPropertyOptional({ nullable: true, type: String }) partyName!: string | null;
 }
 
-export class PcfRfUnreleasedCheckDto {
+/** A check of a DV that funds the fund or pays its replenishment, as of the count cutoff. */
+export class PcfRfFundCheckDto {
+  @ApiProperty({ description: 'dvId:checkNo, sent back in onHandCheckKeys to mark a released check as on hand' }) key!: string;
   @ApiProperty() dvId!: string;
   @ApiProperty() dvNo!: string;
   @ApiPropertyOptional({ nullable: true, type: String }) date!: string | null;
@@ -22,11 +24,10 @@ export class PcfRfUnreleasedCheckDto {
   @ApiProperty() checkNo!: string;
   @ApiProperty() payee!: string;
   @ApiProperty() amount!: number;
-}
-
-export class PcfRfUnreleasedChecksResponseDto {
-  @ApiProperty({ type: () => PcfRfUnreleasedCheckDto, isArray: true }) records!: PcfRfUnreleasedCheckDto[];
-  @ApiProperty() total!: number;
+  @ApiProperty({ enum: ['UNRELEASED', 'RELEASED'], description: 'UNRELEASED is shown only; a RELEASED check counts when it is on hand' })
+  status!: 'UNRELEASED' | 'RELEASED';
+  @ApiPropertyOptional({ nullable: true, type: String, description: 'When the check was released to the custodian' }) releasedAt!: string | null;
+  @ApiProperty({ description: 'Earlier approved counts of this fund that reported this check on hand' }) priorOnHandCount!: number;
 }
 
 export class PcfRfOutstandingVoucherDto {
@@ -39,9 +40,26 @@ export class PcfRfOutstandingVoucherDto {
   @ApiProperty() amount!: number;
 }
 
-export class PcfRfOutstandingVouchersResponseDto {
-  @ApiProperty({ type: () => PcfRfOutstandingVoucherDto, isArray: true }) records!: PcfRfOutstandingVoucherDto[];
-  @ApiProperty() total!: number;
+/** Everything a count reconciles for one fund at the count cutoff (decision 2026-11-28). */
+export class PcfRfCountSheetSourcesResponseDto {
+  @ApiProperty({ description: 'Funding received by the custodian as of the cutoff' }) authorizedAmount!: number;
+  @ApiProperty({ description: 'Net posted fund settlements at the count cutoff' }) settlementAdjustmentAmount!: number;
+  @ApiProperty() currencyCode!: string;
+  @ApiProperty({ description: 'Count cutoff (ISO date-time)' }) countedAt!: string;
+  @ApiProperty({ type: () => PcfRfFundCheckDto, isArray: true }) checks!: PcfRfFundCheckDto[];
+  @ApiProperty({ type: () => PcfRfOutstandingVoucherDto, isArray: true }) vouchers!: PcfRfOutstandingVoucherDto[];
+  @ApiProperty() unreleasedCheckTotal!: number;
+  @ApiProperty() outstandingVoucherTotal!: number;
+}
+
+/** A live OR/CR/AR/JV that settles a count sheet shortage or overage. Amount = debit - credit on the fund account. */
+export class PcfRfCountSheetSettlementDocumentDto {
+  @ApiProperty({ enum: ['OR', 'CR', 'AR', 'JV'] }) type!: 'OR' | 'CR' | 'AR' | 'JV';
+  @ApiProperty() module!: string;
+  @ApiProperty() id!: string;
+  @ApiProperty() documentNo!: string;
+  @ApiProperty() status!: string;
+  @ApiProperty() amount!: number;
 }
 
 export class PcfRfCountSheetResponseDto {
@@ -68,8 +86,41 @@ export class PcfRfCountSheetResponseDto {
   @ApiProperty() totalOutstandingPcvs!: number;
   @ApiProperty() actualPettyCashOnHand!: number;
   @ApiProperty() authorizedFundAmount!: number;
+  @ApiProperty({ description: 'Net posted settlements before the count cutoff, snapshotted for reconciliation' }) settlementAdjustmentAmount!: number;
   @ApiProperty() overShortAmount!: number;
-  @ApiProperty({ enum: ['DRAFT', 'FOR_APPROVAL', 'SAVED', 'DISAPPROVED', 'CANCELLED'] }) status!: string;
+  @ApiPropertyOptional({ nullable: true, type: String }) fundId!: string | null;
+  @ApiPropertyOptional({ nullable: true, type: String }) fundCode!: string | null;
+  @ApiPropertyOptional({ nullable: true, type: String }) fundName!: string | null;
+  @ApiPropertyOptional({
+    nullable: true,
+    enum: ['IMPREST', 'FLUCTUATING'],
+    description: 'Fund accounting method; the method is locked once the fund is funded, so it matches the count',
+  })
+  fundAccountingMethod!: 'IMPREST' | 'FLUCTUATING' | null;
+  @ApiPropertyOptional({ nullable: true, type: String }) currencyCode!: string | null;
+  @ApiPropertyOptional({ nullable: true, type: String, description: 'Count cutoff (date and time of count, Manila time)' }) countedAt!: string | null;
+  @ApiProperty({ description: 'Released checks found on hand' }) totalEligibleItems!: number;
+  @ApiProperty({ description: 'Cash on hand + outstanding vouchers + checks on hand' }) totalFundAccountedFor!: number;
+  @ApiPropertyOptional({ nullable: true, enum: ['BALANCED', 'SHORTAGE', 'OVERAGE'] }) countResult!: 'BALANCED' | 'SHORTAGE' | 'OVERAGE' | null;
+  @ApiProperty({ enum: ['REGULAR', 'SURPRISE', 'TURNOVER', 'CLOSURE'] }) countPurpose!: 'REGULAR' | 'SURPRISE' | 'TURNOVER' | 'CLOSURE';
+  @ApiPropertyOptional({ nullable: true, type: String, description: 'TURNOVER only: the incoming custodian' }) incomingCustodianPartyId!: string | null;
+  @ApiPropertyOptional({ nullable: true, type: String }) incomingCustodianCode!: string | null;
+  @ApiPropertyOptional({ nullable: true, type: String }) incomingCustodianName!: string | null;
+  @ApiProperty({
+    enum: ['NOT_REQUIRED', 'UNSETTLED', 'PARTIAL', 'SETTLED'],
+    description: 'Derived from the posted documents linked to this sheet (never stored); the count result itself never changes.',
+  })
+  settlementStatus!: 'NOT_REQUIRED' | 'UNSETTLED' | 'PARTIAL' | 'SETTLED';
+  @ApiProperty({ description: 'Posted write-off (shortage) or recognition (overage) on the fund account' }) settledAmount!: number;
+  @ApiProperty({ type: () => PcfRfCountSheetSettlementDocumentDto, isArray: true }) settlementDocuments!: PcfRfCountSheetSettlementDocumentDto[];
+  @ApiProperty({ description: 'Posted documents in the opposite direction: shortage recovered into the fund or overage excess returned' })
+  restoredAmount!: number;
+  @ApiProperty({ description: 'Recognized overage kept in the fund by an authorized funding adjustment' }) retainedAmount!: number;
+  @ApiProperty({ description: 'Recognized overage neither returned nor retained (excess pending disposition)' }) remainingExcessAmount!: number;
+  @ApiPropertyOptional({ nullable: true, type: String }) retainedAt!: string | null;
+  @ApiPropertyOptional({ nullable: true, type: String }) retainedBy!: string | null;
+  @ApiPropertyOptional({ nullable: true, type: String }) retentionRemarks!: string | null;
+  @ApiProperty({ enum: ['DRAFT', 'FOR_APPROVAL', 'APPROVED', 'DISAPPROVED', 'CANCELLED'] }) status!: string;
   @ApiPropertyOptional({ nullable: true, type: Number }) createdByUserId?: number | null;
   @ApiPropertyOptional({ nullable: true, type: Number }) updatedByUserId?: number | null;
   @ApiPropertyOptional({ nullable: true, type: String }) createdBy?: string | null;
@@ -102,7 +153,7 @@ export class PcfRfCountSheetDuplicateDto {
   @ApiProperty() id!: string;
   @ApiProperty() sheetNo!: string;
   @ApiProperty() countTime!: string;
-  @ApiProperty({ enum: ['FOR_APPROVAL', 'SAVED'] }) status!: string;
+  @ApiProperty({ enum: ['FOR_APPROVAL', 'APPROVED'] }) status!: string;
 }
 
 export class PcfRfCountSheetDuplicatesResponseDto {

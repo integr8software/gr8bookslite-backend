@@ -1,15 +1,18 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsDateString, IsIn, IsNumber, IsOptional, IsString, Matches, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsIn, IsNumber, IsOptional, IsString, Matches, MaxLength, Min, ValidateNested } from 'class-validator';
 import { PcfRfCountSheetDenominationItemDto } from './pcf-rf-count-sheet-detail.dto';
 
 export const PcfRfCountSheetFundTypes = ['PETTY_CASH', 'REVOLVING_FUND'] as const;
 export type PcfRfCountSheetFundType = (typeof PcfRfCountSheetFundTypes)[number];
-/** A save either keeps the sheet as a Draft or submits it. Submitting becomes FOR_APPROVAL, or SAVED when PRCS has no active approval rule. */
+/** A save either keeps the sheet as a Draft or submits it. Submitting becomes FOR_APPROVAL, or APPROVED when PRCS has no active approval rule. */
 export const PcfRfCountSheetSaveStatuses = ['DRAFT', 'FOR_APPROVAL'] as const;
 export type PcfRfCountSheetSaveStatus = (typeof PcfRfCountSheetSaveStatuses)[number];
 /** 24-hour HH:mm, as sent by the time picker. */
 export const CountTimePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** Why a count is made (decision 2026-11-28, round 2). */
+export const PcfRfCountPurposes = ['REGULAR', 'SURPRISE', 'TURNOVER', 'CLOSURE'] as const;
+export type PcfRfCountPurpose = (typeof PcfRfCountPurposes)[number];
 
 /**
  * Unreleased checks and outstanding vouchers are not sent: the server pulls them for the custodian on every editable save
@@ -41,18 +44,54 @@ export class CreatePcfRfCountSheetDto {
   @Matches(CountTimePattern, { message: 'Enter the Time of Count as HH:mm.' })
   countTime!: string;
 
-  @ApiPropertyOptional({ description: 'Custodian employee party ID. Defaults to the employee party linked to the logged-in user.', example: '12' })
+  @ApiProperty({ description: 'Fund counted. Its custodian, responsibility center and currency are used (decision 2026-11-28).', example: '1' })
+  @IsString()
+  @Matches(/^[1-9]\d*$/, { message: 'Select the fund to count.' })
+  fundId!: string;
+
+  @ApiPropertyOptional({
+    enum: PcfRfCountPurposes,
+    default: 'REGULAR',
+    description:
+      'Why the count is made. TURNOVER hands the fund to the incoming custodian once approved and settled; CLOSURE is the final count of a fund being closed.',
+  })
+  @IsOptional()
+  @IsIn(PcfRfCountPurposes)
+  countPurpose?: PcfRfCountPurpose;
+
+  @ApiPropertyOptional({ description: 'TURNOVER only: the employee party who takes over the fund.', example: '15', nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  incomingCustodianPartyId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Ignored: the custodian comes from the fund.', example: '12' })
   @IsOptional()
   @IsString()
   custodianPartyId?: string;
 
-  @ApiPropertyOptional({ description: 'Responsibility Center ID', example: '3' })
+  @ApiPropertyOptional({
+    description: 'Released checks found on hand, as `dvId:checkNo` keys from the sources endpoint. They count toward the fund.',
+    type: [String],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @IsString({ each: true })
+  onHandCheckKeys?: string[];
+
+  @ApiPropertyOptional({ description: 'The preparer confirms the checks marked on hand are physically held. Required to submit with checks on hand.' })
+  @IsOptional()
+  @IsBoolean()
+  onHandChecksConfirmed?: boolean;
+
+  @ApiPropertyOptional({ description: 'Ignored: the responsibility center comes from the fund.', example: '3' })
   @IsOptional()
   @IsString()
   @MaxLength(40)
   responsibilityCenterId?: string | null;
 
-  @ApiPropertyOptional({ description: 'Authorized fund amount entered by the user. Required (greater than zero) to submit.', example: 10000 })
+  @ApiPropertyOptional({ description: 'Ignored: the authorized amount is the funding received as of the count cutoff.', example: 10000 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Enter the Authorized Fund Amount with up to two decimal places.' })
@@ -81,4 +120,21 @@ export class CreatePcfRfCountSheetDto {
   @ValidateNested({ each: true })
   @Type(() => PcfRfCountSheetDenominationItemDto)
   denominations!: PcfRfCountSheetDenominationItemDto[];
+}
+
+/** Query for the fund sources of a count at its cutoff. */
+export class GetPcfRfCountSheetSourcesQueryDto {
+  @ApiProperty({ description: 'Fund counted', example: '1' })
+  @IsString()
+  @Matches(/^[1-9]\d*$/, { message: 'Select the fund to count.' })
+  fundId!: string;
+
+  @ApiProperty({ description: 'Date of Count', example: '2026-11-27' })
+  @IsDateString()
+  countDate!: string;
+
+  @ApiProperty({ description: 'Time of Count, 24-hour HH:mm (Manila time)', example: '10:00' })
+  @IsString()
+  @Matches(CountTimePattern, { message: 'Enter the Time of Count as HH:mm.' })
+  countTime!: string;
 }

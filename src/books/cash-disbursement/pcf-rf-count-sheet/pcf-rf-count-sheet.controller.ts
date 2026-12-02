@@ -3,9 +3,14 @@ import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiQuer
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { CreatePcfRfCountSheetDto } from './dto/create-pcf-rf-count-sheet.dto';
+import { CreatePcfRfCountSheetDto, GetPcfRfCountSheetSourcesQueryDto } from './dto/create-pcf-rf-count-sheet.dto';
 import { GetPcfRfCountSheetListQueryDto } from './dto/get-pcf-rf-count-sheet-list-query.dto';
-import { GetPcfRfCountSheetDuplicatesQueryDto, UpdatePcfRfCountSheetDto, UpdatePcfRfCountSheetStatusDto } from './dto/update-pcf-rf-count-sheet.dto';
+import {
+  GetPcfRfCountSheetDuplicatesQueryDto,
+  RetainPcfRfCountSheetExcessDto,
+  UpdatePcfRfCountSheetDto,
+  UpdatePcfRfCountSheetStatusDto,
+} from './dto/update-pcf-rf-count-sheet.dto';
 import {
   PcfRfCountSheetCustodianDefaultResponseDto,
   PcfRfCountSheetDeleteResponseDto,
@@ -13,8 +18,7 @@ import {
   PcfRfCountSheetListResponseDto,
   PcfRfCountSheetResponseDto,
   PcfRfCountSheetSuggestionResponseDto,
-  PcfRfOutstandingVouchersResponseDto,
-  PcfRfUnreleasedChecksResponseDto,
+  PcfRfCountSheetSourcesResponseDto,
 } from './dto/pcf-rf-count-sheet-response.dto';
 import { PcfRfCountSheetService } from './pcf-rf-count-sheet.service';
 
@@ -41,21 +45,11 @@ export class PcfRfCountSheetController {
     return this.service.getCustodianDefault(user);
   }
 
-  @Get('unreleased-checks')
-  @ApiOperation({ summary: 'Unreleased checks on Posted/Closed Disbursement Vouchers payable to the custodian' })
-  @ApiOkResponse({ type: PcfRfUnreleasedChecksResponseDto })
-  @ApiQuery({ name: 'custodianPartyId', required: true, type: String })
-  findUnreleasedChecks(@CurrentUser() user: AuthUser, @Query('custodianPartyId') custodianPartyId: string) {
-    return this.service.findUnreleasedChecks(user, custodianPartyId);
-  }
-
-  @Get('outstanding-vouchers')
-  @ApiOperation({ summary: 'Approved PCVs (petty cash) or RFs (revolving fund) of the custodian not held by a valid replenishment' })
-  @ApiOkResponse({ type: PcfRfOutstandingVouchersResponseDto })
-  @ApiQuery({ name: 'fundType', required: true, enum: ['PETTY_CASH', 'REVOLVING_FUND'] })
-  @ApiQuery({ name: 'custodianPartyId', required: true, type: String })
-  findOutstandingVouchers(@CurrentUser() user: AuthUser, @Query('fundType') fundType: string, @Query('custodianPartyId') custodianPartyId: string) {
-    return this.service.findOutstandingVouchers(user, fundType, custodianPartyId);
+  @Get('sources')
+  @ApiOperation({ summary: 'Authorized amount, outstanding vouchers and checks of one fund at the Date and Time of Count' })
+  @ApiOkResponse({ type: PcfRfCountSheetSourcesResponseDto })
+  findSources(@CurrentUser() user: AuthUser, @Query() query: GetPcfRfCountSheetSourcesQueryDto) {
+    return this.service.findSources(user, query);
   }
 
   @Get('duplicates')
@@ -100,6 +94,13 @@ export class PcfRfCountSheetController {
   @ApiOkResponse({ type: PcfRfCountSheetResponseDto })
   updateStatus(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdatePcfRfCountSheetStatusDto) {
     return this.service.updateStatus(user, id, dto);
+  }
+
+  @Patch(':id/retain-excess')
+  @ApiOperation({ summary: 'Keep recognized overage in the fund by an authorized funding adjustment (needs Fund Maintenance update permission)' })
+  @ApiOkResponse({ type: PcfRfCountSheetResponseDto })
+  retainExcess(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: RetainPcfRfCountSheetExcessDto) {
+    return this.service.retainExcess(user, id, dto);
   }
 
   @Delete(':id')

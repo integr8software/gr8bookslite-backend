@@ -210,13 +210,14 @@ describe('Cash Advance Type maintenance', () => {
     expect(update.mock.calls[0][0].data).not.toHaveProperty('code');
   });
 
-  it('stores Cash as the Default Disbursement Method and reports it as Cash without a Payment Type', async () => {
+  it("stores Cash as the Default Disbursement Method and reports the company's Cash Payment Type", async () => {
     findFirst.mockResolvedValue(null);
-    create.mockImplementation(async ({ data }) => ({ id: 12n, status: 'ACTIVE', liquidationTerm: null, defaultPaymentType: null, ...data }));
+    paymentTypeFindFirst.mockResolvedValue({ id: 9n, name: 'Cash on Hand' });
+    create.mockImplementation(async ({ data }) => ({ id: 12n, companyId: 3, status: 'ACTIVE', liquidationTerm: null, defaultPaymentType: null, ...data }));
     const result = await service.save(user, { advanceAccountId: '8', name: 'Travel', defaultDisbursementMethod: 'CASH' });
-    expect(paymentTypeFindFirst).not.toHaveBeenCalled();
+    expect(paymentTypeFindFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ classification: 'CASH' }) }));
     expect(create.mock.calls[0][0].data).toMatchObject({ defaultDisbursementMethod: 'CASH', defaultPaymentTypeId: null });
-    expect(result.record).toMatchObject({ defaultDisbursementMethod: 'CASH', defaultPaymentTypeId: null, defaultPaymentTypeName: 'Cash' });
+    expect(result.record).toMatchObject({ defaultDisbursementMethod: 'CASH', defaultPaymentTypeId: '9', defaultPaymentTypeName: 'Cash on Hand' });
   });
 
   it('rejects Cash together with a Payment Type, and clears Cash when a Payment Type is selected', async () => {

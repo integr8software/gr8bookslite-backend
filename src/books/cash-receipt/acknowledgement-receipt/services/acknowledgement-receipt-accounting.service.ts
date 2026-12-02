@@ -51,7 +51,7 @@ export class AcknowledgementReceiptAccountingService {
     journalEntries: AcknowledgementReceiptJournalEntry[];
   }) {
     if (details.length === 0) {
-      throw new BadRequestException('Add at least one acknowledgement receipt item before posting.');
+      throw new BadRequestException('Add at least one Acknowledgement Receipt item before posting.');
     }
 
     if (journalEntries.length < 2) {
@@ -103,7 +103,7 @@ export class AcknowledgementReceiptAccountingService {
 
   private validateDetailRows(details: AcknowledgementReceiptDetailDto[]) {
     if (details.length === 0) {
-      throw new BadRequestException('Add at least one acknowledgement receipt item.');
+      throw new BadRequestException('Add at least one Acknowledgement Receipt item.');
     }
 
     for (const detail of details) {

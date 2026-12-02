@@ -23,6 +23,12 @@ export class GetPettyCashVoucherCopyFromCandidatesQueryDto {
   @Min(1)
   branchUnitId?: number;
 
+  @ApiPropertyOptional({ description: 'Fund of the replenishment: only vouchers paid from it whose cash is released are listed', example: '1' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  fundId?: string;
+
   @ApiPropertyOptional({ description: 'Party primary key ID', example: '1' })
   @IsOptional()
   @IsString()

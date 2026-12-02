@@ -7,7 +7,7 @@ import { AdvancesToSuppliersService } from './advances-to-suppliers.service';
 
 type AdvancesToSuppliersServiceInternals = {
   isSubmittedStatus: (status: AdvancesToSuppliers) => boolean;
-  resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: AdvancesToSuppliers) => Promise<AdvancesToSuppliers>;
+  resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: AdvancesToSuppliers, amount?: number) => Promise<AdvancesToSuppliers>;
   assertAdvanceToSupplierReady: (record: {
     partyCodeSnapshot: string | null;
     partyNameSnapshot: string | null;
@@ -58,8 +58,18 @@ describe('AdvancesToSuppliersService', () => {
   it('keeps FOR_APPROVAL status only when an active approval workflow exists', async () => {
     const prismaWithWorkflow = {
       approvalRule: {
-        findFirst: jest.fn().mockResolvedValue({ id: 'rule-ats-1' }),
+        findMany: jest.fn().mockResolvedValue([
+          {
+            ruleType: 'default',
+            routeName: 'Default',
+            amount: '',
+            amountRule: 'greaterThan',
+            approverSetup: { type: 'Approver-based', approvers: [{ userId: 1, sequence: 1 }] },
+          },
+        ]),
+        findFirst: jest.fn().mockResolvedValue(null),
       },
+      approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
     };
     const serviceWithWorkflow = new AdvancesToSuppliersService(
       { persistence: prismaWithWorkflow } as unknown as BooksPrismaService,
@@ -67,18 +77,21 @@ describe('AdvancesToSuppliersService', () => {
     ) as unknown as AdvancesToSuppliersServiceInternals;
 
     const prismaWithoutWorkflow = {
-      approvalRule: {
-        findFirst: jest.fn().mockResolvedValue(null),
-      },
+      approvalRule: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn().mockResolvedValue(null) },
+      approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
     };
     const serviceWithoutWorkflow = new AdvancesToSuppliersService(
       { persistence: prismaWithoutWorkflow } as unknown as BooksPrismaService,
       dummyCore,
     ) as unknown as AdvancesToSuppliersServiceInternals;
 
-    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, AdvancesToSuppliers.FOR_APPROVAL)).resolves.toBe(AdvancesToSuppliers.FOR_APPROVAL);
-    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, AdvancesToSuppliers.FOR_APPROVAL)).resolves.toBe(AdvancesToSuppliers.POSTED);
-    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, AdvancesToSuppliers.DRAFT)).resolves.toBe(AdvancesToSuppliers.DRAFT);
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, AdvancesToSuppliers.FOR_APPROVAL, 100)).resolves.toBe(
+      AdvancesToSuppliers.FOR_APPROVAL,
+    );
+    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, AdvancesToSuppliers.FOR_APPROVAL, 100)).resolves.toBe(
+      AdvancesToSuppliers.POSTED,
+    );
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, AdvancesToSuppliers.DRAFT, 100)).resolves.toBe(AdvancesToSuppliers.DRAFT);
   });
 
   it('updates the first supplier-advance detail together with its header', async () => {

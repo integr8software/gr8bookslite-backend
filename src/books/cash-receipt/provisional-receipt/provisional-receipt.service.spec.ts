@@ -45,9 +45,20 @@ describe('ProvisionalReceiptService payment type resolution', () => {
     });
   });
 
-  it('keeps payment type optional when no payment ID is supplied', async () => {
-    await expect(service['resolvePaymentType'](prisma, 12, null)).resolves.toBeNull();
-    expect(findFirst).not.toHaveBeenCalled();
+  it("defaults to the company's Cash Payment Type when no payment ID is supplied", async () => {
+    const cash = { id: 3n, name: 'Cash', classification: 'CASH' };
+    findFirst.mockResolvedValue(cash);
+
+    await expect(service['resolvePaymentType'](prisma, 12, null)).resolves.toBe(cash);
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ companyId: 12, classification: 'CASH', status: 'ACTIVE' }) }),
+    );
+  });
+
+  it('rejects a cash receipt when the company has no Cash Payment Type', async () => {
+    findFirst.mockResolvedValue(null);
+
+    await expect(service['resolvePaymentType'](prisma, 12, null)).rejects.toThrow('Set up a Payment Type classified as Cash first.');
   });
 
   it('rejects a payment ID that does not reference an active company payment type', async () => {

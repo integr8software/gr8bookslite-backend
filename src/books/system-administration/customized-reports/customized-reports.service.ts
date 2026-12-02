@@ -1,3 +1,4 @@
+import { derivePaymentVoucherSourceModule, PaymentVoucherSourceModuleLabels } from '../../cash-disbursement/cash-voucher/payment-voucher-source';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -6,6 +7,7 @@ import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import type { PreviewCustomizedReportDto } from './dto/preview-customized-report.dto';
 import type { SaveCustomizedReportLayoutDto } from './dto/save-customized-report-layout.dto';
+import { toManilaDateTimeValue } from '../../cash-disbursement/request-for-payment/utils/request-for-payment-date-needed.util';
 
 const PurchaseRequestReportModuleCode = 'PR';
 const PurchaseOrderReportModuleCode = 'PO';
@@ -552,7 +554,7 @@ export class CustomizedReportsService {
     const voucherId = this.parseTransactionId(dto.disbursementVoucherId, 'disbursementVoucherId');
     const voucher = await this.prisma.disbursementVoucher.findFirst({
       where: { id: voucherId, companyId, deletedAt: null },
-      include: { party: true, details: { orderBy: { lineNumber: 'asc' } } },
+      include: { party: true, details: { orderBy: { lineNumber: 'asc' } }, cashAdvanceSettlementDocument: { select: { purpose: true, cashAdvanceId: true } } },
     });
     if (!voucher) throw new NotFoundException('Disbursement voucher not found.');
     if (dto.branchUnitId && dto.branchUnitId !== voucher.branchUnitId) {
@@ -604,7 +606,12 @@ export class CustomizedReportsService {
         checkDmDate: paymentText('checkDate'),
         status: voucher.status,
         partyName,
-        referenceModule: voucher.referenceModule ?? '',
+        referenceModule: (() => {
+          const reimbursementId =
+            voucher.cashAdvanceSettlementDocument?.purpose === 'REIMBURSEMENT' ? voucher.cashAdvanceSettlementDocument.cashAdvanceId : null;
+          const module = derivePaymentVoucherSourceModule(voucher.details, reimbursementId, voucher.fundId);
+          return module ? PaymentVoucherSourceModuleLabels[module] : '';
+        })(),
         refNo: voucher.voucherReferenceNoSnapshot ?? '',
         invoiceReferenceNo: voucher.invoiceReferenceNoSnapshot ?? '',
         paymentType: voucher.paymentMethod,
@@ -1235,11 +1242,24 @@ export class CustomizedReportsService {
     const items = record.details.map((detail) => ({
       lineNo: detail.lineNumber,
       date: detail.date?.toISOString().slice(0, 10) ?? '',
-      refType: detail.refType ?? '',
-      refNumber: detail.refNumber ?? '',
+      sourceModule: detail.purchaseOrderEntryId ? 'PO' : detail.accountsPayableVoucherDetailId ? 'APV' : '',
+      sourceTransactionNo: detail.sourceTransactionNoSnapshot ?? '',
       particulars: detail.particulars ?? '',
       costCenter: detail.responsibilityCenterSnapshot ?? '',
+      supplierCode: detail.partyCodeSnapshot ?? '',
+      supplierName: detail.partyNameSnapshot ?? '',
+      disbursementType: detail.disbursementTypeSnapshot ?? '',
+      accountCode: detail.accountCodeSnapshot ?? '',
+      accountTitle: detail.accountTitleSnapshot ?? '',
       amount: Number(detail.amount),
+      grossAmount: Number(detail.grossAmount),
+      vatPercent: Number(detail.vatPercent),
+      vatAmount: Number(detail.vatAmount),
+      netOfVatAmount: Number(detail.netOfVatAmount),
+      atcTreatment: detail.atcTreatment,
+      atcPercent: Number(detail.atcRate),
+      atcAmount: Number(detail.atcAmount),
+      netPayableAmount: Number(detail.netPayableAmount),
       remarks: detail.remarks ?? '',
     }));
     return {
@@ -1247,7 +1267,7 @@ export class CustomizedReportsService {
       reportTitle: 'REQUEST FOR PAYMENT',
       documentNo: record.transactionNo,
       documentDate: record.documentDate.toISOString().slice(0, 10),
-      dateNeeded: record.dateNeeded.toISOString().slice(0, 10),
+      dateNeeded: toManilaDateTimeValue(record.dateNeeded),
       status: record.status,
       partyCode: record.partyCodeSnapshot,
       partyName: record.partyNameSnapshot,
@@ -1255,7 +1275,11 @@ export class CustomizedReportsService {
       projectName: record.projectNameSnapshot ?? '',
       remarks: record.remarks ?? '',
       currency: record.currencyCode,
-      totalAmount: items.reduce((sum, item) => sum + item.amount, 0),
+      grossAmount: items.reduce((sum, item) => sum + item.grossAmount, 0),
+      netOfVatAmount: items.reduce((sum, item) => sum + item.netOfVatAmount, 0),
+      vatAmount: items.reduce((sum, item) => sum + item.vatAmount, 0),
+      atcAmount: items.reduce((sum, item) => sum + item.atcAmount, 0),
+      totalAmount: items.reduce((sum, item) => sum + item.netPayableAmount, 0),
       preparedBy: '',
       verifiedBy: '',
       approvedBy: '',

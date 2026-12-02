@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PettyCashVoucherStatus } from '#gr8neo/prisma/books';
+import { FundVoucherReleaseJournalDto } from '../fund-voucher-release.dto';
 import { PettyCashVoucherDetailDto } from './petty-cash-voucher-detail.dto';
 
 export class PettyCashVoucherResponseDto {
@@ -15,7 +16,7 @@ export class PettyCashVoucherResponseDto {
   @ApiProperty({ description: 'Transaction Number', example: 'PCV-2026-000001' })
   transactionNo: string;
 
-  @ApiPropertyOptional({ description: 'Temporary transaction number while in draft', example: 'PCV-2026-TMP-000001' })
+  @ApiPropertyOptional({ description: 'Temporary transaction number while in draft', example: 'PCVTMP-000001' })
   temporaryTransactionNo?: string | null;
 
   @ApiProperty({ description: 'Document Date', example: '2026-05-21' })
@@ -89,6 +90,54 @@ export class PettyCashVoucherResponseDto {
 
   @ApiProperty({ description: 'Cash Released: total gross amount less total ATC amount', example: 9978.57 })
   cashReleased: number;
+
+  @ApiPropertyOptional({ description: 'Fund the voucher is paid from', nullable: true, type: String })
+  fundId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Fund code snapshot', nullable: true, type: String })
+  fundCode?: string | null;
+
+  @ApiPropertyOptional({ description: 'Fund name snapshot', nullable: true, type: String })
+  fundName?: string | null;
+
+  @ApiPropertyOptional({ description: 'Accountable custodian of the fund (snapshot)', nullable: true, type: String })
+  custodianPartyId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Custodian code snapshot', nullable: true, type: String })
+  custodianCode?: string | null;
+
+  @ApiPropertyOptional({ description: 'Custodian name snapshot', nullable: true, type: String })
+  custodianName?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'When the custodian released the cash (Release Cash). Only released vouchers reduce the fund.',
+    nullable: true,
+    type: String,
+  })
+  releasedAt?: string | null;
+
+  @ApiPropertyOptional({ description: 'Set when the voucher is fully replenished', nullable: true, type: String })
+  closedAt?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'Fund opening voucher: APP_VOUCHER (adopted) or EXTERNAL (historical, already booked). Changes only through the fund opening.',
+    enum: ['APP_VOUCHER', 'EXTERNAL'],
+    nullable: true,
+  })
+  openingSource?: 'APP_VOUCHER' | 'EXTERNAL' | null;
+
+  @ApiPropertyOptional({
+    description: 'Accounting method of the fund: IMPREST keeps the voucher memo only; FLUCTUATING posts its journal on Release Cash',
+    enum: ['IMPREST', 'FLUCTUATING'],
+    nullable: true,
+  })
+  fundAccountingMethod?: 'IMPREST' | 'FLUCTUATING' | null;
+
+  @ApiPropertyOptional({ description: 'Release Cash journal of a fluctuating fund voucher', nullable: true, type: () => FundVoucherReleaseJournalDto })
+  releaseJournal?: FundVoucherReleaseJournalDto | null;
+
+  @ApiPropertyOptional({ description: 'Historical voucher number of an EXTERNAL opening voucher', nullable: true, type: String })
+  externalReferenceNo?: string | null;
 
   @ApiPropertyOptional({ description: 'Remarks', example: 'Petty cash fund establishment' })
   remarks?: string | null;

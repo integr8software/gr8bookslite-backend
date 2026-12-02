@@ -3,7 +3,7 @@ import { IsEnum, IsOptional, IsString } from 'class-validator';
 import { RevolvingFundStatus } from '#gr8neo/prisma/books';
 
 export class UpdateRevolvingFundStatusDto {
-  @ApiProperty({ description: 'Target Revolving Fund status', enum: RevolvingFundStatus, example: RevolvingFundStatus.SAVED })
+  @ApiProperty({ description: 'Target Revolving Fund status', enum: RevolvingFundStatus, example: RevolvingFundStatus.APPROVED })
   @IsEnum(RevolvingFundStatus)
   status: RevolvingFundStatus;
 

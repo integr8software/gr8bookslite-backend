@@ -70,6 +70,13 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
     type: MaintenanceRegistry,
   },
   {
+    code: 'FUND',
+    name: 'Fund Maintenance',
+    icon: 'cashOut',
+    // 'transaction' lists it in Approval Management: its rules approve Existing Fund openings.
+    type: ['maintenance', 'transaction', 'registry'],
+  },
+  {
     code: 'CTM',
     name: 'Collection Type Maintenance',
     icon: 'receipt',
@@ -280,12 +287,32 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
     type: TransactionRegistry,
   },
   {
+    code: 'CHKR',
+    name: 'Payment / Check Release',
+    icon: 'cashOut',
+    type: Transaction,
+  },
+  {
     code: 'CA',
     name: 'Cash Advance',
     icon: 'cashOut',
     type: TransactionRegistry,
     // One permission grants viewing, editing, and saving Cash Advance settings.
     extraPermissions: [{ code: 'CA_SETTINGS', name: 'Cash Advance Settings' }],
+  },
+  {
+    code: 'PCF',
+    name: 'Petty Cash Fund',
+    icon: 'cashOut',
+    type: NumberingRegistry,
+    numberingOnly: true,
+  },
+  {
+    code: 'RFF',
+    name: 'Revolving Fund Account',
+    icon: 'cashOut',
+    type: NumberingRegistry,
+    numberingOnly: true,
   },
   {
     code: 'PCV',

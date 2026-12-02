@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
 import { AccountsPayableVoucherStatus, Prisma, PurchaseOrderStatus, RequestForPaymentStatus } from '#gr8neo/prisma/books';
+import { resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -13,19 +14,43 @@ import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
+  pickRequestedTransactionNumber,
   resolveTransactionNumberForCompanyBranch,
+  resolveUnissuedTransactionNumber,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreateRequestForPaymentDto } from './dto/create-request-for-payment.dto';
 import { GetRequestForPaymentCopyFromCandidatesQueryDto } from './dto/get-request-for-payment-copy-from-candidates-query.dto';
 import { GetRequestForPaymentListQueryDto } from './dto/get-request-for-payment-list-query.dto';
 import { RequestForPaymentDetailDto } from './dto/request-for-payment-detail.dto';
+import { resolveTaxId } from '../../../common/utils/tax.util';
+import { calculateRequestForPaymentLineAmounts } from './utils/request-for-payment-amounts.util';
+import { isDateNeededBeforeDocumentDate, parseRequestForPaymentDateNeeded } from './utils/request-for-payment-date-needed.util';
 import { UpdateRequestForPaymentDto } from './dto/update-request-for-payment.dto';
 import { UpdateRequestForPaymentStatusDto } from './dto/update-request-for-payment-status.dto';
+import { getAllowedVoucherTypes } from './utils/request-for-payment-voucher-rules.util';
+import { lockRequestForPayment } from './copy-from/request-for-payment-copy-source.service';
+import {
+  getRequestForPaymentLineConsumption,
+  getRequestForPaymentVouchers,
+  summarizeRequestForPaymentBalance,
+  type RequestForPaymentLineConsumption,
+} from './utils/request-for-payment-balance.util';
+import {
+  getAccountsPayableVoucherConsumedAmounts,
+  lockAccountsPayableVoucherAllocation,
+} from '../../accounts-payable/accounts-payable-voucher/copy-from/accounts-payable-voucher-copy-source.service';
 
 export const RequestForPaymentModuleCode = 'RFP';
 
 const RequestForPaymentInclude = {
-  details: { orderBy: { lineNumber: 'asc' } },
+  paymentType: { select: { classification: true } },
+  details: {
+    orderBy: { lineNumber: 'asc' },
+    include: {
+      vatTypeTax: { select: { taxCode: true } },
+      atcTax: { select: { taxCode: true, officialAtcCode: true } },
+    },
+  },
 } satisfies Prisma.RequestForPaymentInclude;
 
 type RequestForPaymentWithDetails = Prisma.RequestForPaymentGetPayload<{ include: typeof RequestForPaymentInclude }>;
@@ -58,8 +83,13 @@ export class RequestForPaymentService {
       this.prisma.requestForPayment.count({ where }),
     ]);
     const totalPages = Math.ceil(total / limit);
+    const consumption = await getRequestForPaymentLineConsumption(
+      this.prisma,
+      companyId,
+      records.map((record) => record.id),
+    );
     return {
-      items: records.map((record) => this.toResponse(record)),
+      items: records.map((record) => this.toResponse(record, consumption)),
       meta: { page, limit, total, totalPages, hasNextPage: page < totalPages, hasPreviousPage: page > 1 },
     };
   }
@@ -152,7 +182,7 @@ export class RequestForPaymentService {
   async findOne(user: AuthUser, id: string) {
     const companyId = await this.authorize(user, PermissionAction.VIEW);
     const record = await this.findRecord(companyId, id);
-    return this.toResponse(record);
+    return this.toResponseWithBalance(this.prisma, companyId, record);
   }
 
   async getApprovalHistory(user: AuthUser, id: string) {
@@ -200,8 +230,8 @@ export class RequestForPaymentService {
     const companyId = await this.authorize(user, PermissionAction.CREATE);
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     return this.prisma.$transaction(async (tx) => {
-      const requestedStatus = dto.status ?? RequestForPaymentStatus.DRAFT;
-      const status = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus);
+      const requestedStatus = assertSavableStatus(dto.status ?? RequestForPaymentStatus.DRAFT);
+      const status = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus, this.calculateAmount(dto.details));
       const temporaryTransactionNo =
         status === RequestForPaymentStatus.DRAFT
           ? await generateTemporaryTransactionNumberForCompanyBranch(
@@ -210,18 +240,31 @@ export class RequestForPaymentService {
               this.core.numberingReferences(),
             )
           : null;
-      const transactionNo =
-        temporaryTransactionNo ??
-        (await resolveTransactionNumberForCompanyBranch(
-          tx,
-          {
-            branchUnitId,
-            companyId,
-            moduleCode: RequestForPaymentModuleCode,
-            requestedTransactionNumber: cleanOptional(dto.transactionNo),
-          },
-          this.core.numberingReferences(),
-        ));
+      const isIssued = (value: string) => this.isTransactionNoIssued(tx, companyId, value);
+      const transactionNo = temporaryTransactionNo
+        ? await resolveUnissuedTransactionNumber(
+            tx,
+            {
+              branchUnitId,
+              companyId,
+              moduleCode: RequestForPaymentModuleCode,
+              requestedTransactionNumber: dto.transactionNo,
+              temporaryTransactionNumber: temporaryTransactionNo,
+              isIssued,
+            },
+            this.core.numberingReferences(),
+          )
+        : await resolveTransactionNumberForCompanyBranch(
+            tx,
+            {
+              branchUnitId,
+              companyId,
+              moduleCode: RequestForPaymentModuleCode,
+              requestedTransactionNumber: cleanOptional(dto.transactionNo),
+              isIssued,
+            },
+            this.core.numberingReferences(),
+          );
       const duplicate = await tx.requestForPayment.findFirst({ where: { companyId, transactionNo, deletedAt: null } });
       if (duplicate) throw new ConflictException(`Request for Payment number "${transactionNo}" already exists.`);
 
@@ -232,15 +275,19 @@ export class RequestForPaymentService {
       const created = await tx.requestForPayment.create({
         data: {
           ...this.createData(companyId, branchUnitId, transactionNo, dto, amount, status, user.id),
+          ...(await this.resolveHeaderSnapshots(tx, companyId, dto)),
           projectId: project?.id ?? null,
           projectCodeSnapshot: project?.projectCode ?? cleanOptional(dto.projectCode),
           projectNameSnapshot: project?.projectName ?? cleanOptional(dto.projectName),
           temporaryTransactionNo,
         },
       });
-      await this.replaceDetails(tx, companyId, branchUnitId, created.id, dto.details ?? []);
+      const resolvedAmount = await this.replaceDetails(tx, companyId, branchUnitId, created.id, dto.details ?? []);
+      if (resolvedAmount !== amount) await tx.requestForPayment.update({ where: { id: created.id }, data: { amount: resolvedAmount } });
       const reloaded = await tx.requestForPayment.findUniqueOrThrow({ where: { id: created.id }, include: RequestForPaymentInclude });
-      if (this.isSubmittedStatus(status)) this.assertReady(reloaded);
+      if (this.isSubmittedStatus(status)) {
+        this.assertReady(reloaded);
+      }
       await this.writeAuditEvent(
         user,
         companyId,
@@ -251,7 +298,7 @@ export class RequestForPaymentService {
         { status: reloaded.status },
         tx,
       );
-      return this.toResponse(reloaded);
+      return this.toResponseWithBalance(tx, companyId, reloaded);
     });
   }
 
@@ -262,23 +309,31 @@ export class RequestForPaymentService {
       throw new BadRequestException(`Cannot update a Request for Payment in ${existing.status} status.`);
     }
     const branchUnitId = dto.branchUnitId === undefined ? existing.branchUnitId : await this.resolveBranchUnitId(companyId, dto.branchUnitId);
-    const requestedStatus = dto.status ?? existing.status;
-    const status = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus);
+    const requestedStatus = assertSavableStatus(dto.status ?? existing.status);
     const amount = dto.details === undefined ? Number(existing.amount) : this.calculateAmount(dto.details);
+    const status = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus, amount);
     return this.prisma.$transaction(async (tx) => {
-      const finalizedTransactionNo =
-        status !== RequestForPaymentStatus.DRAFT && existing.temporaryTransactionNo
-          ? await resolveTransactionNumberForCompanyBranch(
+      // An unissued draft keeps its MANUAL entry (or temporary ID) and is issued on submit.
+      const requestedTransactionNo = dto.transactionNo ?? existing.transactionNo;
+      const numberingContext = {
+        branchUnitId: branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
+        companyId,
+        moduleCode: RequestForPaymentModuleCode,
+        isIssued: (value: string) => this.isTransactionNoIssued(tx, companyId, value, existing.id),
+      };
+      const finalizedTransactionNo = !existing.temporaryTransactionNo
+        ? undefined
+        : status === RequestForPaymentStatus.DRAFT
+          ? await resolveUnissuedTransactionNumber(
               tx,
-              {
-                branchUnitId: branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
-                companyId,
-                moduleCode: RequestForPaymentModuleCode,
-                requestedTransactionNumber: null,
-              },
+              { ...numberingContext, requestedTransactionNumber: requestedTransactionNo, temporaryTransactionNumber: existing.temporaryTransactionNo },
               this.core.numberingReferences(),
             )
-          : undefined;
+          : await resolveTransactionNumberForCompanyBranch(
+              tx,
+              { ...numberingContext, requestedTransactionNumber: pickRequestedTransactionNumber(existing.temporaryTransactionNo, requestedTransactionNo) },
+              this.core.numberingReferences(),
+            );
       if (dto.projectId) {
         const project = await tx.projectMaintenance.findFirst({
           where: { id: parsePositiveBigIntId(dto.projectId, 'Project ID'), companyId, deletedAt: null },
@@ -290,13 +345,19 @@ export class RequestForPaymentService {
         where: { id: existing.id },
         data: {
           ...this.updateData(dto, branchUnitId, amount, status, user.id),
+          ...(await this.resolveHeaderSnapshots(tx, companyId, dto)),
           ...(finalizedTransactionNo ? { transactionNo: finalizedTransactionNo } : {}),
           temporaryTransactionNo: status === RequestForPaymentStatus.DRAFT ? existing.temporaryTransactionNo : null,
         },
       });
-      if (dto.details !== undefined) await this.replaceDetails(tx, companyId, branchUnitId, existing.id, dto.details);
+      if (dto.details !== undefined) {
+        const resolvedAmount = await this.replaceDetails(tx, companyId, branchUnitId, existing.id, dto.details);
+        if (resolvedAmount !== amount) await tx.requestForPayment.update({ where: { id: existing.id }, data: { amount: resolvedAmount } });
+      }
       const reloaded = await tx.requestForPayment.findUniqueOrThrow({ where: { id: existing.id }, include: RequestForPaymentInclude });
-      if (this.isSubmittedStatus(status)) this.assertReady(reloaded);
+      if (this.isSubmittedStatus(status)) {
+        this.assertReady(reloaded);
+      }
       await this.writeAuditEvent(
         user,
         companyId,
@@ -307,53 +368,68 @@ export class RequestForPaymentService {
         { fromStatus: existing.status, status: reloaded.status },
         tx,
       );
-      return this.toResponse(reloaded);
+      return this.toResponseWithBalance(tx, companyId, reloaded);
     });
   }
 
   async updateStatus(user: AuthUser, id: string, dto: UpdateRequestForPaymentStatusDto) {
     const companyId = await this.authorize(user, dto.status === RequestForPaymentStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE);
-    const existing = await this.findRecord(companyId, id);
-    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status);
-    if (existing.status === targetStatus) return this.toResponse(existing);
-    assertTransactionStatusChange(existing, targetStatus);
-    if (this.isSubmittedStatus(targetStatus)) this.assertReady(existing);
-    const now = new Date();
-    const data: Prisma.RequestForPaymentUncheckedUpdateInput = { status: targetStatus, updatedByUserId: user.id };
-    if (targetStatus !== RequestForPaymentStatus.DRAFT && existing.temporaryTransactionNo) {
-      data.transactionNo = await resolveTransactionNumberForCompanyBranch(
-        this.prisma,
-        {
-          branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
-          companyId,
-          moduleCode: RequestForPaymentModuleCode,
-          requestedTransactionNumber: null,
-        },
-        this.core.numberingReferences(),
+    if (dto.status === RequestForPaymentStatus.DISAPPROVED) {
+      // Disapproval is an approver decision (approval-management); a plain status change cannot make it.
+      throw new BadRequestException('Use Disapprove in the approval to disapprove a Request for Payment.');
+    }
+    const found = await this.findRecord(companyId, id);
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status, found.amount);
+    if (found.status === targetStatus) return this.toResponseWithBalance(this.prisma, companyId, found);
+    return this.prisma.$transaction(async (tx) => {
+      // Same lock CV/DV take before reading the balance, so a voucher save cannot slip past a cancel or reopen.
+      await lockRequestForPayment(tx, found.id);
+      const existing = await this.findRecord(companyId, id, tx);
+      assertTransactionStatusChange(existing, targetStatus);
+      if (this.isSubmittedStatus(targetStatus)) this.assertReady(existing);
+      if (existing.status === RequestForPaymentStatus.APPROVED) {
+        // An approved request that vouchers already pay cannot be reopened or cancelled under them.
+        const balance = summarizeRequestForPaymentBalance(existing.details, await getRequestForPaymentLineConsumption(tx, companyId, [existing.id]));
+        if (balance.reservedAmount > 0) {
+          throw new BadRequestException(`Request for Payment ${existing.transactionNo} is already being paid by vouchers. Cancel those vouchers first.`);
+        }
+      }
+      const now = new Date();
+      const data: Prisma.RequestForPaymentUncheckedUpdateInput = { status: targetStatus, updatedByUserId: user.id };
+      if (targetStatus !== RequestForPaymentStatus.DRAFT && existing.temporaryTransactionNo) {
+        data.transactionNo = await resolveTransactionNumberForCompanyBranch(
+          tx,
+          {
+            branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
+            companyId,
+            moduleCode: RequestForPaymentModuleCode,
+            requestedTransactionNumber: pickRequestedTransactionNumber(existing.temporaryTransactionNo, existing.transactionNo),
+            isIssued: (value) => this.isTransactionNoIssued(tx, companyId, value, existing.id),
+          },
+          this.core.numberingReferences(),
+        );
+        data.temporaryTransactionNo = null;
+      }
+      if (targetStatus === RequestForPaymentStatus.APPROVED) {
+        data.approvedByUserId = user.id;
+        data.approvedAt = now;
+      } else if (targetStatus === RequestForPaymentStatus.CANCELLED) {
+        data.cancelledByUserId = user.id;
+        data.cancelledAt = now;
+      }
+      const updated = await tx.requestForPayment.update({ where: { id: existing.id }, data, include: RequestForPaymentInclude });
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        updated.id,
+        updated.transactionNo,
+        'STATUS_CHANGE',
+        `Request for Payment ${updated.transactionNo} status changed from ${existing.status} to ${updated.status}.`,
+        { fromStatus: existing.status, status: updated.status, ...(dto.reason?.trim() ? { reason: dto.reason.trim() } : {}) },
+        tx,
       );
-      data.temporaryTransactionNo = null;
-    }
-    if (targetStatus === RequestForPaymentStatus.APPROVED) {
-      data.approvedByUserId = user.id;
-      data.approvedAt = now;
-    } else if (targetStatus === RequestForPaymentStatus.DISAPPROVED) {
-      data.disapprovedByUserId = user.id;
-      data.disapprovedAt = now;
-    } else if (targetStatus === RequestForPaymentStatus.CANCELLED) {
-      data.cancelledByUserId = user.id;
-      data.cancelledAt = now;
-    }
-    const updated = await this.prisma.requestForPayment.update({ where: { id: existing.id }, data, include: RequestForPaymentInclude });
-    await this.writeAuditEvent(
-      user,
-      companyId,
-      updated.id,
-      updated.transactionNo,
-      'STATUS_CHANGE',
-      `Request for Payment ${updated.transactionNo} status changed from ${existing.status} to ${updated.status}.`,
-      { fromStatus: existing.status, status: updated.status },
-    );
-    return this.toResponse(updated);
+      return this.toResponseWithBalance(tx, companyId, updated);
+    });
   }
 
   async remove(user: AuthUser, id: string) {
@@ -389,14 +465,60 @@ export class RequestForPaymentService {
     return companyId;
   }
 
-  private async findRecord(companyId: number, id: string) {
+  private async findRecord(companyId: number, id: string, client: Prisma.TransactionClient | BooksPrismaService['persistence'] = this.prisma) {
     const recordId = parsePositiveBigIntId(id, 'Request for Payment ID');
-    const record = await this.prisma.requestForPayment.findFirst({
+    const record = await client.requestForPayment.findFirst({
       where: { id: recordId, companyId, deletedAt: null },
       include: RequestForPaymentInclude,
     });
     if (!record) throw new NotFoundException(`Request for Payment #${id} not found.`);
     return record;
+  }
+
+  /**
+   * Snapshots of the header references, read from their master records so the saved request keeps
+   * the names and codes used at the time. Only references the payload sets are returned.
+   */
+  private async resolveHeaderSnapshots(tx: Prisma.TransactionClient, companyId: number, dto: UpdateRequestForPaymentDto) {
+    const data: Partial<Prisma.RequestForPaymentUncheckedCreateInput> = {};
+    if (dto.partyId) {
+      const party = await tx.party.findFirst({ where: { id: parsePositiveBigIntId(dto.partyId, 'Party ID'), companyId, deletedAt: null } });
+      if (!party) throw new BadRequestException('Requestor does not belong to this company.');
+      Object.assign(data, { partyCodeSnapshot: party.partyCodeNo, partyNameSnapshot: party.partyName });
+    }
+    if (dto.termId) {
+      const term = await tx.term.findFirst({
+        where: { id: parsePositiveBigIntId(dto.termId, 'Terms ID'), companyId, deletedAt: null },
+        select: { name: true },
+      });
+      if (!term) throw new BadRequestException('Terms do not belong to this company.');
+      data.termNameSnapshot = term.name;
+    }
+    if (dto.paymentTypeId) {
+      const paymentType = await tx.paymentType.findFirst({
+        where: { id: parsePositiveBigIntId(dto.paymentTypeId, 'Payment Type ID'), companyId, deletedAt: null },
+        select: { name: true },
+      });
+      if (!paymentType) throw new BadRequestException('Payment Method does not belong to this company.');
+      data.paymentTypeNameSnapshot = paymentType.name;
+    }
+    if (dto.bankId) {
+      const bank = await tx.bankAccount.findFirst({
+        where: { id: parsePositiveBigIntId(dto.bankId, 'Bank ID'), companyId },
+        select: { accountNumber: true, bankName: true },
+      });
+      if (!bank) throw new BadRequestException('Bank does not belong to this company.');
+      Object.assign(data, { bankAccountNoSnapshot: bank.accountNumber, bankNameSnapshot: bank.bankName });
+    }
+    if (dto.responsibilityCenterId) {
+      const center = await tx.responsibilityCenter.findFirst({
+        where: { id: parsePositiveBigIntId(dto.responsibilityCenterId, 'Responsibility Center ID'), companyId, deletedAt: null },
+        select: { code: true, name: true },
+      });
+      if (!center) throw new BadRequestException('Responsibility Center does not belong to this company.');
+      Object.assign(data, { responsibilityCenterCodeSnapshot: center.code, responsibilityCenterSnapshot: center.name });
+    }
+    return data;
   }
 
   private createData(
@@ -413,14 +535,17 @@ export class RequestForPaymentService {
       branchUnitId,
       transactionNo,
       documentDate: new Date(dto.documentDate),
-      dateNeeded: new Date(dto.dateNeeded),
+      dateNeeded: parseRequestForPaymentDateNeeded(dto.dateNeeded),
       partyId: dto.partyId ? parsePositiveBigIntId(dto.partyId, 'Party ID') : null,
       partyCodeSnapshot: dto.partyCode ?? '',
       partyNameSnapshot: dto.partyName ?? '',
       termId: dto.termId ? parsePositiveBigIntId(dto.termId, 'Terms ID') : null,
       termNameSnapshot: cleanOptional(dto.termName),
       paymentTypeId: dto.paymentTypeId ? parsePositiveBigIntId(dto.paymentTypeId, 'Payment Type ID') : null,
-      paymentTypeNameSnapshot: cleanOptional(dto.paymentTypeName),
+      // The name snapshot comes only from the Payment Type record (resolveHeaderSnapshots); there is
+      // no free-text or built-in "Cash" payment method.
+      paymentTypeNameSnapshot: null,
+      allowPartialPayments: dto.allowPartialPayments ?? false,
       bankId: dto.bankId ? parsePositiveBigIntId(dto.bankId, 'Bank ID') : null,
       bankAccountNoSnapshot: cleanOptional(dto.bankAccountNo),
       bankNameSnapshot: cleanOptional(dto.bankName),
@@ -450,14 +575,17 @@ export class RequestForPaymentService {
     const data: Prisma.RequestForPaymentUncheckedUpdateInput = { branchUnitId, amount, status, updatedByUserId: userId };
     if (dto.transactionNo !== undefined) data.transactionNo = cleanOptional(dto.transactionNo) ?? undefined;
     if (dto.documentDate !== undefined) data.documentDate = new Date(dto.documentDate);
-    if (dto.dateNeeded !== undefined) data.dateNeeded = new Date(dto.dateNeeded);
+    if (dto.dateNeeded !== undefined) data.dateNeeded = parseRequestForPaymentDateNeeded(dto.dateNeeded);
     if (dto.partyId !== undefined) data.partyId = dto.partyId ? parsePositiveBigIntId(dto.partyId, 'Party ID') : null;
     if (dto.partyCode !== undefined) data.partyCodeSnapshot = dto.partyCode;
     if (dto.partyName !== undefined) data.partyNameSnapshot = dto.partyName;
     if (dto.termId !== undefined) data.termId = dto.termId ? parsePositiveBigIntId(dto.termId, 'Terms ID') : null;
     if (dto.termName !== undefined) data.termNameSnapshot = cleanOptional(dto.termName);
-    if (dto.paymentTypeId !== undefined) data.paymentTypeId = dto.paymentTypeId ? parsePositiveBigIntId(dto.paymentTypeId, 'Payment Type ID') : null;
-    if (dto.paymentTypeName !== undefined) data.paymentTypeNameSnapshot = cleanOptional(dto.paymentTypeName);
+    if (dto.paymentTypeId !== undefined) {
+      data.paymentTypeId = dto.paymentTypeId ? parsePositiveBigIntId(dto.paymentTypeId, 'Payment Type ID') : null;
+      if (!dto.paymentTypeId) data.paymentTypeNameSnapshot = null;
+    }
+    if (dto.allowPartialPayments !== undefined) data.allowPartialPayments = dto.allowPartialPayments;
     if (dto.bankId !== undefined) data.bankId = dto.bankId ? parsePositiveBigIntId(dto.bankId, 'Bank ID') : null;
     if (dto.bankAccountNo !== undefined) data.bankAccountNoSnapshot = cleanOptional(dto.bankAccountNo);
     if (dto.bankName !== undefined) data.bankNameSnapshot = cleanOptional(dto.bankName);
@@ -482,34 +610,35 @@ export class RequestForPaymentService {
     branchUnitId: number | null,
     requestId: bigint,
     details: RequestForPaymentDetailDto[],
-  ) {
+  ): Promise<number> {
     const previousDetails = await tx.requestForPaymentDetail.findMany({ where: { requestForPaymentId: requestId } });
     if (!details.length) {
       await tx.requestForPaymentDetail.deleteMany({ where: { requestForPaymentId: requestId } });
-      return;
+      return 0;
     }
     const sourceKeys = new Set<string>();
     const sourceSnapshots = await Promise.all(
       details.map(async (detail) => {
-        const { sourceModule, sourceRecordId, sourceDetailId } = detail;
-        if (!sourceModule && !sourceRecordId && !sourceDetailId) return null;
-        if (!sourceModule || !sourceRecordId || !sourceDetailId) {
-          throw new BadRequestException('Copied request lines require a source module, document ID, and line ID.');
+        if (detail.purchaseOrderEntryId && detail.accountsPayableVoucherDetailId) {
+          throw new BadRequestException('A Request for Payment line can copy from one source line only.');
         }
-        if (sourceModule !== 'PO' && sourceModule !== 'APV') throw new BadRequestException('Unsupported Copy From source.');
+        const sourceModule = detail.purchaseOrderEntryId ? ('PO' as const) : detail.accountsPayableVoucherDetailId ? ('APV' as const) : null;
+        if (!sourceModule) return null;
         if (branchUnitId === null) throw new BadRequestException('Select a branch before copying a source document.');
-        const recordId = parsePositiveBigIntId(sourceRecordId, 'Source Document ID');
-        const lineId = parsePositiveBigIntId(sourceDetailId, 'Source Line ID');
+        const lineId =
+          sourceModule === 'PO'
+            ? parsePositiveBigIntId(detail.purchaseOrderEntryId!, 'Purchase Order line ID')
+            : parsePositiveBigIntId(detail.accountsPayableVoucherDetailId!, 'Accounts Payable Voucher line ID');
         const sourceKey = `${sourceModule}:${lineId}`;
         if (sourceKeys.has(sourceKey)) throw new BadRequestException('A source line can only be copied once into a Request for Payment.');
         sourceKeys.add(sourceKey);
-        const previous = previousDetails.find(
-          (line) => line.sourceModule === sourceModule && line.sourceRecordId === recordId && line.sourceDetailId === lineId,
+        const previous = previousDetails.find((line) =>
+          sourceModule === 'PO' ? line.purchaseOrderEntryId === lineId : line.accountsPayableVoucherDetailId === lineId,
         );
         if (previous)
           return {
             sourceModule,
-            sourceRecordId: recordId,
+            sourceRecordId: (sourceModule === 'PO' ? previous.purchaseOrderId : previous.accountsPayableVoucherId)!,
             sourceDetailId: lineId,
             sourceTransactionNoSnapshot: previous.sourceTransactionNoSnapshot,
             sourcePartyCodeSnapshot: previous.sourcePartyCodeSnapshot,
@@ -519,13 +648,13 @@ export class RequestForPaymentService {
           };
         if (sourceModule === 'PO') {
           const source = await tx.purchaseOrder.findFirst({
-            where: { id: recordId, companyId, branchUnitId, deletedAt: null, status: PurchaseOrderStatus.POSTED },
+            where: { companyId, branchUnitId, deletedAt: null, status: PurchaseOrderStatus.POSTED, entries: { some: { id: lineId } } },
             include: { entries: { where: { id: lineId } } },
           });
           if (!source || source.entries.length !== 1) throw new BadRequestException('The selected Purchase Order line is no longer available.');
           return {
             sourceModule,
-            sourceRecordId: recordId,
+            sourceRecordId: source.id,
             sourceDetailId: lineId,
             sourceTransactionNoSnapshot: source.transNo,
             sourcePartyCodeSnapshot: source.partyCodeSnapshot,
@@ -536,7 +665,7 @@ export class RequestForPaymentService {
         }
         const source = await tx.accountsPayableVoucher.findFirst({
           where: {
-            apvId: recordId,
+            details: { some: { id: lineId } },
             companyId,
             branchUnitId,
             deletedAt: null,
@@ -547,7 +676,7 @@ export class RequestForPaymentService {
         if (!source || source.details.length !== 1) throw new BadRequestException('The selected Accounts Payable Voucher line is no longer available.');
         return {
           sourceModule,
-          sourceRecordId: recordId,
+          sourceRecordId: source.apvId,
           sourceDetailId: lineId,
           sourceTransactionNoSnapshot: source.transactionNo,
           sourcePartyCodeSnapshot: source.partyCodeSnapshot,
@@ -565,7 +694,7 @@ export class RequestForPaymentService {
       for (const source of sourceSnapshots) {
         if (!source) continue;
         if (source.sourcePartyCodeSnapshot?.trim().toLowerCase() !== request.partyCodeSnapshot.trim().toLowerCase()) {
-          throw new BadRequestException('Copied source payee does not match the Request for Payment payee.');
+          throw new BadRequestException('Copied source payee does not match the Request for Payment Requestor.');
         }
         if (source.sourceCurrencyCodeSnapshot?.trim().toUpperCase() !== request.currencyCode.trim().toUpperCase()) {
           throw new BadRequestException('Copied source currency does not match the Request for Payment currency.');
@@ -576,11 +705,22 @@ export class RequestForPaymentService {
           throw new BadRequestException('Copied amount must be greater than zero and cannot exceed the source line amount.');
         }
       });
+      await this.assertAccountsPayableVoucherBalance(tx, companyId, requestId, details, sourceSnapshots);
     }
+    const header = await tx.requestForPayment.findUniqueOrThrow({
+      where: { id: requestId },
+      select: { partyId: true, partyCodeSnapshot: true, partyNameSnapshot: true },
+    });
+    const resolvedLines: Awaited<ReturnType<RequestForPaymentService['resolveDetailLine']>>[] = [];
+    for (const [index, detail] of details.entries()) {
+      resolvedLines.push(await this.resolveDetailLine(tx, companyId, header, detail, index, Boolean(sourceSnapshots[index])));
+    }
+    const lineAmounts = details.map((detail, index) => this.calculateDetailAmount(detail, resolvedLines[index].vatPercent, resolvedLines[index].atcPercent));
     await tx.requestForPaymentDetail.deleteMany({ where: { requestForPaymentId: requestId } });
     await tx.requestForPaymentDetail.createMany({
       data: details.map((detail, index) => {
-        const amounts = this.calculateDetailAmount(detail);
+        const line = resolvedLines[index];
+        const amounts = lineAmounts[index];
         const source = sourceSnapshots[index];
         return {
           requestForPaymentId: requestId,
@@ -588,46 +728,176 @@ export class RequestForPaymentService {
           branchUnitId,
           lineNumber: detail.lineNumber ?? index + 1,
           date: detail.date ? new Date(detail.date) : null,
-          refType: source?.sourceModule ?? cleanOptional(detail.refType),
-          refNumber: source?.sourceTransactionNoSnapshot ?? cleanOptional(detail.refNumber),
           particulars: cleanOptional(detail.particulars),
-          ...source,
-          responsibilityCenterId: detail.responsibilityCenterId
-            ? parsePositiveBigIntId(detail.responsibilityCenterId, 'Detail Responsibility Center ID')
-            : null,
-          responsibilityCenterCodeSnapshot: cleanOptional(detail.responsibilityCenterCode),
-          responsibilityCenterSnapshot: cleanOptional(detail.responsibilityCenter),
+          sourceTransactionNoSnapshot: source?.sourceTransactionNoSnapshot ?? null,
+          sourcePartyCodeSnapshot: source?.sourcePartyCodeSnapshot ?? null,
+          sourcePartyNameSnapshot: source?.sourcePartyNameSnapshot ?? null,
+          sourceCurrencyCodeSnapshot: source?.sourceCurrencyCodeSnapshot ?? null,
+          sourceAmountSnapshot: source?.sourceAmountSnapshot ?? null,
+          // Copy From links by id: the validated source document and line get real foreign keys.
+          purchaseOrderId: source?.sourceModule === 'PO' ? source.sourceRecordId : null,
+          purchaseOrderEntryId: source?.sourceModule === 'PO' ? source.sourceDetailId : null,
+          accountsPayableVoucherId: source?.sourceModule === 'APV' ? source.sourceRecordId : null,
+          accountsPayableVoucherDetailId: source?.sourceModule === 'APV' ? source.sourceDetailId : null,
+          responsibilityCenterId: line.responsibilityCenterId,
+          responsibilityCenterCodeSnapshot: line.responsibilityCenterCodeSnapshot,
+          responsibilityCenterSnapshot: line.responsibilityCenterSnapshot,
+          partyId: line.partyId,
+          partyCodeSnapshot: line.partyCodeSnapshot,
+          partyNameSnapshot: line.partyNameSnapshot,
+          disbursementTypeId: line.disbursementTypeId,
+          disbursementTypeSnapshot: line.disbursementTypeSnapshot,
+          disbursementAccountId: line.disbursementAccountId,
+          accountCodeSnapshot: line.accountCodeSnapshot,
+          accountTitleSnapshot: line.accountTitleSnapshot,
+          vatTypeId: line.vatTypeId,
+          vatTypeSnapshot: line.vatTypeSnapshot,
+          vatPercent: line.vatPercent,
+          vatAmount: amounts.vatAmount,
+          netOfVatAmount: amounts.netOfVatAmount,
+          atcId: line.atcId,
+          atcSnapshot: line.atcSnapshot,
           amount: detail.amount ?? 0,
           atcTreatment: detail.atcTreatment ?? 'None',
-          atcPercent: detail.atcPercent ?? 0,
+          atcRate: line.atcPercent,
           atcAmount: amounts.atcAmount,
           grossAmount: amounts.grossAmount,
-          totalAmount: amounts.totalAmount,
+          netPayableAmount: amounts.totalAmount,
           remarks: cleanOptional(detail.remarks),
         };
       }),
     });
+    return Math.round(lineAmounts.reduce((sum, amounts) => sum + amounts.totalAmount, 0) * 100) / 100;
+  }
+
+  /**
+   * An APV copied into a Request for Payment is consumed by the request, exactly as when a Cash or
+   * Disbursement Voucher copies it. The request's amount per APV may not exceed what the APV still
+   * has after vouchers, other requests and Petty Cash Vouchers (this request's earlier save excluded).
+   */
+  private async assertAccountsPayableVoucherBalance(
+    tx: Prisma.TransactionClient,
+    companyId: number,
+    requestId: bigint,
+    details: RequestForPaymentDetailDto[],
+    sourceSnapshots: Array<{ sourceModule: string; sourceRecordId: bigint } | null>,
+  ) {
+    const requestedByApv = new Map<string, number>();
+    sourceSnapshots.forEach((source, index) => {
+      if (source?.sourceModule !== 'APV') return;
+      const key = source.sourceRecordId.toString();
+      requestedByApv.set(key, Math.round(((requestedByApv.get(key) ?? 0) + Number(details[index].amount ?? 0)) * 100) / 100);
+    });
+    if (requestedByApv.size === 0) return;
+    const apvIds = [...requestedByApv.keys()].map((id) => BigInt(id)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    for (const apvId of apvIds) await lockAccountsPayableVoucherAllocation(tx, apvId);
+    const [consumed, apvs] = await Promise.all([
+      getAccountsPayableVoucherConsumedAmounts(tx, companyId, apvIds, { target: 'request-for-payment', id: requestId }),
+      tx.accountsPayableVoucher.findMany({
+        where: { apvId: { in: apvIds }, companyId },
+        select: { apvId: true, transactionNo: true, amount: true, details: { select: { totalAmountDue: true } } },
+      }),
+    ]);
+    for (const apv of apvs) {
+      const linePayable = apv.details.reduce((sum, detail) => sum + Number(detail.totalAmountDue), 0);
+      const payable = linePayable > 0 ? linePayable : Number(apv.amount);
+      const available = Math.round((payable - (consumed.payable.get(apv.apvId.toString()) ?? 0)) * 100) / 100;
+      const requested = requestedByApv.get(apv.apvId.toString()) ?? 0;
+      if (requested > available) {
+        throw new BadRequestException(`APV ${apv.transactionNo} only has ${Math.max(0, available).toFixed(2)} payable amount remaining.`);
+      }
+    }
+  }
+
+  /**
+   * Resolves a line's supplier, disbursement type and tax rows. VAT and EWT rates come
+   * only from the Tax catalog. Copied lines and lines without a supplier use the header payee.
+   */
+  private async resolveDetailLine(
+    tx: Prisma.TransactionClient,
+    companyId: number,
+    header: { partyId: bigint | null; partyCodeSnapshot: string; partyNameSnapshot: string },
+    detail: RequestForPaymentDetailDto,
+    index: number,
+    isCopied: boolean,
+  ) {
+    const lineNumber = detail.lineNumber ?? index + 1;
+    const requestedPartyId = !isCopied && detail.partyId ? parsePositiveBigIntId(detail.partyId, 'Detail Party ID') : null;
+    const requestedPartyCode = isCopied ? null : cleanOptional(detail.supplierCode);
+    const party = requestedPartyId
+      ? await tx.party.findFirst({ where: { id: requestedPartyId, companyId, deletedAt: null } })
+      : requestedPartyCode
+        ? await tx.party.findFirst({ where: { partyCodeNo: requestedPartyCode, companyId, deletedAt: null } })
+        : null;
+    if (requestedPartyId && !party) throw new BadRequestException('Detail Party ID does not belong to this company.');
+    const usesHeaderPayee = !party && !requestedPartyCode;
+
+    const disbursementTypeId = detail.disbursementTypeId ? parsePositiveBigIntId(detail.disbursementTypeId, 'Disbursement Type ID') : null;
+    const disbursementTypeName = cleanOptional(detail.disbursementType);
+    const disbursementType = disbursementTypeId
+      ? await tx.defaultAccount.findFirst({
+          where: { id: disbursementTypeId, companyId, type: 'EXPENSE', deletedAt: null },
+          include: { expenseCoa: true },
+        })
+      : disbursementTypeName
+        ? await tx.defaultAccount.findFirst({
+            where: { name: disbursementTypeName, companyId, type: 'EXPENSE', deletedAt: null },
+            include: { expenseCoa: true },
+          })
+        : null;
+    if ((disbursementTypeId || disbursementTypeName) && !disbursementType) {
+      throw new BadRequestException('Disbursement Type does not belong to this company.');
+    }
+
+    const responsibilityCenterId = detail.responsibilityCenterId
+      ? parsePositiveBigIntId(detail.responsibilityCenterId, 'Detail Responsibility Center ID')
+      : null;
+    const responsibilityCenter = responsibilityCenterId
+      ? await tx.responsibilityCenter.findFirst({
+          where: { id: responsibilityCenterId, companyId, deletedAt: null },
+          select: { id: true, code: true, name: true },
+        })
+      : null;
+    if (responsibilityCenterId && !responsibilityCenter)
+      throw new BadRequestException(`Line ${lineNumber}: Responsibility Center does not belong to this company.`);
+
+    const vatTypeId = await resolveTaxId(tx, detail.vatTypeId, detail.vatType, { taxTypes: ['INPUT VAT'], label: `Line ${lineNumber} VAT` });
+    const treatment = detail.atcTreatment ?? 'None';
+    const atcId = treatment === 'None' ? null : await resolveTaxId(tx, detail.atcId, detail.atcCode, { taxTypes: ['EWT'], label: `Line ${lineNumber} EWT` });
+    const vatTax = vatTypeId ? await tx.tax.findUnique({ where: { id: vatTypeId }, select: { taxCode: true, taxRate: true } }) : null;
+    const atcTax = atcId ? await tx.tax.findUnique({ where: { id: atcId }, select: { officialAtcCode: true, taxCode: true, taxRate: true } }) : null;
+    // Without an EWT code there is no rate; submission is blocked by assertReady.
+    const atcPercent = atcTax ? Number(atcTax.taxRate) : 0;
+
+    return {
+      partyId: party?.id ?? (usesHeaderPayee ? header.partyId : null),
+      partyCodeSnapshot: party?.partyCodeNo ?? (usesHeaderPayee ? cleanOptional(header.partyCodeSnapshot) : requestedPartyCode),
+      partyNameSnapshot: party?.partyName ?? (usesHeaderPayee ? cleanOptional(header.partyNameSnapshot) : cleanOptional(detail.supplierName)),
+      responsibilityCenterId: responsibilityCenter?.id ?? null,
+      responsibilityCenterCodeSnapshot: responsibilityCenter?.code ?? cleanOptional(detail.responsibilityCenterCode),
+      responsibilityCenterSnapshot: responsibilityCenter?.name ?? cleanOptional(detail.responsibilityCenter),
+      disbursementTypeId: disbursementType?.id ?? null,
+      disbursementTypeSnapshot: disbursementType?.name ?? null,
+      disbursementAccountId: disbursementType?.expenseCoaId ?? null,
+      accountCodeSnapshot: disbursementType?.expenseCoa?.accountCode ?? null,
+      accountTitleSnapshot: disbursementType?.expenseCoa?.accountTitle ?? null,
+      vatTypeId,
+      vatTypeSnapshot: vatTax?.taxCode ?? null,
+      vatPercent: vatTax ? Number(vatTax.taxRate) : 0,
+      atcId,
+      atcSnapshot: atcTax ? (atcTax.officialAtcCode ?? atcTax.taxCode) : null,
+      atcPercent,
+    };
   }
 
   private calculateAmount(details?: RequestForPaymentDetailDto[]) {
     return (details ?? []).reduce((sum, detail) => sum + this.calculateDetailAmount(detail).totalAmount, 0);
   }
 
-  private calculateDetailAmount(detail: RequestForPaymentDetailDto) {
-    const amount = detail.amount ?? 0;
-    const rate = (detail.atcPercent ?? 0) / 100;
+  private calculateDetailAmount(detail: Pick<RequestForPaymentDetailDto, 'amount' | 'atcTreatment'>, vatPercent = 0, atcPercent = 0) {
     const treatment = detail.atcTreatment ?? 'None';
-    if (treatment === 'Gross Up' && rate >= 1) throw new BadRequestException('Gross Up EWT must be below 100%.');
-    let grossAmount = Math.round((treatment === 'Gross Up' ? amount / (1 - rate) : amount) * 100) / 100;
-    let atcAmount = treatment === 'None' ? 0 : Math.round(grossAmount * rate * 100) / 100;
-    if (treatment === 'Gross Up') {
-      for (let attempt = 0; attempt < 4 && Math.round((grossAmount - atcAmount) * 100) !== Math.round(amount * 100); attempt += 1) {
-        grossAmount = Math.round((amount + atcAmount) * 100) / 100;
-        atcAmount = Math.round(grossAmount * rate * 100) / 100;
-      }
-    }
-    const totalAmount = Math.round((grossAmount - atcAmount) * 100) / 100;
-    return { grossAmount, atcAmount, totalAmount };
+    if (treatment === 'Gross Up' && atcPercent >= 100) throw new BadRequestException('Gross Up EWT must be below 100%.');
+    return calculateRequestForPaymentLineAmounts(detail.amount ?? 0, vatPercent, atcPercent, treatment);
   }
 
   private isSubmittedStatus(status: RequestForPaymentStatus) {
@@ -636,11 +906,20 @@ export class RequestForPaymentService {
 
   private assertReady(record: RequestForPaymentWithDetails) {
     if (!record.partyCodeSnapshot.trim() || !record.partyNameSnapshot.trim())
-      throw new BadRequestException('Select a payee before submitting this Request for Payment.');
-    if (!record.paymentTypeNameSnapshot?.trim()) throw new BadRequestException('Select a Payment Type before submitting this Request for Payment.');
-    if (record.dateNeeded < record.documentDate) throw new BadRequestException('Date Needed cannot be earlier than the RFP Date.');
-    if (Number(record.amount) <= 0 || !record.details.some((detail) => Number(detail.amount) > 0 && detail.particulars?.trim())) {
-      throw new BadRequestException('Add at least one request detail with particulars and an amount greater than zero.');
+      throw new BadRequestException('Select a Requestor before submitting this Request for Payment.');
+    if (isDateNeededBeforeDocumentDate(record.dateNeeded, record.documentDate))
+      throw new BadRequestException('Date Needed cannot be earlier than the RFP Date.');
+    // Line particulars are optional (they follow the header Remarks on screen, as in Cash Vouchers).
+    if (Number(record.amount) <= 0 || !record.details.some((detail) => Number(detail.amount) > 0)) {
+      throw new BadRequestException('Add at least one request detail with an amount greater than zero.');
+    }
+    for (const detail of record.details) {
+      if (!detail.disbursementTypeId) {
+        throw new BadRequestException(`Select a Disbursement Type on line ${detail.lineNumber} before submitting this Request for Payment.`);
+      }
+      if (detail.atcTreatment !== 'None' && !detail.atcId) {
+        throw new BadRequestException(`Select an EWT Code on line ${detail.lineNumber} before submitting this Request for Payment.`);
+      }
     }
   }
 
@@ -663,7 +942,20 @@ export class RequestForPaymentService {
     return where;
   }
 
-  private toResponse(record: RequestForPaymentWithDetails) {
+  private async toResponseWithBalance(
+    client: Prisma.TransactionClient | BooksPrismaService['persistence'],
+    companyId: number,
+    record: RequestForPaymentWithDetails,
+  ) {
+    const [consumption, vouchers] = await Promise.all([
+      getRequestForPaymentLineConsumption(client, companyId, [record.id]),
+      getRequestForPaymentVouchers(client, companyId, record.id),
+    ]);
+    return { ...this.toResponse(record, consumption), vouchers };
+  }
+
+  private toResponse(record: RequestForPaymentWithDetails, consumption: Map<string, RequestForPaymentLineConsumption>) {
+    const balance = summarizeRequestForPaymentBalance(record.details, consumption);
     return {
       id: record.id.toString(),
       companyId: record.companyId,
@@ -671,7 +963,7 @@ export class RequestForPaymentService {
       transactionNo: record.transactionNo,
       temporaryTransactionNo: record.temporaryTransactionNo,
       documentDate: record.documentDate.toISOString().slice(0, 10),
-      dateNeeded: record.dateNeeded.toISOString().slice(0, 10),
+      dateNeeded: record.dateNeeded.toISOString(),
       partyId: record.partyId?.toString() ?? null,
       partyCode: record.partyCodeSnapshot,
       partyName: record.partyNameSnapshot,
@@ -679,6 +971,15 @@ export class RequestForPaymentService {
       termName: record.termNameSnapshot,
       paymentTypeId: record.paymentTypeId?.toString() ?? null,
       paymentTypeName: record.paymentTypeNameSnapshot,
+      paymentTypeClassification: record.paymentType?.classification ?? null,
+      allowPartialPayments: record.allowPartialPayments,
+      allowedVoucherTypes: getAllowedVoucherTypes({
+        allowPartialPayments: record.allowPartialPayments,
+        paymentTypeClassification: record.paymentType?.classification ?? null,
+      }),
+      reservedAmount: balance.reservedAmount,
+      paidAmount: balance.paidAmount,
+      balanceAmount: balance.balanceAmount,
       bankId: record.bankId?.toString() ?? null,
       bankAccountNo: record.bankAccountNoSnapshot,
       bankName: record.bankNameSnapshot,
@@ -701,11 +1002,10 @@ export class RequestForPaymentService {
         id: detail.id.toString(),
         lineNumber: detail.lineNumber,
         date: detail.date?.toISOString().slice(0, 10),
-        refType: detail.refType,
-        refNumber: detail.refNumber,
-        sourceModule: detail.sourceModule,
-        sourceRecordId: detail.sourceRecordId?.toString() ?? null,
-        sourceDetailId: detail.sourceDetailId?.toString() ?? null,
+        purchaseOrderId: detail.purchaseOrderId?.toString() ?? null,
+        purchaseOrderEntryId: detail.purchaseOrderEntryId?.toString() ?? null,
+        accountsPayableVoucherId: detail.accountsPayableVoucherId?.toString() ?? null,
+        accountsPayableVoucherDetailId: detail.accountsPayableVoucherDetailId?.toString() ?? null,
         sourceTransactionNoSnapshot: detail.sourceTransactionNoSnapshot,
         sourcePartyCodeSnapshot: detail.sourcePartyCodeSnapshot,
         sourcePartyNameSnapshot: detail.sourcePartyNameSnapshot,
@@ -715,15 +1015,35 @@ export class RequestForPaymentService {
         responsibilityCenterId: detail.responsibilityCenterId?.toString() ?? null,
         responsibilityCenterCode: detail.responsibilityCenterCodeSnapshot,
         responsibilityCenter: detail.responsibilityCenterSnapshot,
+        partyId: detail.partyId?.toString() ?? null,
+        supplierCode: detail.partyCodeSnapshot,
+        supplierName: detail.partyNameSnapshot,
+        disbursementTypeId: detail.disbursementTypeId?.toString() ?? null,
+        disbursementType: detail.disbursementTypeSnapshot,
+        accountCode: detail.accountCodeSnapshot,
+        accountTitle: detail.accountTitleSnapshot,
+        vatTypeId: detail.vatTypeId,
+        vatType: detail.vatTypeSnapshot ?? detail.vatTypeTax?.taxCode ?? null,
+        vatPercent: Number(detail.vatPercent),
+        vatAmount: Number(detail.vatAmount),
+        netOfVatAmount: Number(detail.netOfVatAmount),
+        atcId: detail.atcId,
+        atcCode: detail.atcSnapshot ?? (detail.atcTax ? (detail.atcTax.officialAtcCode ?? detail.atcTax.taxCode) : null),
         amount: Number(detail.amount),
         atcTreatment: detail.atcTreatment,
-        atcPercent: Number(detail.atcPercent),
+        atcPercent: Number(detail.atcRate),
         atcAmount: Number(detail.atcAmount),
         grossAmount: Number(detail.grossAmount),
-        totalAmount: Number(detail.totalAmount),
+        totalAmount: Number(detail.netPayableAmount),
+        availableAmount: balance.lines.get(detail.id.toString())?.available ?? Number(detail.netPayableAmount),
         remarks: detail.remarks,
       })),
     };
+  }
+
+  private async isTransactionNoIssued(tx: Prisma.TransactionClient, companyId: number, transactionNo: string, excludedId?: bigint) {
+    const count = await tx.requestForPayment.count({ where: { companyId, transactionNo, ...(excludedId ? { id: { not: excludedId } } : {}) } });
+    return count > 0;
   }
 
   private async resolveBranchUnitId(companyId: number, branchUnitId?: number): Promise<number> {
@@ -741,29 +1061,13 @@ export class RequestForPaymentService {
     return unit.id;
   }
 
-  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: RequestForPaymentStatus) {
-    if (requestedStatus !== RequestForPaymentStatus.FOR_APPROVAL) {
+  /** Submitting (For Approval or Approved) follows the approval rule matching the amount; the client cannot skip approval. */
+  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: RequestForPaymentStatus, amount: Prisma.Decimal.Value) {
+    if (requestedStatus !== RequestForPaymentStatus.FOR_APPROVAL && requestedStatus !== RequestForPaymentStatus.APPROVED) {
       return requestedStatus;
     }
-
-    const workflow = await this.prisma.approvalRule.findFirst({
-      where: {
-        companyId,
-        moduleScope: RequestForPaymentModuleCode,
-        status: 'Active',
-        approverSetup: {
-          status: 'Active',
-          approvers: {
-            some: {},
-          },
-        },
-      },
-      select: {
-        id: true,
-      },
-    });
-
-    return workflow ? RequestForPaymentStatus.FOR_APPROVAL : RequestForPaymentStatus.APPROVED;
+    const { path } = await resolveSubmissionApproval(this.prisma, companyId, RequestForPaymentModuleCode, amount);
+    return path.length ? RequestForPaymentStatus.FOR_APPROVAL : RequestForPaymentStatus.APPROVED;
   }
 
   private async writeAuditEvent(
@@ -827,10 +1131,18 @@ function assertTransactionStatusChange(record: StatusRecord, target: RequestForP
   if (!allowedStatusTransitions[record.status].includes(target)) {
     throw new BadRequestException(
       target === RequestForPaymentStatus.CANCELLED
-        ? 'Cannot cancel: this transaction is already posted.'
+        ? `Cannot cancel a Request for Payment in ${record.status} status.`
         : `Cannot change status from ${record.status} to ${target}.`,
     );
   }
+}
+
+/** Create/update may only save a draft or submit it; other statuses come from status changes and vouchers. */
+function assertSavableStatus(status: RequestForPaymentStatus): RequestForPaymentStatus {
+  if (status === RequestForPaymentStatus.DRAFT || status === RequestForPaymentStatus.FOR_APPROVAL || status === RequestForPaymentStatus.APPROVED) {
+    return status;
+  }
+  throw new BadRequestException(`Cannot save a Request for Payment as ${status}.`);
 }
 
 function assertDraftCanBeDeleted(record: StatusRecord): void {

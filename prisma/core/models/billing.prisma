@@ -582,7 +582,6 @@ model AddOn {
   currency             String                     @default("PHP")
   status               SubscriptionPlanStatus     @default(ACTIVE)
   isActive             Boolean                    @default(true) @map("is_active")
-  /// Set for the built-in Branch/Satellite/User add-ons; when active, its prices replace the plan's unit price.
   usageMetric          SubscriptionUsageMetric?   @unique @map("usage_metric")
   createdAt            DateTime                   @default(now()) @map("created_at")
   updatedAt            DateTime                   @updatedAt @map("updated_at")

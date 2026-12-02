@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { CashAdvanceStatus, Prisma } from '#gr8neo/prisma/books';
+import { resolveSubmissionApproval } from '../../../system-administration/approval-management/utils/approval-rule-match.util';
 import { CompanyCurrencyService } from '../../../../common/currency/company-currency.service';
 import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 import { CashAdvanceSettlementService } from '../cash-advance-settlement.service';
@@ -148,7 +149,7 @@ export class CashAdvanceLimitService {
     request: CashAdvanceLimitRequest & { approvalWorkflowActive: boolean; overLimitAcknowledged?: boolean; userId: number },
   ): Promise<CashAdvanceLimitEvaluationSnapshot> {
     const { settings, partyName, active, evaluation, party } = await this.resolve(tx, request, { lock: true });
-    await this.assertRequestPolicy(tx, request.companyId, settings, partyName, active);
+    await this.assertRequestPolicy(tx, request.companyId, settings, partyName, active, request.amount);
 
     if (evaluation.result === 'NO_LIMIT' && active.length) {
       throw new BadRequestException(`${partyName} needs a Cash Advance limit before requesting another advance.`);
@@ -195,6 +196,7 @@ export class CashAdvanceLimitService {
     settings: CashAdvanceSettings,
     partyName: string,
     active: Awaited<ReturnType<CashAdvanceLimitService['resolve']>>['active'],
+    amount: Prisma.Decimal.Value,
   ) {
     const now = new Date();
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(now);
@@ -208,11 +210,9 @@ export class CashAdvanceLimitService {
       throw new BadRequestException(`${partyName} has an outstanding Cash Advance that blocks another request under the selected policy.`);
     }
     if (settings.requestPolicy === 'SPECIAL_APPROVAL' && active.length) {
-      const approvalRule = await tx.approvalRule.findFirst({
-        where: { companyId, moduleScope: CashAdvanceModuleCode, status: 'Active', approverSetup: { status: 'Active', approvers: { some: {} } } },
-        select: { id: true },
-      });
-      if (!approvalRule) throw new BadRequestException(`${partyName} needs an active Cash Advance approval rule for another request.`);
+      // The request must actually go through approval: the rule matching its amount needs approvers.
+      const { path } = await resolveSubmissionApproval(tx, companyId, CashAdvanceModuleCode, amount);
+      if (!path.length) throw new BadRequestException(`${partyName} needs an active Cash Advance approval rule for another request.`);
     }
   }
 }

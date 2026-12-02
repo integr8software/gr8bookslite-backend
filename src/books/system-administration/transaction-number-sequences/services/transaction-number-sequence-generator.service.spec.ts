@@ -2,6 +2,8 @@ import { TransactionNumberInputMode, TransactionNumberStatus } from '#gr8neo/pri
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
   generateTransactionNumberForCompanyBranch,
+  pickRequestedTransactionNumber,
+  resolveUnissuedTransactionNumber,
   suggestTemporaryTransactionNumberForCompanyBranch,
 } from './transaction-number-sequence-generator.service';
 
@@ -298,5 +300,56 @@ describe('suggestTemporaryTransactionNumberForCompanyBranch', () => {
       }),
     ).resolves.toBe('CRTMP-000004');
     expect(txMock.transactionNumberSequence.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('pickRequestedTransactionNumber', () => {
+  it('skips blanks and the temporary ID, keeping the first typed number', () => {
+    expect(pickRequestedTransactionNumber('CVTMP-000003', ' ', 'CVTMP-000003', ' CV-777 ', 'CV-888')).toBe('CV-777');
+    expect(pickRequestedTransactionNumber('CVTMP-000003', null, 'CVTMP-000003')).toBeNull();
+    expect(pickRequestedTransactionNumber('CVTMP-000003', 'CVTMP-000009', 'CV-1')).toBe('CV-1');
+  });
+});
+
+describe('resolveUnissuedTransactionNumber', () => {
+  function createTx(inputMode: TransactionNumberInputMode) {
+    const branch = { id: 5 };
+    const sequence = {
+      id: 9,
+      branchUnitId: branch.id,
+      moduleId: 3,
+      currentNumber: 1,
+      inputMode,
+      padding: 6,
+      prefix: 'CV',
+      startingNumber: 1,
+      status: TransactionNumberStatus.ACTIVE,
+      suffix: '',
+      temporaryCurrentNumber: 4,
+      module: { code: 'CV' },
+    };
+    const tx = {
+      $executeRaw: jest.fn().mockResolvedValue(0),
+      companyUnit: { findFirst: jest.fn().mockResolvedValue(branch), findMany: jest.fn().mockResolvedValue([branch]) },
+      module: { findFirst: jest.fn().mockResolvedValue({ id: sequence.moduleId }) },
+      transactionNumberSequence: { findFirst: jest.fn().mockResolvedValue(sequence), findMany: jest.fn().mockResolvedValue([sequence]) },
+    };
+    return tx as unknown as Parameters<typeof resolveUnissuedTransactionNumber>[0];
+  }
+  const context = { branchUnitId: 5, companyId: 1, moduleCode: 'CV', temporaryTransactionNumber: 'CVTMP-000003' };
+
+  it('keeps the temporary ID under AUTO even when a number is typed', async () => {
+    await expect(
+      resolveUnissuedTransactionNumber(createTx(TransactionNumberInputMode.AUTO), { ...context, requestedTransactionNumber: 'CV-777' }),
+    ).resolves.toBe('CVTMP-000003');
+  });
+
+  it('stores the typed number under MANUAL and rejects a duplicate', async () => {
+    const tx = createTx(TransactionNumberInputMode.MANUAL);
+    await expect(resolveUnissuedTransactionNumber(tx, { ...context, requestedTransactionNumber: ' CV-777 ' })).resolves.toBe('CV-777');
+    await expect(resolveUnissuedTransactionNumber(tx, { ...context, requestedTransactionNumber: '' })).resolves.toBe('CVTMP-000003');
+    await expect(
+      resolveUnissuedTransactionNumber(tx, { ...context, requestedTransactionNumber: 'CV-777', isIssued: jest.fn().mockResolvedValue(true) }),
+    ).rejects.toThrow('Transaction number CV-777 has already been issued for CV.');
   });
 });

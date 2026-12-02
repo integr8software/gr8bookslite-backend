@@ -8,6 +8,17 @@
 **Code changes:** None.  
 **Runtime validation:** Not performed. This review identifies source-level behavior; it does not claim that every endpoint was exercised against a running deployment.
 
+## Follow-up source review — 2026-11-30
+
+**Current Implementation:** The historical findings below are retained as review evidence. This follow-up does not certify the entire access-control system.
+
+- **H3 addressed:** workspace audit-log reads now select only companies where the caller has an ACTIVE ADMIN membership. Super Admin keeps platform-wide read access. Ordinary members and removed administrators receive no logs. Activity recording is unchanged. Regression tests are in `src/core/workspace/audit-logs/workspace-audit-logs.service.spec.ts`.
+- **H4 addressed:** an empty enabled-module list no longer admits module-scoped role grants or membership overrides. Permissions without a module relationship retain their existing behavior. Regression coverage is in `src/common/access/permissions/permission.service.spec.ts`.
+- **H1/H2 remain open:** Purchase Request and Purchase Order services still rely on company-access checks on reviewed paths; the permission service still flattens branch role grants. Migrating the full purchasing workflow and all branch consumers requires coordinated authorization work and tests.
+- **H5 remains unverified in this follow-up:** OCR and tax authorization were not re-audited.
+
+Verification results for this change must come from the current check run; the historical results below are not current validation.
+
 ## Executive summary
 
 The backend validates signed bearer tokens and rebuilds the authenticated user context using current database records. Company context switching resolves membership server-side. These controls prevent a client from gaining a new backend identity merely by changing local role state or editing a JWT payload.

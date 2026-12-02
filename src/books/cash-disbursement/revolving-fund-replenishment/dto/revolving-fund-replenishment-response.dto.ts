@@ -81,6 +81,18 @@ export class RevolvingFundReplenishmentResponseDto {
   @ApiProperty({ description: 'Disburse Amount', example: 15000.0 })
   disburseAmount: number;
 
+  @ApiPropertyOptional({ description: 'Fund this replenishment restores', nullable: true, type: String })
+  fundId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Fund code snapshot', nullable: true, type: String })
+  fundCode?: string | null;
+
+  @ApiPropertyOptional({ description: 'Fund name snapshot', nullable: true, type: String })
+  fundName?: string | null;
+
+  @ApiPropertyOptional({ description: 'Set when the replenishment is fully paid and received', nullable: true, type: String })
+  closedAt?: string | null;
+
   @ApiPropertyOptional({ description: 'Remarks', example: 'Revolving fund replenishment request' })
   remarks?: string | null;
 

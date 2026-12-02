@@ -118,6 +118,10 @@ describe('mapCollectionReceipt', () => {
       particulars: 'Collection received',
       referenceId: '42',
     });
-    expect(mapCollectionReceipt({ ...receipt, payment: null, paymentId: null }, new Map())).toMatchObject({ paymentId: null, paymentType: 'Cash' });
+    expect(mapCollectionReceipt({ ...receipt, payment: null, paymentId: null }, new Map())).toMatchObject({
+      paymentId: null,
+      paymentType: null,
+      paymentClassification: null,
+    });
   });
 });

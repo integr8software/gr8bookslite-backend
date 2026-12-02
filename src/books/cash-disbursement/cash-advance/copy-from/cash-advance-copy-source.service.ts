@@ -10,6 +10,7 @@ import { roundMoney } from '../../../../common/utils/money.util';
 import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
 import { canAccessModuleAction } from '../../../../common/utils/module-permissions.util';
 import { cleanOptional } from '../../../../common/utils/string-normalization.util';
+import { parsePaymentVoucherLineSource, type PaymentVoucherLineSourceInput } from '../../cash-voucher/payment-voucher-source';
 import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import type { CashAdvanceCopyFromTarget } from './dto/get-cash-advance-copy-from-candidates-query.dto';
@@ -24,7 +25,6 @@ import {
 } from './dto/cash-advance-release-confirmation.dto';
 
 export const CashAdvanceCopySourceLabel = 'Employee Advance';
-export const CashAdvanceReimbursementCopySourceLabel = 'Cash Advance Reimbursement';
 
 const CashAdvanceModuleCode = 'CA';
 // Messages name the document in words ("Cash Advance CA000002"), not by module code.
@@ -36,14 +36,7 @@ const CopyableCashAdvanceStatuses: CashAdvanceStatus[] = [CashAdvanceStatus.POST
 
 type PrismaWriteClient = BooksPrismaService['persistence'] | Prisma.TransactionClient;
 
-type CashAdvanceSourceIdentity = {
-  id: string;
-  transactionNo: string;
-  legacyId?: string | null;
-};
-
-type CopiedDetailInput = {
-  cashAdvanceDetailId?: string | null;
+type CopiedDetailInput = PaymentVoucherLineSourceInput & {
   accountName?: string | null;
   accountTitle?: string | null;
   amount?: number | Prisma.Decimal;
@@ -52,7 +45,6 @@ type CopiedDetailInput = {
   netPayableAmount?: number | Prisma.Decimal;
   grossAmount?: number | Prisma.Decimal;
   id?: string | bigint | null;
-  referenceId?: string | null;
 };
 
 type ValidateCopiedDetailsInput = {
@@ -63,7 +55,6 @@ type ValidateCopiedDetailsInput = {
   details?: CopiedDetailInput[];
   partyCode: string;
   partyId?: bigint | null;
-  referenceModule?: string | null;
   target: CashAdvanceCopyFromTarget;
   releaseConfirmation?: CashAdvanceReleaseConfirmationDto;
 };
@@ -117,23 +108,31 @@ export class CashAdvanceCopySourceService {
         : {}),
     };
 
-    const [total, records] = await Promise.all([
-      this.prisma.cashAdvance.count({ where }),
-      this.prisma.cashAdvance.findMany({
-        where,
-        include: { disbursementAccount: true, disbursementType: true },
-        orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
-        skip,
-        take: limit,
-      }),
-    ]);
-
+    // Page over advances that still have a releasable amount, so used ones never push available ones off the page.
+    const matches = await this.prisma.cashAdvance.findMany({
+      where,
+      select: { id: true, amount: true, approvedAmount: true, cancelledReleaseAmount: true },
+      orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
+    });
     const consumedAmounts = await this.getConsumedAmounts(
       this.prisma,
       companyId,
-      records.map((record) => ({ id: record.id.toString(), transactionNo: record.transactionNo })),
+      matches.map((record) => record.id),
       query.target,
     );
+    const availableIds = matches
+      .filter((record) => {
+        const amount = roundMoney(Number(record.approvedAmount ?? record.amount));
+        return amount - Number(record.cancelledReleaseAmount ?? 0) - (consumedAmounts.get(record.id.toString()) ?? 0) > 0.004;
+      })
+      .map((record) => record.id);
+    const total = availableIds.length;
+    const pageIds = availableIds.slice(skip, skip + limit);
+    const records = await this.prisma.cashAdvance.findMany({
+      where: { id: { in: pageIds } },
+      include: { disbursementAccount: true, disbursementType: true },
+      orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
+    });
     const existingReleases = await this.findExistingReleases(
       this.prisma,
       companyId,
@@ -211,10 +210,6 @@ export class CashAdvanceCopySourceService {
   }
 
   async validateCopiedDetails(tx: Prisma.TransactionClient, input: ValidateCopiedDetailsInput): Promise<PendingCashAdvanceReleaseConfirmation[]> {
-    if (cleanOptional(input.referenceModule) !== CashAdvanceCopySourceLabel) {
-      return [];
-    }
-
     const allocations = this.getCopiedDetailAmounts(input.details);
     if (allocations.length === 0) {
       return [];
@@ -224,32 +219,15 @@ export class CashAdvanceCopySourceService {
       throw new BadRequestException('Party is required when copying from Employee Advance.');
     }
 
-    const legacyIds = allocations.filter((allocation) => /^\d+$/.test(allocation.reference)).map((allocation) => BigInt(allocation.reference));
-    const transactionNos = allocations
-      .filter((allocation) => !/^\d+$/.test(allocation.reference))
-      .map((allocation) => parseCashAdvanceReference(allocation.reference));
-    const resolvedSources = await tx.cashAdvance.findMany({
-      where: {
-        companyId: input.companyId,
-        deletedAt: null,
-        ...(input.branchUnitId ? { branchUnitId: input.branchUnitId } : {}),
-        OR: [...(legacyIds.length > 0 ? [{ id: { in: legacyIds } }] : []), ...(transactionNos.length > 0 ? [{ transactionNo: { in: transactionNos } }] : [])],
-      },
-      select: { id: true },
-    });
-    const sourceIds = [...new Set(resolvedSources.map((source) => source.id.toString()))];
+    const sourceIds = allocations.map((allocation) => allocation.cashAdvanceId);
     for (const sourceId of sourceIds) {
-      await this.lockCashAdvanceAllocation(tx, BigInt(sourceId));
+      await this.lockCashAdvanceAllocation(tx, sourceId);
     }
 
     // One source per Cash Advance: the record itself is the allocation source.
     const records = (
       await tx.cashAdvance.findMany({
-        where: {
-          id: { in: sourceIds.map((sourceId) => BigInt(sourceId)) },
-          companyId: input.companyId,
-          deletedAt: null,
-        },
+        where: { id: { in: sourceIds }, companyId: input.companyId, deletedAt: null },
         select: {
           amount: true,
           approvedAmount: true,
@@ -264,54 +242,15 @@ export class CashAdvanceCopySourceService {
         },
       })
     ).map((advance) => ({ ...advance, cashAdvance: advance }));
-    const recordsByReference = new Map(records.map((record) => [record.id.toString(), record] as const));
-    const recordsByTransaction = new Map<string, typeof records>();
-    for (const record of records) {
-      const reference = formatCashAdvanceReference(record.cashAdvance.transactionNo);
-      recordsByTransaction.set(reference, [...(recordsByTransaction.get(reference) ?? []), record]);
-    }
-    for (const [reference, matches] of recordsByTransaction) {
-      if (matches.length === 1) recordsByReference.set(reference, matches[0]);
-    }
-
-    if (allocations.some((allocation) => !recordsByReference.has(allocation.reference))) {
+    const recordsById = new Map(records.map((record) => [record.id.toString(), record] as const));
+    if (allocations.some((allocation) => !recordsById.has(allocation.cashAdvanceId.toString()))) {
       throw new BadRequestException('One or more Employee Advances were not found.');
     }
+    const resolvedAllocations = allocations.map((allocation) => ({ record: recordsById.get(allocation.cashAdvanceId.toString())!, amount: allocation.amount }));
 
-    const resolvedAllocations = new Map<string, { record: (typeof records)[number]; amount: number }>();
-    for (const allocation of allocations) {
-      const record = recordsByReference.get(allocation.reference);
-      if (!record) {
-        throw new BadRequestException('One or more Employee Advances were not found.');
-      }
+    const consumedAmounts = await this.getConsumedAmounts(tx, input.companyId, sourceIds, input.target, input.currentTargetId);
 
-      const sourceId = record.id.toString();
-      const current = resolvedAllocations.get(sourceId) ?? { record, amount: 0 };
-      resolvedAllocations.set(sourceId, {
-        record,
-        amount: roundMoney(current.amount + allocation.amount),
-      });
-    }
-
-    for (const detail of input.details ?? []) {
-      const sourceId = cleanOptional(detail.cashAdvanceDetailId);
-      const displayedReference = cleanOptional(detail.referenceId);
-      if (!sourceId || !displayedReference?.toUpperCase().startsWith(`${CashAdvanceModuleCode}:`)) continue;
-      const source = recordsByReference.get(sourceId);
-      if (source && formatCashAdvanceReference(source.cashAdvance.transactionNo) !== displayedReference) {
-        throw new BadRequestException('Employee Advance detail ID does not match its Reference No.');
-      }
-    }
-
-    const consumedAmounts = await this.getConsumedAmounts(
-      tx,
-      input.companyId,
-      records.map((record) => ({ id: record.id.toString(), transactionNo: record.cashAdvance.transactionNo })),
-      input.target,
-      input.currentTargetId,
-    );
-
-    for (const allocation of resolvedAllocations.values()) {
+    for (const allocation of resolvedAllocations) {
       const { record } = allocation;
 
       if (!CopyableCashAdvanceStatuses.includes(record.cashAdvance.status)) {
@@ -364,7 +303,7 @@ export class CashAdvanceCopySourceService {
       }
     }
 
-    return this.assertNotDuplicateRelease(tx, input, records, [...resolvedAllocations.values()]);
+    return this.assertNotDuplicateRelease(tx, input, records, resolvedAllocations);
   }
 
   /**
@@ -387,12 +326,12 @@ export class CashAdvanceCopySourceService {
     if (!advances.size) return [];
 
     const existingByAdvance = await this.findExistingReleases(tx, input.companyId, records, input.target, input.currentTargetId);
-    const currentType = input.target === 'cash-voucher' ? 'CV' : 'DV';
+    const currentVoucher = input.target === 'cash-voucher' ? { cashVoucherId: input.currentTargetId } : { disbursementVoucherId: input.currentTargetId };
     const alreadyConfirmed = input.currentTargetId
       ? new Set(
           (
             await tx.cashAdvanceReleaseConfirmation.findMany({
-              where: { documentType: currentType, documentId: input.currentTargetId, cashAdvance: { transactionNo: { in: [...advances.keys()] } } },
+              where: { ...currentVoucher, cashAdvance: { transactionNo: { in: [...advances.keys()] } } },
               select: { cashAdvance: { select: { transactionNo: true } } },
             })
           ).map((confirmation) => confirmation.cashAdvance.transactionNo),
@@ -452,12 +391,14 @@ export class CashAdvanceCopySourceService {
     for (const confirmation of confirmations) {
       const existingDocuments = confirmation.existing as unknown as Prisma.InputJsonArray;
       await tx.cashAdvanceReleaseConfirmation.upsert({
-        where: { documentType_documentId_cashAdvanceId: { documentType, documentId, cashAdvanceId: confirmation.cashAdvanceId } },
+        where:
+          documentType === 'CV'
+            ? { cashVoucherId_cashAdvanceId: { cashVoucherId: documentId, cashAdvanceId: confirmation.cashAdvanceId } }
+            : { disbursementVoucherId_cashAdvanceId: { disbursementVoucherId: documentId, cashAdvanceId: confirmation.cashAdvanceId } },
         create: {
           companyId: confirmation.companyId,
           cashAdvanceId: confirmation.cashAdvanceId,
-          documentType,
-          documentId,
+          ...(documentType === 'CV' ? { cashVoucherId: documentId } : { disbursementVoucherId: documentId }),
           reason: confirmation.reason,
           existingDocuments,
           confirmedByUserId: user.id ? Number(user.id) : null,
@@ -500,31 +441,16 @@ export class CashAdvanceCopySourceService {
           select: { id: true, transactionNo: true },
         })
       : [];
-    const headerByReference = new Map<string, string>();
     const headerByAdvanceId = new Map<string, string>();
     for (const advance of headers) {
       headerByAdvanceId.set(advance.id.toString(), advance.transactionNo);
-      headerByReference.set(advance.id.toString(), advance.transactionNo);
-      headerByReference.set(formatCashAdvanceReference(advance.transactionNo), advance.transactionNo);
     }
-    const references = [...headerByReference.keys()];
     const advanceIds = headers.map((advance) => advance.id);
     const result = new Map<string, CashAdvanceExistingRelease[]>();
     if (!advanceIds.length) return result;
 
-    const detailSelect = {
-      id: true,
-      referenceId: true,
-      accountTitleSnapshot: true,
-      debit: true,
-      credit: true,
-      grossAmount: true,
-      netPayableAmount: true,
-      sourceAllocations: { where: { cashAdvanceId: { in: advanceIds } }, select: { cashAdvanceId: true, amountApplied: true } },
-    } as const;
-    const detailWhere = {
-      OR: [{ sourceAllocations: { some: { cashAdvanceId: { in: advanceIds } } } }, { referenceId: { in: references } }],
-    };
+    const detailSelect = { id: true, netPayableAmount: true, cashAdvanceId: true } as const;
+    const detailWhere = { cashAdvanceId: { in: advanceIds } };
     const [cashVouchers, disbursementVouchers] = await Promise.all([
       tx.cashVoucher.findMany({
         where: {
@@ -540,7 +466,6 @@ export class CashAdvanceCopySourceService {
           status: true,
           documentDate: true,
           createdAt: true,
-          referenceModule: true,
           details: { where: detailWhere, select: detailSelect },
         },
       }),
@@ -558,7 +483,6 @@ export class CashAdvanceCopySourceService {
           status: true,
           documentDate: true,
           createdAt: true,
-          referenceModule: true,
           details: { where: detailWhere, select: detailSelect },
         },
       }),
@@ -571,18 +495,8 @@ export class CashAdvanceCopySourceService {
     for (const { type, voucher } of vouchers) {
       const amountsByHeader = new Map<string, number>();
       for (const detail of voucher.details) {
-        if (detail.sourceAllocations.length) {
-          for (const allocation of detail.sourceAllocations) {
-            const header = allocation.cashAdvanceId ? headerByAdvanceId.get(allocation.cashAdvanceId.toString()) : undefined;
-            if (header) amountsByHeader.set(header, roundMoney((amountsByHeader.get(header) ?? 0) + Number(allocation.amountApplied)));
-          }
-          continue;
-        }
-        // Legacy rows without allocations count only on Employee Advance vouchers, like the consumed-amount check.
-        if (voucher.referenceModule !== CashAdvanceCopySourceLabel) continue;
-        if (isGeneratedTargetDetailRow({ ...detail, accountTitle: detail.accountTitleSnapshot })) continue;
-        const header = detail.referenceId ? headerByReference.get(detail.referenceId.trim()) : undefined;
-        if (header) amountsByHeader.set(header, roundMoney((amountsByHeader.get(header) ?? 0) + getCashAdvanceCopiedAmount(detail)));
+        const header = detail.cashAdvanceId ? headerByAdvanceId.get(detail.cashAdvanceId.toString()) : undefined;
+        if (header) amountsByHeader.set(header, roundMoney((amountsByHeader.get(header) ?? 0) + Number(detail.netPayableAmount)));
       }
       for (const [header, amount] of amountsByHeader) {
         const key = `${type}:${voucher.id.toString()}`;
@@ -604,31 +518,18 @@ export class CashAdvanceCopySourceService {
     return result;
   }
 
+  /** Amount each copied release line takes from its Cash Advance (the line's cashAdvanceId). */
   private getCopiedDetailAmounts(details: CopiedDetailInput[] = []) {
-    const amountsByReference = new Map<string, number>();
-
+    const amounts = new Map<string, { cashAdvanceId: bigint; amount: number }>();
     for (const detail of details) {
-      if (isGeneratedTargetDetailRow(detail)) {
-        continue;
-      }
-
-      const reference = cleanOptional(detail.cashAdvanceDetailId) ?? cleanOptional(detail.referenceId);
-      if (!reference) {
-        continue;
-      }
-
-      const normalizedReference = /^\d+$/.test(reference)
-        ? parsePositiveBigIntId(reference, 'detail referenceId').toString()
-        : formatCashAdvanceReference(parseCashAdvanceReference(reference));
+      const cashAdvanceId = parsePaymentVoucherLineSource(detail).cashAdvanceId;
+      if (!cashAdvanceId) continue;
       const amount = getCashAdvanceCopiedAmount(detail);
-      if (amount <= 0) {
-        continue;
-      }
-
-      amountsByReference.set(normalizedReference, roundMoney((amountsByReference.get(normalizedReference) ?? 0) + amount));
+      if (amount <= 0) continue;
+      const current = amounts.get(cashAdvanceId.toString()) ?? { cashAdvanceId, amount: 0 };
+      amounts.set(cashAdvanceId.toString(), { cashAdvanceId, amount: roundMoney(current.amount + amount) });
     }
-
-    return [...amountsByReference].map(([reference, amount]) => ({ reference, amount }));
+    return [...amounts.values()];
   }
 
   private async lockCashAdvanceAllocation(tx: Prisma.TransactionClient, cashAdvanceId: bigint) {
@@ -636,109 +537,43 @@ export class CashAdvanceCopySourceService {
     await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(${lockKey})`);
   }
 
-  private async getConsumedAmounts(
-    tx: PrismaWriteClient,
-    companyId: number,
-    sources: CashAdvanceSourceIdentity[],
-    target: CashAdvanceCopyFromTarget,
-    currentTargetId?: bigint,
-  ) {
+  /** Amount active CV/DV release lines already take from each Cash Advance (their cashAdvanceId), excluding the voucher being saved. */
+  private async getConsumedAmounts(tx: PrismaWriteClient, companyId: number, sourceIds: bigint[], target: CashAdvanceCopyFromTarget, currentTargetId?: bigint) {
     const consumedAmounts = new Map<string, number>();
-    if (sources.length === 0) {
+    if (sourceIds.length === 0) {
       return consumedAmounts;
     }
 
-    const sourceIdByReference = new Map<string, string>();
-    for (const source of sources) {
-      sourceIdByReference.set(source.id, source.id);
-      if (source.legacyId) sourceIdByReference.set(source.legacyId, source.id);
-      sourceIdByReference.set(formatCashAdvanceReference(source.transactionNo), source.id);
-    }
-    const references = [...sourceIdByReference.keys()];
-
-    const [cashDetails, disbursementDetails, cashAllocations, disbursementAllocations] = await Promise.all([
+    const [cashLinkedLines, disbursementLinkedLines] = await Promise.all([
       tx.cashVoucherDetail.findMany({
         where: {
           companyId,
-          referenceId: { in: references },
+          cashAdvanceId: { in: sourceIds },
           voucher: {
             deletedAt: null,
-            referenceModule: CashAdvanceCopySourceLabel,
             status: { in: ActiveCashVoucherStatuses },
             ...(target === 'cash-voucher' && currentTargetId ? { id: { not: currentTargetId } } : {}),
           },
         },
-        select: { id: true, accountTitleSnapshot: true, credit: true, debit: true, netPayableAmount: true, grossAmount: true, referenceId: true },
+        select: { cashAdvanceId: true, netPayableAmount: true },
       }),
       tx.disbursementVoucherDetail.findMany({
         where: {
           companyId,
-          referenceId: { in: references },
+          cashAdvanceId: { in: sourceIds },
           voucher: {
             deletedAt: null,
-            referenceModule: CashAdvanceCopySourceLabel,
             status: { in: ActiveDisbursementVoucherStatuses },
             ...(target === 'disbursement-voucher' && currentTargetId ? { id: { not: currentTargetId } } : {}),
           },
         },
-        select: { id: true, accountTitleSnapshot: true, credit: true, debit: true, netPayableAmount: true, grossAmount: true, referenceId: true },
-      }),
-      tx.cashVoucherSourceAllocation.findMany({
-        where: {
-          cashAdvanceId: { in: sources.map((source) => BigInt(source.id)) },
-          cashVoucherDetail: {
-            companyId,
-            voucher: {
-              deletedAt: null,
-              status: { in: ActiveCashVoucherStatuses },
-              ...(target === 'cash-voucher' && currentTargetId ? { id: { not: currentTargetId } } : {}),
-            },
-          },
-        },
-        select: { cashAdvanceId: true, cashVoucherDetailId: true, amountApplied: true },
-      }),
-      tx.disbursementVoucherSourceAllocation.findMany({
-        where: {
-          cashAdvanceId: { in: sources.map((source) => BigInt(source.id)) },
-          disbursementVoucherDetail: {
-            companyId,
-            voucher: {
-              deletedAt: null,
-              status: { in: ActiveDisbursementVoucherStatuses },
-              ...(target === 'disbursement-voucher' && currentTargetId ? { id: { not: currentTargetId } } : {}),
-            },
-          },
-        },
-        select: { cashAdvanceId: true, disbursementVoucherDetailId: true, amountApplied: true },
+        select: { cashAdvanceId: true, netPayableAmount: true },
       }),
     ]);
 
-    const allocatedCashDetailIds = new Set(cashAllocations.map((allocation) => allocation.cashVoucherDetailId.toString()));
-    const allocatedDisbursementDetailIds = new Set(disbursementAllocations.map((allocation) => allocation.disbursementVoucherDetailId.toString()));
-    for (const allocation of [...cashAllocations, ...disbursementAllocations]) {
-      const sourceId = allocation.cashAdvanceId?.toString();
-      if (sourceId) consumedAmounts.set(sourceId, roundMoney((consumedAmounts.get(sourceId) ?? 0) + Number(allocation.amountApplied)));
-    }
-
-    for (const detail of [
-      ...cashDetails.filter((line) => !allocatedCashDetailIds.has(line.id.toString())),
-      ...disbursementDetails.filter((line) => !allocatedDisbursementDetailIds.has(line.id.toString())),
-    ]) {
-      if (isGeneratedTargetDetailRow({ ...detail, accountTitle: detail.accountTitleSnapshot })) {
-        continue;
-      }
-
-      const referenceId = cleanOptional(detail.referenceId);
-      if (!referenceId) {
-        continue;
-      }
-
-      const sourceId = sourceIdByReference.get(referenceId);
-      if (!sourceId) {
-        continue;
-      }
-
-      consumedAmounts.set(sourceId, roundMoney((consumedAmounts.get(sourceId) ?? 0) + getCashAdvanceCopiedAmount(detail)));
+    for (const line of [...cashLinkedLines, ...disbursementLinkedLines]) {
+      const sourceId = line.cashAdvanceId?.toString();
+      if (sourceId) consumedAmounts.set(sourceId, roundMoney((consumedAmounts.get(sourceId) ?? 0) + Number(line.netPayableAmount)));
     }
 
     return consumedAmounts;
@@ -757,32 +592,6 @@ export class CashAdvanceCopySourceService {
   }
 }
 
-function isGeneratedTargetDetailRow(detail: CopiedDetailInput): boolean {
-  const generatedId = String(detail.id ?? '')
-    .trim()
-    .toLowerCase();
-  const accountTitle = (detail.accountTitle ?? detail.accountName ?? '').trim().toLowerCase();
-  const debit = Number(detail.debit || 0);
-  const credit = Number(detail.credit || 0);
-
-  if (generatedId.startsWith('auto-')) {
-    return true;
-  }
-
-  if (
-    accountTitle === 'cash on hand' ||
-    accountTitle === 'cash in bank' ||
-    accountTitle.startsWith('cash in bank - ') ||
-    accountTitle === 'check cashvoucher clearing' ||
-    accountTitle === 'check disbursement clearing' ||
-    accountTitle === 'online payment clearing'
-  ) {
-    return true;
-  }
-
-  return credit > 0 && debit <= 0;
-}
-
 function getCashAdvanceCopiedAmount(detail: CopiedDetailInput) {
   const netPayableAmount = getCopiedDetailPayableAmount(detail);
   return netPayableAmount > 0 ? netPayableAmount : getCopiedDetailAmount(detail);
@@ -790,18 +599,6 @@ function getCashAdvanceCopiedAmount(detail: CopiedDetailInput) {
 
 export function formatCashAdvanceReference(transactionNo: string) {
   return `${CashAdvanceModuleCode}:${transactionNo.trim()}`;
-}
-
-function parseCashAdvanceReference(reference: string) {
-  const separatorIndex = reference.indexOf(':');
-  const prefix = separatorIndex >= 0 ? reference.slice(0, separatorIndex).trim().toUpperCase() : '';
-  const transactionNo = separatorIndex >= 0 ? reference.slice(separatorIndex + 1).trim() : '';
-
-  if (prefix !== CashAdvanceModuleCode || !transactionNo) {
-    throw new BadRequestException('Employee Advance detail Reference No must use CA:<transactionNo>.');
-  }
-
-  return transactionNo;
 }
 
 function manilaDate(value: Date) {
