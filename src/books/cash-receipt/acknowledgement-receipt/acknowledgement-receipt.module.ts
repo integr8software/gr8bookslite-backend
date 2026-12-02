@@ -9,9 +9,19 @@ import { TransactionNumberSequencesModule } from '../../../books/system-administ
 import { AcknowledgementReceiptController } from './acknowledgement-receipt.controller';
 import { AcknowledgementReceiptService } from './acknowledgement-receipt.service';
 import { AcknowledgementReceiptAccountingService } from './services/acknowledgement-receipt-accounting.service';
+import { RealtimeModule } from '../../../core/realtime/realtime.module';
 
 @Module({
-  imports: [FundMaintenanceModule, PrismaModule, AccessControlModule, AuthModule, JournalVoucherModule, CashAdvanceModule, TransactionNumberSequencesModule],
+  imports: [
+    RealtimeModule,
+    FundMaintenanceModule,
+    PrismaModule,
+    AccessControlModule,
+    AuthModule,
+    JournalVoucherModule,
+    CashAdvanceModule,
+    TransactionNumberSequencesModule,
+  ],
   controllers: [AcknowledgementReceiptController],
   providers: [AcknowledgementReceiptService, AcknowledgementReceiptAccountingService],
 })

@@ -32,7 +32,20 @@ Helpers: `RealtimeRooms` in `src/core/realtime/realtime.constants.ts`.
 | `announcements.changed` | `platform` or `company:{id}` | `{}` | invalidate active-announcements query |
 | `data.changed` | `company:{id}` | `{ resource: string }` | reserved for dashboards/modules (no emitters yet) |
 
-Current emitters: approval decisions (`notifications.changed`, `approvals.changed`), master announcement publish/update/unpublish/archive (`announcements.changed`), and announcement read/acknowledge (`announcements.changed` to `user:{id}` so other tabs sync). Other approval submit paths are not wired yet.
+Current emitters:
+
+- Approval decisions emit `notifications.changed` and `approvals.changed`.
+- Announcement publish, update, unpublish and archive emit `announcements.changed`.
+- Announcement read and acknowledge emit `announcements.changed` to `user:{id}`, so the user's other tabs sync.
+- Submitting a document for approval emits `approvals.changed` through `RealtimeService.signalApprovalSubmitted(companyId, moduleScope, status)`.
+
+Rules for `signalApprovalSubmitted`:
+
+- Call it from every save or status-change path of a module that has an approval workflow and can reach `FOR_APPROVAL`.
+- It fires only when the saved status is `FOR_APPROVAL`.
+- Call it after the submit transaction commits. The approver's "needs your approval" bell item then appears at once instead of on the 60s poll.
+- A path that can only save a Draft does not need it.
+- A module without an approval workflow is not wired.
 
 ## Emitting
 

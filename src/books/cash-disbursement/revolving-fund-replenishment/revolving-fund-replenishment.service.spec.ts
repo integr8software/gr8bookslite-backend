@@ -48,6 +48,7 @@ describe('RevolvingFundReplenishmentService', () => {
       {} as CoreLookupService,
       {} as CompanyCurrencyService,
       fundLifecycleStub,
+      { signalApprovalSubmitted: jest.fn() } as never,
     ) as unknown as RevolvingFundReplenishmentServiceInternals;
 
     await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 88n, 'RFR-88', RevolvingFundReplenishmentStatus.DRAFT)).resolves.toBeUndefined();
@@ -87,6 +88,7 @@ describe('RevolvingFundReplenishmentService', () => {
       dummyCore,
       {} as CompanyCurrencyService,
       fundLifecycleStub,
+      { signalApprovalSubmitted: jest.fn() } as never,
     ) as unknown as {
       createDetails: (tx: unknown, companyId: number, branchUnitId: number | null, id: bigint, details: unknown[]) => Promise<void>;
     };
@@ -112,6 +114,7 @@ describe('RevolvingFundReplenishmentService', () => {
     dummyCore,
     {} as CompanyCurrencyService,
     fundLifecycleStub,
+    { signalApprovalSubmitted: jest.fn() } as never,
   ) as unknown as RevolvingFundReplenishmentServiceInternals;
 
   it('finds replenishments by their revolving fund source ID', () => {
@@ -191,6 +194,7 @@ describe('RevolvingFundReplenishmentService', () => {
       dummyCore,
       {} as CompanyCurrencyService,
       fundLifecycleStub,
+      { signalApprovalSubmitted: jest.fn() } as never,
     ) as unknown as RevolvingFundReplenishmentServiceInternals;
 
     const prismaWithoutWorkflow = {
@@ -202,6 +206,7 @@ describe('RevolvingFundReplenishmentService', () => {
       dummyCore,
       {} as CompanyCurrencyService,
       fundLifecycleStub,
+      { signalApprovalSubmitted: jest.fn() } as never,
     ) as unknown as RevolvingFundReplenishmentServiceInternals;
 
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundReplenishmentStatus.FOR_APPROVAL, 100)).resolves.toBe(
@@ -268,6 +273,7 @@ describe('RevolvingFundReplenishmentService', () => {
       coreMock,
       {} as CompanyCurrencyService,
       fundLifecycleStub,
+      { signalApprovalSubmitted: jest.fn() } as never,
     );
 
     const historyResult = await rfrService.getApprovalHistory({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '701');

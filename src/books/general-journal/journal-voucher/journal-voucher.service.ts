@@ -1,6 +1,7 @@
 import { buildJournalVoucherDetails, journalVoucherSourceDetails } from './utils/journal-voucher-details.util';
 import { getAuditTrail, writeAuditEvent } from '../../../common/utils/audit-trail.util';
 import { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
+import { RealtimeService } from '../../../core/realtime/realtime.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { FundLifecycleSyncService } from '../../maintenance/fund-maintenance/services/fund-lifecycle-sync.service';
@@ -78,6 +79,7 @@ export class JournalVoucherService {
     private readonly accountingService: JournalVoucherAccountingService,
     private readonly cashAdvanceSettlement: CashAdvanceSettlementService,
     @Optional() private readonly fundLifecycle?: FundLifecycleSyncService,
+    @Optional() private readonly realtime?: RealtimeService,
   ) {}
 
   private recordFinancialAudit(
@@ -280,7 +282,7 @@ export class JournalVoucherService {
     }
 
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      const result = await this.prisma.$transaction(async (tx) => {
         const sourceLink = await this.resolveSourceVoucherLink(tx, companyId, branchUnitId, dto.sourceDetails);
         if (saveStatus !== JournalVoucherStatus.DRAFT) this.validateMultiReleaseAccounting(dto.sourceDetails, dto.lines);
         const lines = saveStatus === JournalVoucherStatus.DRAFT ? [] : await this.resolveJournalVoucherLines(tx, companyId, dto.lines);
@@ -366,6 +368,8 @@ export class JournalVoucherService {
           permissions: this.getPermissions(user, companyId),
         };
       });
+      this.realtime?.signalApprovalSubmitted(companyId, JournalVoucherReferenceType, result.voucher.status);
+      return result;
     } catch (error) {
       this.throwFriendlyPrismaError(error);
       throw error;
@@ -483,6 +487,7 @@ export class JournalVoucherService {
         await this.recordFinancialAudit(tx, user, companyId, saved, 'UPDATE');
         return (await this.attachJournalEntries([saved], tx))[0];
       });
+      this.realtime?.signalApprovalSubmitted(companyId, JournalVoucherReferenceType, voucher.status);
 
       return {
         message: 'Journal voucher updated successfully.',
@@ -605,6 +610,7 @@ export class JournalVoucherService {
       await this.fundLifecycle?.syncForFundDocument(tx, user, 'JV', voucherId);
       return (await this.attachJournalEntries([updated], tx))[0];
     });
+    this.realtime?.signalApprovalSubmitted(companyId, JournalVoucherReferenceType, voucher.status);
 
     return {
       message: 'Journal voucher status updated successfully.',
