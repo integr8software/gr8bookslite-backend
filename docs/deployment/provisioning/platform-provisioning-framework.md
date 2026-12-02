@@ -9,7 +9,10 @@
   full `prisma db seed`.
 - Existing seed functions are idempotent for module catalog and permission
   catalog data.
-- Historical Phase 1 materialized user sidebars; current runtime derives defaults from plan templates and merges user preference deltas.
+- User sidebar materialization does not use `force`, so it creates missing rows
+  without wiping customized sidebars.
+- Verification reports permission/sidebar health and fails deployment when
+  active memberships are missing sidebars.
 - Verification reports permission and sidebar-template health.
 - Backend-owned `/storage/*` removes the separate storage PM2 dependency.
 
@@ -74,6 +77,7 @@ The current provision runner is intentionally direct:
 ```ts
 await seedModules();
 await seedModuleSystems();
+await seedUserSidebars();
 await seedPartyEntityTypes();
 await seedSubscriptionPlans();
 await seedTaxes();
@@ -84,10 +88,11 @@ Current steps:
 
 1. `platform-catalog`
 2. `module-systems`
-3. `party-entity-types`
-4. `subscription-plans`
-5. `taxes`
-6. `tax-posting-rules`
+3. `user-sidebars`
+4. `party-entity-types`
+5. `subscription-plans`
+6. `taxes`
+7. `tax-posting-rules`
 
 ## Adding A Future Provision Task
 
