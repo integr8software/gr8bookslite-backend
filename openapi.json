@@ -58042,6 +58042,10 @@
           "disbursementTypeName": {
             "type": "string"
           },
+          "cashAdvanceTypeName": {
+            "type": "string",
+            "description": "Refund candidates: Cash Advance Type name, used as the receipt Collection Type."
+          },
           "purpose": {
             "enum": [
               "REFUND",

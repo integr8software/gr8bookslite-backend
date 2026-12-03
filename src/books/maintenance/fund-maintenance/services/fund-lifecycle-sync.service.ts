@@ -425,7 +425,14 @@ export class FundLifecycleSyncService {
     await this.fundBalance.lockFund(tx, fundId);
     const balance = await this.fundBalance.getBalance(companyId, fundId, { client: tx });
     if (roundMoney(amount) > balance.availableAmount) {
-      throw new BadRequestException(`The fund has only ${formatMoney(balance.availableAmount)} available; ${label} needs ${formatMoney(roundMoney(amount))}.`);
+      // Decision 2026-12-02: a released fund check is spendable only once it is Cleared, so say what is held there.
+      const held =
+        balance.unencashedCheckAmount > 0
+          ? ` ${formatMoney(balance.unencashedCheckAmount)} is still in checks not yet encashed; mark them Cleared in Cash and Check Release to make it available.`
+          : '';
+      throw new BadRequestException(
+        `The fund has only ${formatMoney(balance.availableAmount)} available; ${label} needs ${formatMoney(roundMoney(amount))}.${held}`,
+      );
     }
   }
 

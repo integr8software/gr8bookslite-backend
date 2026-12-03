@@ -324,7 +324,9 @@ describe('CashAdvanceSettlementService guards', () => {
       documentDate: new Date('2026-11-04'),
       disbursementTypeId: 15n,
       disbursementTypeSnapshot: 'Old Employee Advance',
-      disbursementType: { name: 'Employee Advance' },
+      disbursementType: { name: 'Computer Supplies Expense' },
+      // The Type's current Advance Account (40) differs from the account saved on this older CA (12).
+      cashAdvanceType: { name: 'Employee Cash Advance', advanceAccountId: 40n },
     });
     const state = {
       finalPosted: true,
@@ -338,14 +340,17 @@ describe('CashAdvanceSettlementService guards', () => {
     };
     const stateSpy = jest.spyOn(service as never, 'state').mockResolvedValue(state as never);
     const query = { purpose: 'REFUND' as const, documentType };
-    expect((await service.findSettlementCandidates(user, query)).records[0]).toMatchObject({
+    const [candidate] = (await service.findSettlementCandidates(user, query)).records;
+    expect(candidate).toMatchObject({
       availableAmount: 1500,
-      disbursementTypeId: '15',
-      disbursementTypeName: 'Employee Advance',
+      accountId: '40',
+      cashAdvanceTypeName: 'Employee Cash Advance',
       accountCode: '1010103004',
       transactionNo: advance.transactionNo,
       remarks: 'Cash Advance for field work\nUnused funds returned',
     });
+    expect(candidate).not.toHaveProperty('disbursementTypeName');
+    expect(tx.chartAccount.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: 40n }) }));
     stateSpy.mockResolvedValue({ ...state, advanceBalance: new Prisma.Decimal(0) } as never);
     expect((await service.findSettlementCandidates(user, query)).records).toEqual([]);
     stateSpy.mockResolvedValue({ ...state, pendingLiquidation: true } as never);
@@ -1516,6 +1521,45 @@ describe('CashAdvanceSettlementService guards', () => {
         purpose: CashAdvanceSettlementDocumentPurpose.REFUND,
       }),
     ).rejects.toThrow('Settlement journal must post');
+  });
+
+  it("accepts a copied refund that credits the Cash Advance Type's Advance Account", async () => {
+    const { service, tx } = setup();
+    tx.cashAdvance.findFirst.mockResolvedValue({ ...advance, cashAdvanceType: { name: 'Employee Cash Advance', advanceAccountId: 40n } });
+    jest.spyOn(service as never, 'state').mockResolvedValue({
+      finalPosted: true,
+      advanceBalance: new Prisma.Decimal(2000),
+      payableBalance: new Prisma.Decimal(0),
+      documents: [],
+    } as never);
+    tx.cashAdvanceSettlementDocument.findUnique.mockResolvedValue(null);
+    tx.acknowledgementReceipt.findFirst.mockResolvedValue({
+      id: 33n,
+      companyId: 7,
+      branchUnitId: 4,
+      partyId: 9n,
+      currencyCode: 'PHP',
+      exchangeRate: new Prisma.Decimal(1),
+      grossAmount: new Prisma.Decimal(2000),
+      referenceNo: 'CA-0019',
+    });
+    tx.journalEntryHeader.findFirst.mockResolvedValue({
+      totalDebit: new Prisma.Decimal(2000),
+      totalCredit: new Prisma.Decimal(2000),
+      details: [
+        { accountId: 10n, debit: new Prisma.Decimal(2000), credit: new Prisma.Decimal(0) },
+        { accountId: 40n, debit: new Prisma.Decimal(0), credit: new Prisma.Decimal(2000) },
+      ],
+    });
+    await service.reserveCopiedSettlement(tx as never, user, {
+      advanceId: 19n,
+      documentType: 'AR',
+      documentId: 33n,
+      purpose: CashAdvanceSettlementDocumentPurpose.REFUND,
+    });
+    expect(tx.cashAdvanceSettlementDocument.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ cashAdvanceId: 19n, acknowledgementReceiptId: 33n, purpose: 'REFUND' }),
+    });
   });
 
   it.each(['CV', 'DV'] as const)('reimburses the posted 468.75 payable for a %s release without including withholding', async (type) => {

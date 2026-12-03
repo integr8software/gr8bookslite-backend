@@ -171,6 +171,14 @@ describe('FundLifecycleSyncService spending funds', () => {
     expect(balance.lockFund).toHaveBeenCalledWith(tx, 1n);
   });
 
+  it('says how much of the fund is held in checks not yet cleared when approval is refused (decision 2026-12-02)', async () => {
+    const balance = { lockFund: jest.fn(), getBalance: jest.fn().mockResolvedValue({ availableAmount: 0, unencashedCheckAmount: 2000 }) };
+    const service = new FundLifecycleSyncService(balance as never, {} as never);
+    await expect(service.assertReservationAvailable({} as never, 7, 1n, 1000, 'RF RF000001')).rejects.toThrow(
+      'The fund has only 0.00 available; RF RF000001 needs 1,000.00. 2,000.00 is still in checks not yet encashed; mark them Cleared in Cash and Check Release to make it available.',
+    );
+  });
+
   it.each([FundStatus.SUSPENDED, FundStatus.FOR_CLOSURE, FundStatus.CLOSED, FundStatus.PENDING])('blocks cash release from a %s fund', async (status) => {
     const { tx } = setup({ fundRow: { status } });
     const balance = { lockFund: jest.fn(), getBalance: jest.fn() };

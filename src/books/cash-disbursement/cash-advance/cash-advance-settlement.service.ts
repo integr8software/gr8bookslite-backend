@@ -33,6 +33,9 @@ import { isCashVoucherReleased } from '../cash-voucher/utils/cash-voucher-cash-r
 
 const money = (value: Prisma.Decimal.Value) => new Prisma.Decimal(value).toDecimalPlaces(2);
 const zero = () => money(0);
+/** Cash Advance Type name captured on the CA, used when the Type record was deleted. */
+const snapshotTypeName = (snapshot: Prisma.JsonValue | null) =>
+  snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot) && typeof snapshot.name === 'string' ? snapshot.name : undefined;
 const reimbursementPostingMessage = (partyName: string) =>
   `The posted Journal Voucher credits less than the reimbursement due to ${partyName}. Reconcile the employee payable before reimbursing.`;
 const labelRequestStatus = (status: string) =>
@@ -105,8 +108,19 @@ export class CashAdvanceSettlementService {
           },
         },
         disbursementType: { select: { name: true } },
+        cashAdvanceType: { select: { name: true, advanceAccountId: true } },
       },
     });
+  }
+
+  /** Refunds credit the Cash Advance Type's current Advance Account, falling back to the account saved on the CA. */
+  private refundAccountId(advance: { disbursementAccountId: bigint | null; cashAdvanceType?: { advanceAccountId: bigint | null } | null }) {
+    return advance.cashAdvanceType?.advanceAccountId ?? advance.disbursementAccountId;
+  }
+
+  /** Accounts a refund may credit: the Type's current account, or the CA's saved account (refunds posted before the switch). */
+  private refundAccountIds(advance: { disbursementAccountId: bigint | null; cashAdvanceType?: { advanceAccountId: bigint | null } | null }) {
+    return [this.refundAccountId(advance), advance.disbursementAccountId].filter((id, index, ids): id is bigint => id !== null && ids.indexOf(id) === index);
   }
 
   private async advance(tx: Tx, companyId: number, id: string, user: AuthUser) {
@@ -587,6 +601,7 @@ export class CashAdvanceSettlementService {
           },
         },
         disbursementType: { select: { name: true } },
+        cashAdvanceType: { select: { name: true, advanceAccountId: true } },
       },
       take: 2,
     });
@@ -837,6 +852,7 @@ export class CashAdvanceSettlementService {
       employeePayableAmount?: number;
       disbursementTypeId?: string;
       disbursementTypeName?: string;
+      cashAdvanceTypeName?: string;
       purpose: 'REFUND' | 'REIMBURSEMENT';
     }> = [];
     for (const row of advances) {
@@ -865,7 +881,7 @@ export class CashAdvanceSettlementService {
         continue;
       const payable = query.purpose === 'REIMBURSEMENT' ? await this.employeePayableAccount(this.prisma, advance) : null;
       const payableType = payable?.disbursementType ?? null;
-      const accountId = query.purpose === 'REFUND' ? advance.disbursementAccountId : payable?.accountId;
+      const accountId = query.purpose === 'REFUND' ? this.refundAccountId(advance) : payable?.accountId;
       const account = accountId
         ? await this.prisma.chartAccount.findFirst({
             where: { id: accountId, companyId, deletedAt: null },
@@ -904,12 +920,8 @@ export class CashAdvanceSettlementService {
               projectCode: advance.projectCodeSnapshot ?? null,
               projectName: advance.projectNameSnapshot ?? null,
             }),
-        ...(query.purpose === 'REFUND'
-          ? {
-              disbursementTypeId: advance.disbursementTypeId?.toString(),
-              disbursementTypeName: advance.disbursementType?.name ?? advance.disbursementTypeSnapshot ?? undefined,
-            }
-          : {}),
+        // Refund lines are labelled with the Cash Advance Type, whose account they credit.
+        ...(query.purpose === 'REFUND' ? { cashAdvanceTypeName: advance.cashAdvanceType?.name ?? snapshotTypeName(advance.cashAdvanceTypeSnapshot) } : {}),
         ...(checkSource
           ? {
               journalVoucherNo: checkSource.number,
@@ -1032,10 +1044,11 @@ export class CashAdvanceSettlementService {
       });
       const payableAccountId = input.purpose === Purpose.REIMBURSEMENT ? (await this.employeePayableAccount(tx, advance)).accountId : null;
       if (input.purpose === Purpose.REIMBURSEMENT && !payableAccountId) throw new BadRequestException(MissingEmployeePayableAccountMessage);
-      const accountId = input.purpose === Purpose.REFUND ? advance.disbursementAccountId : payableAccountId;
+      const accountIds = input.purpose === Purpose.REFUND ? this.refundAccountIds(advance) : payableAccountId ? [payableAccountId] : [];
+      const accountId = accountIds[0] ?? null;
       const accountTotal =
         journal?.details
-          .filter((line) => line.accountId === accountId)
+          .filter((line) => line.accountId !== null && accountIds.includes(line.accountId))
           .reduce((sum, line) => sum.plus(input.purpose === Purpose.REFUND ? line.credit : line.debit), zero()) ?? zero();
       if (!accountId || !journal || !accountTotal.eq(amount) || !money(journal.totalDebit).eq(amount) || !money(journal.totalCredit).eq(amount))
         throw new BadRequestException('Settlement journal must post the full amount to the employee advance or payable account.');
@@ -1660,12 +1673,22 @@ export class CashAdvanceSettlementService {
       const advanceAccount = advance.disbursementAccountId;
       const payableAccount = dto.purpose === Purpose.REIMBURSEMENT ? (await this.employeePayableAccount(tx, advance)).accountId : null;
       if (dto.purpose === Purpose.REIMBURSEMENT && !payableAccount) throw new BadRequestException(MissingEmployeePayableAccountMessage);
-      const requiredAccount = dto.purpose === Purpose.REIMBURSEMENT ? payableAccount : advanceAccount;
+      const requiredAccounts =
+        dto.purpose === Purpose.REIMBURSEMENT
+          ? payableAccount
+            ? [payableAccount]
+            : []
+          : dto.purpose === Purpose.REFUND
+            ? this.refundAccountIds(advance)
+            : advanceAccount
+              ? [advanceAccount]
+              : [];
+      const requiredAccount = requiredAccounts[0] ?? null;
       const requiredSide = dto.purpose === Purpose.ADVANCE_RELEASE ? 'debit' : 'credit';
       const actualSide = dto.purpose === Purpose.REIMBURSEMENT ? 'debit' : requiredSide;
       const accountTotal =
         journal?.details
-          .filter((line) => line.accountId === requiredAccount)
+          .filter((line) => line.accountId !== null && requiredAccounts.includes(line.accountId))
           .reduce((sum, line) => sum.plus(actualSide === 'debit' ? line.debit : line.credit), zero()) ?? zero();
       if (
         !requiredAccount ||
