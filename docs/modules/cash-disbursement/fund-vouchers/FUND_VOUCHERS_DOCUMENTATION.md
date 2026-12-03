@@ -48,7 +48,7 @@ Backend modules `src/books/cash-disbursement/petty-cash-replenishment/` and `src
 
 ## Closing
 
-- `FundLifecycleSyncService.syncForVoucher` runs on every CV/DV save, status change, approval and DV check change. For each PCR/RFR the voucher pays, it sums the received lines (CV posted; DV with every check released or cleared, or posted without checks).
+- `FundLifecycleSyncService.syncForVoucher` runs on every CV/DV save, status change, approval, CV cash release change and DV check change. For each PCR/RFR the voucher pays, it sums the received lines (CV posted with its cash released, decision 2026-12-02; DV with every check released or cleared, or posted without checks).
 - Fully received: the replenishment becomes `CLOSED` with `closedAt` = the last receipt time; each source PCV/RF whose amount is covered by closed replenishments becomes `CLOSED` with `closedAt` = the latest of those closings. The fund's balance snapshot is refreshed.
 - When the payment is no longer received (check release undone, voucher cancelled), both reopen to `APPROVED` with `closedAt` cleared.
 

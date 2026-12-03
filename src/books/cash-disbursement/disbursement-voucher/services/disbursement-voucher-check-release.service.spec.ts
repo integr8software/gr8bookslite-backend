@@ -28,7 +28,7 @@ function setup(overrides: Record<string, unknown> = {}, releases: Array<Record<s
     $transaction: jest.fn((callback) => callback(tx)),
   };
   const core = { assertCompanyAccess: jest.fn(), users: jest.fn().mockResolvedValue([{ id: 5, name: 'Cashier' }]) };
-  const settlement = { assertDisbursementVoucherCheckRevertible: jest.fn(), onDisbursementVoucherChecksChanged: jest.fn() };
+  const settlement = { assertDisbursementVoucherCheckRevertible: jest.fn(), onVoucherReleaseChanged: jest.fn() };
   const requestForPayment = { syncForVoucher: jest.fn() };
   return {
     tx,
@@ -105,7 +105,7 @@ describe('DisbursementVoucherCheckReleaseService', () => {
   it('re-runs the Cash Advance release steps after every status change', async () => {
     const { service, settlement } = setup();
     await service.setRelease(user, '41', { checkNo: '000123', status: 'RELEASED', releasedAt: '2026-11-22', releasedTo: 'Ana' });
-    expect(settlement.onDisbursementVoucherChecksChanged).toHaveBeenCalledWith(expect.anything(), user, 41n);
+    expect(settlement.onVoucherReleaseChanged).toHaveBeenCalledWith(expect.anything(), user, 'DV', 41n);
     expect(settlement.assertDisbursementVoucherCheckRevertible).not.toHaveBeenCalled();
   });
 

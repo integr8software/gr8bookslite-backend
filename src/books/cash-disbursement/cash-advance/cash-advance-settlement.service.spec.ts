@@ -1187,6 +1187,32 @@ describe('CashAdvanceSettlementService guards', () => {
     expect(result.amounts.released).toBe('0.00');
   });
 
+  it('lists a posted release CV whose cash is not released, without counting it as released (decision 2026-12-02)', async () => {
+    const { service, tx } = setup();
+    tx.cashVoucher.findMany.mockImplementation(({ where }: { where: { status: unknown } }) =>
+      where.status === 'POSTED'
+        ? Promise.resolve([
+            {
+              id: 51n,
+              transactionNo: 'CV-51',
+              documentDate: new Date('2026-10-04'),
+              status: 'POSTED',
+              amount: new Prisma.Decimal(4000),
+              releasedAt: null,
+              details: [{ referenceId: 'CA:CA-0019', cashAdvanceId: 19n, netPayableAmount: new Prisma.Decimal(4000) }],
+            },
+          ] as never)
+        : Promise.resolve([] as never),
+    );
+
+    const result = await service.summary(user, '19');
+
+    expect(result.awaitingCheckReleaseDocuments).toEqual([
+      { type: 'CV', documentId: '51', number: 'CV-51', documentDate: '2026-10-04T00:00:00.000Z', status: 'POSTED', amount: '4000.00' },
+    ]);
+    expect(result.amounts.released).toBe('0.00');
+  });
+
   it.each([
     ['8000', '0', 'For Refund', '2000.00', '0.00', '0', '0'],
     ['10000', '2000', 'For Reimbursement', '0.00', '2000.00', '0', '0'],

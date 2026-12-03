@@ -106,7 +106,7 @@ export const AccountingSidebarTemplate = [
       link('cash-disbursement-petty-cash-replenishment', 'PCR', 'cashOut'),
       link('cash-disbursement-revolving-fund', 'RF', 'cashOut'),
       link('cash-disbursement-revolving-fund-replenishment', 'RFR', 'cashOut'),
-      link('cash-disbursement-payment-and-check-release', 'CHKR', 'cashOut', 'Payment / Check Release'),
+      link('cash-disbursement-cash-and-check-release', 'CCR', 'cashOut', 'Cash and Check Release'),
       link('cash-disbursement-pcf-rf-count-sheet', 'PRCS', 'cashOut', 'PCF/RF Count Sheet'),
     ],
   },

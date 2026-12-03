@@ -10278,7 +10278,7 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Fund audit trail retrieved."
           }
         },
         "security": [
@@ -14431,7 +14431,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalSubmissionPreviewResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -26327,6 +26334,262 @@
         ]
       }
     },
+    "/api/v1/cash-receipt/bank-deposit": {
+      "get": {
+        "operationId": "BankDepositController_list_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": true,
+            "in": "query",
+            "description": "Active company branch ID.",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bank deposits for the branch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BankDepositResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List bank deposits for a branch",
+        "tags": [
+          "Bank Deposit"
+        ]
+      },
+      "post": {
+        "operationId": "BankDepositController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBankDepositDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Draft bank deposit created and source receipts reserved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankDepositResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a draft bank deposit",
+        "tags": [
+          "Bank Deposit"
+        ]
+      }
+    },
+    "/api/v1/cash-receipt/bank-deposit/available-receipts": {
+      "get": {
+        "operationId": "BankDepositController_available_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": true,
+            "in": "query",
+            "description": "Active company branch ID.",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Eligible, unreserved official and collection receipts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AvailableBankDepositReceiptResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List posted cash receipts available for deposit",
+        "tags": [
+          "Bank Deposit"
+        ]
+      }
+    },
+    "/api/v1/cash-receipt/bank-deposit/banks": {
+      "get": {
+        "operationId": "BankDepositController_banks_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Active company bank accounts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BankDepositBankResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List active company bank accounts",
+        "tags": [
+          "Bank Deposit"
+        ]
+      }
+    },
+    "/api/v1/cash-receipt/bank-deposit/{id}": {
+      "get": {
+        "operationId": "BankDepositController_one_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Bank deposit ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bank deposit with source receipts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankDepositResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a bank deposit",
+        "tags": [
+          "Bank Deposit"
+        ]
+      }
+    },
+    "/api/v1/cash-receipt/bank-deposit/{id}/post": {
+      "patch": {
+        "operationId": "BankDepositController_post_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Bank deposit ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Posted bank deposit with a balanced bank transfer journal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankDepositResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post a draft bank deposit",
+        "tags": [
+          "Bank Deposit"
+        ]
+      }
+    },
+    "/api/v1/cash-receipt/bank-deposit/{id}/cancel": {
+      "patch": {
+        "operationId": "BankDepositController_cancel_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Bank deposit ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cancelled bank deposit; its source receipts are released.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankDepositResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel a draft bank deposit",
+        "tags": [
+          "Bank Deposit"
+        ]
+      }
+    },
     "/api/v1/cash-disbursement/advances-to-suppliers": {
       "get": {
         "operationId": "AdvancesToSuppliersController_findAll_v1",
@@ -27207,6 +27470,86 @@
         ]
       }
     },
+    "/api/v1/cash-disbursement/cash-voucher/{id}/cash-release": {
+      "get": {
+        "operationId": "CashVoucherController_getCashRelease_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashVoucherCashReleaseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get the cash release of a cash voucher",
+        "tags": [
+          "Cash Voucher"
+        ]
+      },
+      "patch": {
+        "operationId": "CashVoucherController_setCashRelease_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCashVoucherCashReleaseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashVoucherCashReleaseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Release, correct or undo the cash release of a posted cash voucher. No journal entry is created.",
+        "tags": [
+          "Cash Voucher"
+        ]
+      }
+    },
     "/api/v1/cash-disbursement/cash-voucher/{id}/view": {
       "post": {
         "operationId": "CashVoucherController_recordView_v1",
@@ -27616,9 +27959,9 @@
         ]
       }
     },
-    "/api/v1/cash-disbursement/payment-and-check-release": {
+    "/api/v1/cash-disbursement/cash-and-check-release": {
       "get": {
-        "operationId": "PaymentAndCheckReleaseController_findAll_v1",
+        "operationId": "CashAndCheckReleaseController_findAll_v1",
         "parameters": [
           {
             "name": "page",
@@ -27645,7 +27988,7 @@
             "name": "search",
             "required": false,
             "in": "query",
-            "description": "Search check number, DV number, payee, bank or linked Cash Advance number.",
+            "description": "Search check number, voucher number, payee, bank, released to or linked Cash Advance number.",
             "schema": {
               "type": "string"
             }
@@ -27665,10 +28008,23 @@
             }
           },
           {
+            "name": "voucherType",
+            "required": false,
+            "in": "query",
+            "description": "CV lists cash only; DV lists checks only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CV",
+                "DV"
+              ]
+            }
+          },
+          {
             "name": "bankName",
             "required": false,
             "in": "query",
-            "description": "Bank name filter (contains).",
+            "description": "Bank name filter (contains). Cash rows have no bank.",
             "schema": {
               "type": "string"
             }
@@ -27677,7 +28033,7 @@
             "name": "startDate",
             "required": false,
             "in": "query",
-            "description": "Check date from (YYYY-MM-DD).",
+            "description": "Date from (YYYY-MM-DD): check date, or document date for cash.",
             "schema": {
               "type": "string"
             }
@@ -27686,7 +28042,7 @@
             "name": "endDate",
             "required": false,
             "in": "query",
-            "description": "Check date to (YYYY-MM-DD).",
+            "description": "Date to (YYYY-MM-DD): check date, or document date for cash.",
             "schema": {
               "type": "string"
             }
@@ -27708,7 +28064,8 @@
               "enum": [
                 "checkDate",
                 "checkNo",
-                "dvNo",
+                "voucherNo",
+                "voucherType",
                 "payee",
                 "bankName",
                 "amount",
@@ -27736,7 +28093,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PaymentAndCheckReleaseListResponseDto"
+                  "$ref": "#/components/schemas/CashAndCheckReleaseListResponseDto"
                 }
               }
             }
@@ -27747,22 +28104,22 @@
             "bearer": []
           }
         ],
-        "summary": "List checks issued by Posted or Closed Disbursement Vouchers with their status",
+        "summary": "List the cash of Posted or Closed Cash Vouchers and the checks of Posted or Closed Disbursement Vouchers with their status",
         "tags": [
-          "Payment And Check Release"
+          "Cash And Check Release"
         ]
       }
     },
-    "/api/v1/cash-disbursement/payment-and-check-release/status": {
+    "/api/v1/cash-disbursement/cash-and-check-release/status": {
       "patch": {
-        "operationId": "PaymentAndCheckReleaseController_setStatus_v1",
+        "operationId": "CashAndCheckReleaseController_setStatus_v1",
         "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SetPaymentAndCheckReleaseStatusDto"
+                "$ref": "#/components/schemas/SetCashAndCheckReleaseStatusDto"
               }
             }
           }
@@ -27773,7 +28130,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PaymentAndCheckReleaseRecordDto"
+                  "$ref": "#/components/schemas/CashAndCheckReleaseRecordDto"
                 }
               }
             }
@@ -27784,9 +28141,9 @@
             "bearer": []
           }
         ],
-        "summary": "Release, clear, cancel or unrelease one check",
+        "summary": "Release or unrelease the cash of a Cash Voucher, or release, clear, cancel or unrelease one check",
         "tags": [
-          "Payment And Check Release"
+          "Cash And Check Release"
         ]
       }
     },
@@ -47612,7 +47969,7 @@
               }
             ]
           },
-          "cashOverShortAccount": {
+          "cashOverAccount": {
             "nullable": true,
             "description": "Credited when a count sheet overage is recognized",
             "type": "object",
@@ -47622,8 +47979,30 @@
               }
             ]
           },
+          "cashShortAccount": {
+            "nullable": true,
+            "description": "Expense account debited for shortage write-offs",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundMaintenanceAccountResponseDto"
+              }
+            ]
+          },
+          "cashOverShortAccount": {
+            "nullable": true,
+            "deprecated": true,
+            "description": "Legacy alias for cashOverAccount",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundMaintenanceAccountResponseDto"
+              }
+            ]
+          },
           "project": {
             "nullable": true,
+            "description": "Copied to documents that pick the fund",
             "type": "object",
             "allOf": [
               {
@@ -47720,6 +48099,8 @@
           "custodian",
           "responsibilityCenter",
           "fundAccount",
+          "cashOverAccount",
+          "cashShortAccount",
           "cashOverShortAccount",
           "project",
           "remarks",
@@ -47899,13 +48280,44 @@
               }
             ]
           },
-          "cashOverShortAccount": {
+          "cashOverAccount": {
             "nullable": true,
             "description": "Credited when a count sheet overage is recognized",
             "type": "object",
             "allOf": [
               {
                 "$ref": "#/components/schemas/FundMaintenanceAccountResponseDto"
+              }
+            ]
+          },
+          "cashShortAccount": {
+            "nullable": true,
+            "description": "Expense account debited for shortage write-offs",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundMaintenanceAccountResponseDto"
+              }
+            ]
+          },
+          "cashOverShortAccount": {
+            "nullable": true,
+            "deprecated": true,
+            "description": "Legacy alias for cashOverAccount",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundMaintenanceAccountResponseDto"
+              }
+            ]
+          },
+          "project": {
+            "nullable": true,
+            "description": "Copied to documents that pick the fund",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundMaintenanceCodeNameResponseDto"
               }
             ]
           }
@@ -47922,7 +48334,10 @@
           "custodian",
           "responsibilityCenter",
           "fundAccount",
-          "cashOverShortAccount"
+          "cashOverAccount",
+          "cashShortAccount",
+          "cashOverShortAccount",
+          "project"
         ]
       },
       "FundMaintenanceOptionsResponseDto": {
@@ -48695,10 +49110,21 @@
             "type": "string",
             "description": "Posting chart account debited when the fund is established"
           },
+          "cashOverAccountId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Revenue posting account credited when a count sheet overage is recognized; empty clears it"
+          },
+          "cashShortAccountId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Expense posting account used for shortage write-offs; empty clears it"
+          },
           "cashOverShortAccountId": {
             "type": "string",
             "nullable": true,
-            "description": "Revenue or expense posting account credited when a count sheet overage is recognized; empty clears it"
+            "deprecated": true,
+            "description": "Legacy alias for cashOverAccountId"
           },
           "remarks": {
             "type": "string",
@@ -48774,10 +49200,21 @@
             "type": "string",
             "description": "Posting chart account debited when the fund is established"
           },
+          "cashOverAccountId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Revenue posting account credited when a count sheet overage is recognized; empty clears it"
+          },
+          "cashShortAccountId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Expense posting account used for shortage write-offs; empty clears it"
+          },
           "cashOverShortAccountId": {
             "type": "string",
             "nullable": true,
-            "description": "Revenue or expense posting account credited when a count sheet overage is recognized; empty clears it"
+            "deprecated": true,
+            "description": "Legacy alias for cashOverAccountId"
           },
           "remarks": {
             "type": "string",
@@ -53175,6 +53612,94 @@
         },
         "required": [
           "transactions"
+        ]
+      },
+      "ApprovalSubmissionApproverResponseDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "sequence": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "sequence",
+          "name"
+        ]
+      },
+      "ApprovalSubmissionPreviewResponseDto": {
+        "type": "object",
+        "properties": {
+          "requiresApproval": {
+            "type": "boolean"
+          },
+          "isSequential": {
+            "type": "boolean"
+          },
+          "approvers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalSubmissionApproverResponseDto"
+            }
+          },
+          "nextApprover": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalSubmissionApproverResponseDto"
+              }
+            ]
+          },
+          "finalApprover": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalSubmissionApproverResponseDto"
+              }
+            ]
+          },
+          "userIsApprover": {
+            "type": "boolean"
+          },
+          "userIsNextApprover": {
+            "type": "boolean"
+          },
+          "userIsFinalApprover": {
+            "type": "boolean"
+          },
+          "canSelfApprove": {
+            "type": "boolean",
+            "description": "The saving user is the next approver and can record the approval right after saving."
+          },
+          "completesOnSave": {
+            "type": "boolean",
+            "description": "Saving completes the approval because the saving user is the only remaining approver."
+          },
+          "amountEntryRequired": {
+            "type": "boolean",
+            "description": "Cash Advance approval needs Approved Amounts entered in Approval Management."
+          }
+        },
+        "required": [
+          "requiresApproval",
+          "isSequential",
+          "approvers",
+          "nextApprover",
+          "finalApprover",
+          "userIsApprover",
+          "userIsNextApprover",
+          "userIsFinalApprover",
+          "canSelfApprove",
+          "completesOnSave",
+          "amountEntryRequired"
         ]
       },
       "ApprovalTransactionAuditEventResponseDto": {
@@ -71045,6 +71570,253 @@
           "status"
         ]
       },
+      "BankDepositItemResponseDto": {
+        "type": "object",
+        "properties": {
+          "sourceType": {
+            "enum": [
+              "OR",
+              "CR"
+            ],
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "sourceNo": {
+            "type": "string"
+          },
+          "sourceAccountId": {
+            "type": "string"
+          },
+          "sourceAccountCode": {
+            "type": "string"
+          },
+          "sourceAccountTitle": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "sourceType",
+          "sourceId",
+          "sourceNo",
+          "sourceAccountId",
+          "sourceAccountCode",
+          "sourceAccountTitle",
+          "amount"
+        ]
+      },
+      "BankDepositResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "depositNo": {
+            "type": "string"
+          },
+          "depositDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "bankAccountId": {
+            "type": "string"
+          },
+          "bankName": {
+            "type": "string"
+          },
+          "bankAccountNo": {
+            "type": "string"
+          },
+          "bankAccountCode": {
+            "type": "string"
+          },
+          "bankAccountTitle": {
+            "type": "string"
+          },
+          "depositSlipNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "currencyCode": {
+            "type": "string"
+          },
+          "totalAmount": {
+            "type": "number"
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "POSTED",
+              "CANCELLED"
+            ]
+          },
+          "branchUnitId": {
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BankDepositItemResponseDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "depositNo",
+          "depositDate",
+          "bankAccountId",
+          "bankName",
+          "bankAccountNo",
+          "bankAccountCode",
+          "bankAccountTitle",
+          "currencyCode",
+          "totalAmount",
+          "status",
+          "branchUnitId",
+          "createdAt",
+          "items"
+        ]
+      },
+      "AvailableBankDepositReceiptResponseDto": {
+        "type": "object",
+        "properties": {
+          "sourceType": {
+            "enum": [
+              "OR",
+              "CR"
+            ],
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "sourceNo": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "party": {
+            "type": "string"
+          },
+          "currencyCode": {
+            "type": "string"
+          },
+          "exchangeRate": {
+            "type": "number"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "sourceAccountId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sourceType",
+          "sourceId",
+          "sourceNo",
+          "date",
+          "party",
+          "currencyCode",
+          "exchangeRate",
+          "amount",
+          "sourceAccountId"
+        ]
+      },
+      "BankDepositBankResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Bank account ID as a decimal string."
+          },
+          "bankName": {
+            "type": "string"
+          },
+          "accountNumber": {
+            "type": "string"
+          },
+          "currencyCode": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "bankName",
+          "accountNumber"
+        ]
+      },
+      "BankDepositSourceDto": {
+        "type": "object",
+        "properties": {
+          "sourceType": {
+            "enum": [
+              "OR",
+              "CR"
+            ],
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sourceType",
+          "sourceId"
+        ]
+      },
+      "CreateBankDepositDto": {
+        "type": "object",
+        "properties": {
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "depositDate": {
+            "type": "string"
+          },
+          "bankAccountId": {
+            "type": "string"
+          },
+          "depositSlipNo": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "remarks": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "sources": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BankDepositSourceDto"
+            }
+          }
+        },
+        "required": [
+          "branchUnitId",
+          "depositDate",
+          "bankAccountId",
+          "sources"
+        ]
+      },
       "AdvanceToSupplierResponseDto": {
         "type": "object",
         "properties": {
@@ -72464,6 +73236,109 @@
           "defaultCashAccount"
         ]
       },
+      "CashVoucherCashReleaseDto": {
+        "type": "object",
+        "properties": {
+          "cvId": {
+            "type": "string"
+          },
+          "cvNo": {
+            "type": "string"
+          },
+          "payee": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "canRelease": {
+            "type": "boolean",
+            "description": "True when the CV is Posted or Closed and the user has Cash Voucher Update permission."
+          },
+          "releaseStatus": {
+            "enum": [
+              "UNRELEASED",
+              "RELEASED"
+            ],
+            "type": "string"
+          },
+          "allowedStatuses": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "UNRELEASED",
+                "RELEASED"
+              ]
+            },
+            "description": "Statuses the cash can change to."
+          },
+          "releasedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "releasedTo": {
+            "type": "string",
+            "nullable": true
+          },
+          "releasedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastCorrectionReason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "cvId",
+          "cvNo",
+          "payee",
+          "amount",
+          "canRelease",
+          "releaseStatus",
+          "allowedStatuses"
+        ]
+      },
+      "SetCashVoucherCashReleaseDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "UNRELEASED",
+              "RELEASED"
+            ],
+            "type": "string",
+            "description": "RELEASED records or corrects the cash release; UNRELEASED undoes it (correction, needs a reason)."
+          },
+          "releasedAt": {
+            "type": "string",
+            "description": "Release date and time (ISO; without an offset it is Manila time, a date alone means 00:00). Required when status is RELEASED.",
+            "example": "2026-12-02T14:00:00+08:00"
+          },
+          "releasedTo": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Person the cash was released to. Required when status is RELEASED."
+          },
+          "remarks": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "correctionReason": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Required when changing or undoing a cash release."
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
       "CashVoucherSingleResponseDto": {
         "type": "object",
         "properties": {
@@ -73323,35 +74198,49 @@
           "status"
         ]
       },
-      "PaymentAndCheckReleaseRecordDto": {
+      "CashAndCheckReleaseRecordDto": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
-            "description": "Row key: DV ID and check number."
+            "description": "Row key: CV:<id> for cash, DV:<id>:<check number> for a check."
           },
-          "dvId": {
+          "voucherType": {
+            "enum": [
+              "CV",
+              "DV"
+            ],
             "type": "string"
           },
-          "dvNo": {
+          "voucherId": {
             "type": "string"
           },
-          "dvStatus": {
+          "voucherNo": {
+            "type": "string"
+          },
+          "voucherStatus": {
             "type": "string"
           },
           "branchUnitId": {
             "type": "number",
             "nullable": true
           },
+          "documentDate": {
+            "type": "string",
+            "description": "Voucher document date (YYYY-MM-DD)."
+          },
           "checkNo": {
-            "type": "string"
+            "type": "string",
+            "description": "Check number; empty for cash."
           },
           "checkDate": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "description": "Check date; null for cash."
           },
           "bankName": {
-            "type": "string"
+            "type": "string",
+            "description": "Bank name; empty for cash."
           },
           "payee": {
             "type": "string"
@@ -73405,7 +74294,7 @@
             "nullable": true
           },
           "cashAdvanceNos": {
-            "description": "Cash Advances released or settled by this DV.",
+            "description": "Cash Advances released or settled by this voucher.",
             "type": "array",
             "items": {
               "type": "string"
@@ -73414,9 +74303,11 @@
         },
         "required": [
           "id",
-          "dvId",
-          "dvNo",
-          "dvStatus",
+          "voucherType",
+          "voucherId",
+          "voucherNo",
+          "voucherStatus",
+          "documentDate",
           "checkNo",
           "bankName",
           "payee",
@@ -73426,7 +74317,7 @@
           "cashAdvanceNos"
         ]
       },
-      "PaymentAndCheckReleasePaginationDto": {
+      "CashAndCheckReleasePaginationDto": {
         "type": "object",
         "properties": {
           "page": {
@@ -73449,7 +74340,7 @@
           "totalPages"
         ]
       },
-      "PaymentAndCheckReleaseStatusCountsDto": {
+      "CashAndCheckReleaseStatusCountsDto": {
         "type": "object",
         "properties": {
           "UNRELEASED": {
@@ -73472,23 +74363,23 @@
           "CANCELLED"
         ]
       },
-      "PaymentAndCheckReleaseListResponseDto": {
+      "CashAndCheckReleaseListResponseDto": {
         "type": "object",
         "properties": {
           "records": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PaymentAndCheckReleaseRecordDto"
+              "$ref": "#/components/schemas/CashAndCheckReleaseRecordDto"
             }
           },
           "pagination": {
-            "$ref": "#/components/schemas/PaymentAndCheckReleasePaginationDto"
+            "$ref": "#/components/schemas/CashAndCheckReleasePaginationDto"
           },
           "statusCounts": {
-            "description": "Check counts per status for the current filters (ignoring the status filter).",
+            "description": "Row counts per status for the current filters (ignoring the status filter).",
             "allOf": [
               {
-                "$ref": "#/components/schemas/PaymentAndCheckReleaseStatusCountsDto"
+                "$ref": "#/components/schemas/CashAndCheckReleaseStatusCountsDto"
               }
             ]
           }
@@ -73499,13 +74390,24 @@
           "statusCounts"
         ]
       },
-      "SetPaymentAndCheckReleaseStatusDto": {
+      "SetCashAndCheckReleaseStatusDto": {
         "type": "object",
         "properties": {
+          "voucherType": {
+            "enum": [
+              "CV",
+              "DV"
+            ],
+            "type": "string"
+          },
+          "voucherId": {
+            "type": "string",
+            "description": "Cash Voucher or Disbursement Voucher ID."
+          },
           "checkNo": {
             "type": "string",
             "maxLength": 80,
-            "description": "Check number on this Disbursement Voucher.",
+            "description": "Check number on the Disbursement Voucher. Required for DV; ignored for CV.",
             "example": "000123"
           },
           "status": {
@@ -73516,22 +74418,21 @@
               "CANCELLED"
             ],
             "type": "string",
-            "description": "RELEASED records a release; CLEARED marks a released check as encashed; CANCELLED voids the check; UNRELEASED undoes a release (correction). CLEARED and CANCELLED are final."
+            "description": "RELEASED records or corrects a release; UNRELEASED undoes it (correction). Checks only: CLEARED marks a released check as encashed; CANCELLED voids the check."
           },
           "releasedAt": {
             "type": "string",
             "description": "Release date and time (ISO; without an offset it is Manila time, a date alone means 00:00). Required when status is RELEASED.",
-            "example": "2026-11-22T14:00:00+08:00"
+            "example": "2026-12-02T14:00:00+08:00"
           },
           "clearedAt": {
             "type": "string",
-            "description": "Date and time the check cleared at the bank (same format). Required when status is CLEARED.",
-            "example": "2026-11-25T09:00:00+08:00"
+            "description": "Date and time the check cleared at the bank (same format). Required when status is CLEARED."
           },
           "releasedTo": {
             "type": "string",
             "maxLength": 255,
-            "description": "Person the check was released to. Required when status is RELEASED."
+            "description": "Person the cash or check was released to. Required when status is RELEASED."
           },
           "remarks": {
             "type": "string",
@@ -73540,17 +74441,13 @@
           "correctionReason": {
             "type": "string",
             "maxLength": 500,
-            "description": "Required when undoing or cancelling a check that is already released, and when cancelling any check."
-          },
-          "dvId": {
-            "type": "string",
-            "description": "Disbursement Voucher ID that issued the check."
+            "description": "Required when changing or undoing a release, and when cancelling a check."
           }
         },
         "required": [
-          "checkNo",
-          "status",
-          "dvId"
+          "voucherType",
+          "voucherId",
+          "status"
         ]
       },
       "DisbursementVoucherDetailResponseDto": {
@@ -78954,6 +79851,12 @@
             "type": "string",
             "description": "Document date in YYYY-MM-DD format",
             "example": "2026-09-07"
+          },
+          "fundId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fund the voucher is paid from",
+            "example": "1"
           },
           "partyId": {
             "type": "string",

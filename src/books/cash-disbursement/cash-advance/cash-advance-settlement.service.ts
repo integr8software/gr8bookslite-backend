@@ -29,6 +29,7 @@ import {
   DisbursementVoucherCheckReleaseSelect,
   getDisbursementVoucherCheckReleaseState,
 } from '../disbursement-voucher/utils/disbursement-voucher-check-status.util';
+import { isCashVoucherReleased } from '../cash-voucher/utils/cash-voucher-cash-release.util';
 
 const money = (value: Prisma.Decimal.Value) => new Prisma.Decimal(value).toDecimalPlaces(2);
 const zero = () => money(0);
@@ -168,7 +169,7 @@ export class CashAdvanceSettlementService {
           link.documentType === 'CV'
             ? await tx.cashVoucher.findFirst({
                 where: { id: link.documentId, companyId, deletedAt: null },
-                select: { transactionNo: true, documentDate: true, status: true, amount: true, partyId: true, branchUnitId: true },
+                select: { transactionNo: true, documentDate: true, status: true, amount: true, partyId: true, branchUnitId: true, releasedAt: true },
               })
             : link.documentType === 'DV'
               ? disbursementVoucher
@@ -191,9 +192,11 @@ export class CashAdvanceSettlementService {
           include: { details: true },
         });
         const amount = doc ? ('amount' in doc ? doc.amount : doc.grossAmount) : zero();
-        // A DV that issued checks moves the Cash Advance only after every check is released (RELEASED or CLEARED).
+        // A DV that issued checks moves the Cash Advance only after every check is released (RELEASED or CLEARED);
+        // a CV only after its cash is released (decision 2026-12-02).
         const checkState = disbursementVoucher ? getDisbursementVoucherCheckReleaseState(disbursementVoucher) : null;
-        const awaitingCheckRelease = Boolean(doc?.status === 'POSTED' && checkState && !checkState.allReleased);
+        const cashUnreleased = Boolean(doc && 'releasedAt' in doc && !isCashVoucherReleased(doc));
+        const awaitingCheckRelease = Boolean(doc?.status === 'POSTED' && ((checkState && !checkState.allReleased) || cashUnreleased));
         const effective = Boolean(
           doc &&
           doc.status === 'POSTED' &&
@@ -269,10 +272,11 @@ export class CashAdvanceSettlementService {
         include: { details: true, checkReleases: true },
       }),
     ]);
-    // Posted release DVs whose checks are not all released yet: not a release, and not an unlinked source either.
-    // Amount is this CA's share, so the release tracker can show the DV and hold its amount back.
+    // Posted release DVs whose checks are not all released yet, and posted release CVs whose cash is not released:
+    // not a release, and not an unlinked source either.
+    // Amount is this CA's share, so the release tracker can show the voucher and hold its amount back.
     const awaitingCheckReleaseDocuments: {
-      type: 'DV';
+      type: 'CV' | 'DV';
       documentId: string;
       number: string | null;
       documentDate: Date | null;
@@ -298,9 +302,9 @@ export class CashAdvanceSettlementService {
     ]) {
       const key = `${type}:${voucher.id}`;
       if (linkedDocumentKeys.has(key)) continue;
-      if ('checkReleases' in voucher && !getDisbursementVoucherCheckReleaseState(voucher).allReleased) {
+      if ('checkReleases' in voucher ? !getDisbursementVoucherCheckReleaseState(voucher).allReleased : !isCashVoucherReleased(voucher)) {
         awaitingCheckReleaseDocuments.push({
-          type: 'DV',
+          type,
           documentId: voucher.id.toString(),
           number: voucher.transactionNo,
           documentDate: voucher.documentDate,
@@ -489,7 +493,7 @@ export class CashAdvanceSettlementService {
     for (const document of documents) {
       if (document.awaitingCheckRelease && document.purpose === Purpose.ADVANCE_RELEASE)
         awaitingCheckReleaseDocuments.push({
-          type: 'DV',
+          type: document.type === 'CV' ? 'CV' : 'DV',
           documentId: document.documentId,
           number: document.number,
           documentDate: document.documentDate,
@@ -605,8 +609,10 @@ export class CashAdvanceSettlementService {
       (document) => document.type === type && document.documentId === sourceId.toString() && document.purpose === Purpose.ADVANCE_RELEASE && document.effective,
     );
     if (!release) {
-      // Posted release DV whose checks are not all released: known source, nothing to liquidate yet.
-      const awaitingCheckRelease = type === 'DV' && state.awaitingCheckReleaseDocuments.some((document) => document.documentId === sourceId.toString());
+      // Posted release voucher whose cash or checks are not all released: known source, nothing to liquidate yet.
+      const awaitingCheckRelease = state.awaitingCheckReleaseDocuments.some(
+        (document) => document.type === type && document.documentId === sourceId.toString(),
+      );
       if (!awaitingCheckRelease) return null;
       return {
         cashAdvanceId: advance.id.toString(),
@@ -1119,7 +1125,7 @@ export class CashAdvanceSettlementService {
         : null;
     const voucher =
       documentType === 'CV'
-        ? await tx.cashVoucher.findUnique({ where: { id: documentId }, select: { status: true, postedAt: true, updatedAt: true } })
+        ? await tx.cashVoucher.findUnique({ where: { id: documentId }, select: { status: true, postedAt: true, updatedAt: true, releasedAt: true } })
         : disbursementVoucher;
     if (!voucher) return;
     const allocations =
@@ -1128,12 +1134,13 @@ export class CashAdvanceSettlementService {
         : await tx.disbursementVoucherDetail.findMany({ where: { cashAdvanceId: { not: null }, dvId: documentId }, select: { cashAdvanceId: true } });
     const advanceIds = [...new Set(allocations.flatMap((allocation) => (allocation.cashAdvanceId ? [allocation.cashAdvanceId] : [])))];
     const checkState = disbursementVoucher ? getDisbursementVoucherCheckReleaseState(disbursementVoucher) : null;
-    if (voucher.status !== 'POSTED' || (checkState && !checkState.allReleased)) {
-      // This voucher no longer releases cash (cancelled, or a check release was undone).
+    const cashReleasedAt = 'releasedAt' in voucher ? voucher.releasedAt : undefined;
+    if (voucher.status !== 'POSTED' || (checkState && !checkState.allReleased) || cashReleasedAt === null) {
+      // This voucher no longer releases cash (cancelled, or a cash or check release was undone).
       await this.clearReleaseStampsWithoutRelease(tx, advanceIds);
       return;
     }
-    const releasedAt = checkState?.lastReleasedAt ?? voucher.postedAt ?? voucher.updatedAt ?? new Date();
+    const releasedAt = checkState?.lastReleasedAt ?? cashReleasedAt ?? voucher.postedAt ?? voucher.updatedAt ?? new Date();
     for (const advanceId of advanceIds) {
       const advance = await tx.cashAdvance.findFirst({
         where: { id: advanceId, releasedAt: null },
@@ -1181,17 +1188,20 @@ export class CashAdvanceSettlementService {
   }
 
   /**
-   * Re-runs the Cash Advance release and settlement steps after a check on a DV changes status.
-   * Releasing the last check of a release DV stamps the release date; releasing the last check of a
-   * reimbursement or refund DV can complete the settlement (auto close).
+   * Re-runs the Cash Advance release and settlement steps after the cash of a CV or a check of a DV changes status.
+   * Releasing the cash or the last check of a release voucher stamps the release date; releasing it on a
+   * reimbursement or refund voucher can complete the settlement (auto close).
    */
-  async onDisbursementVoucherChecksChanged(tx: Prisma.TransactionClient, user: AuthUser, dvId: bigint) {
-    const voucher = await tx.disbursementVoucher.findUnique({ where: { id: dvId }, select: { companyId: true, status: true } });
-    if (!voucher || voucher.status !== DisbursementVoucherStatus.POSTED) return;
-    const link = await tx.cashAdvanceSettlementDocument.findUnique({ where: { disbursementVoucherId: dvId } });
+  async onVoucherReleaseChanged(tx: Prisma.TransactionClient, user: AuthUser, type: 'CV' | 'DV', id: bigint) {
+    const voucher =
+      type === 'CV'
+        ? await tx.cashVoucher.findUnique({ where: { id }, select: { companyId: true, status: true } })
+        : await tx.disbursementVoucher.findUnique({ where: { id }, select: { companyId: true, status: true } });
+    if (!voucher || voucher.status !== 'POSTED') return;
+    const link = await tx.cashAdvanceSettlementDocument.findUnique({ where: type === 'CV' ? { cashVoucherId: id } : { disbursementVoucherId: id } });
     const isSettlementPayment = link?.purpose === Purpose.REIMBURSEMENT || link?.purpose === Purpose.REFUND;
-    if (!isSettlementPayment) await this.stampReleaseDueDates(tx, 'DV', dvId);
-    const advanceIds = link ? [link.cashAdvanceId] : (await this.findReleaseAdvances(tx, voucher.companyId, 'DV', dvId)).map((advance) => advance.id);
+    if (!isSettlementPayment) await this.stampReleaseDueDates(tx, type, id);
+    const advanceIds = link ? [link.cashAdvanceId] : (await this.findReleaseAdvances(tx, voucher.companyId, type, id)).map((advance) => advance.id);
     for (const advanceId of advanceIds) {
       await this.lockAdvanceForSettlement(tx, advanceId);
       const advance = await this.findAdvance(tx, voucher.companyId, advanceId);

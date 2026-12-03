@@ -118,6 +118,9 @@ export type FundSourceInput = {
  * The voucher's approval is the authorization; the fund becomes ACTIVE once the custodian receives the money
  * (CV posted, or every DV check released).
  */
+/** Money in messages, as the screens show it (e.g. 20,000.00). */
+const formatMoney = (value: number) => value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 @Injectable()
 export class FundLifecycleSyncService {
   constructor(
@@ -422,7 +425,7 @@ export class FundLifecycleSyncService {
     await this.fundBalance.lockFund(tx, fundId);
     const balance = await this.fundBalance.getBalance(companyId, fundId, { client: tx });
     if (roundMoney(amount) > balance.availableAmount) {
-      throw new BadRequestException(`The fund has only ${balance.availableAmount.toFixed(2)} available; ${label} needs ${roundMoney(amount).toFixed(2)}.`);
+      throw new BadRequestException(`The fund has only ${formatMoney(balance.availableAmount)} available; ${label} needs ${formatMoney(roundMoney(amount))}.`);
     }
   }
 
@@ -448,8 +451,8 @@ export class FundLifecycleSyncService {
     // A check the custodian holds is not cash until it is encashed (decision 2026-12-02).
     const cashOnHand = roundMoney(balance.expectedCashAmount - balance.unencashedCheckAmount);
     if (amount > cashOnHand) {
-      const held = balance.unencashedCheckAmount > 0 ? ` (${balance.unencashedCheckAmount.toFixed(2)} is still in checks not yet encashed)` : '';
-      throw new BadRequestException(`The fund has only ${cashOnHand.toFixed(2)} cash on hand${held}; this voucher needs ${amount.toFixed(2)}.`);
+      const held = balance.unencashedCheckAmount > 0 ? ` (${formatMoney(balance.unencashedCheckAmount)} is still in checks not yet encashed)` : '';
+      throw new BadRequestException(`The fund has only ${formatMoney(cashOnHand)} cash on hand${held}; this voucher needs ${formatMoney(amount)}.`);
     }
   }
 
@@ -593,12 +596,12 @@ export class FundLifecycleSyncService {
         throw new BadRequestException(`Replenish or cancel every outstanding voucher of fund ${fund.fundCode} before returning its cash.`);
       }
       if (amount !== before(balance.expectedCashAmount)) {
-        throw new BadRequestException(`The closure return must be the fund's full expected cash (${before(balance.expectedCashAmount).toFixed(2)}).`);
+        throw new BadRequestException(`The closure return must be the fund's full expected cash (${formatMoney(before(balance.expectedCashAmount))}).`);
       }
       return;
     }
     if (roundMoney(amount + otherPending) > before(balance.availableAmount)) {
-      throw new BadRequestException(`The fund has only ${before(balance.availableAmount).toFixed(2)} available; this return needs ${amount.toFixed(2)}.`);
+      throw new BadRequestException(`The fund has only ${formatMoney(before(balance.availableAmount))} available; this return needs ${formatMoney(amount)}.`);
     }
     if (roundMoney(amount + otherPending) >= before(balance.authorizedAmount)) {
       throw new BadRequestException('A fund decrease cannot return the whole allocation. Close the fund instead.');
@@ -626,7 +629,7 @@ export class FundLifecycleSyncService {
         currencyCode: true,
         countedAt: true,
         retainedExcessAmount: true,
-        fund: { select: { fundAccountId: true, fundCode: true, cashOverShortAccountId: true } },
+        fund: { select: { fundAccountId: true, fundCode: true, cashOverAccountId: true, cashShortAccountId: true } },
       },
     });
     if (!sheet) throw new BadRequestException('Select a valid count sheet.');
@@ -649,13 +652,20 @@ export class FundLifecycleSyncService {
       settlement.documents.filter((doc) => doc.status === 'POSTED').reduce((total, doc) => total + Math.max(0, direction * doc.amount), 0),
     );
     const label = sheet.countResult === 'SHORTAGE' ? 'shortage' : 'overage';
-    // Decision 2026-12-02: a genuine overage is recognized as Dr Fund / Cr the fund's configured Cash Over and Short account.
+    // Decision 2026-12-02: a genuine overage is recognized as Dr Fund / Cr the fund's configured Cash Over account.
     if (direction > 0 && self.amount > 0) {
-      const accountId = sheet.fund.cashOverShortAccountId;
-      if (!accountId) throw new BadRequestException(`Set the Cash Over and Short account of fund ${sheet.fund.fundCode} before recognizing an overage.`);
+      const accountId = sheet.fund.cashOverAccountId;
+      if (!accountId) throw new BadRequestException(`Set the Cash Over account of fund ${sheet.fund.fundCode} before recognizing an overage.`);
       const effects = await this.fundBalance.documentAccountEffects(tx, document.companyId, accountId, [{ type, id: documentId }]);
       if (roundMoney(-(effects.get(`${type}:${documentId.toString()}`) ?? 0)) < self.amount) {
-        throw new BadRequestException(`An overage of count sheet ${sheet.sheetNo} must credit the fund's Cash Over and Short account.`);
+        throw new BadRequestException(`An overage of count sheet ${sheet.sheetNo} must credit the fund's Cash Over account.`);
+      }
+    }
+    // Existing funds without a Cash Short setting retain manual write-off account selection.
+    if (direction < 0 && self.amount < 0 && sheet.fund.cashShortAccountId) {
+      const effects = await this.fundBalance.documentAccountEffects(tx, document.companyId, sheet.fund.cashShortAccountId, [{ type, id: documentId }]);
+      if (roundMoney(effects.get(`${type}:${documentId.toString()}`) ?? 0) < -self.amount) {
+        throw new BadRequestException(`A shortage of count sheet ${sheet.sheetNo} must debit the fund's Cash Short account.`);
       }
     }
     // A later approved count already carries this sheet's unsettled variance: writing it off here as well would adjust the fund twice.
@@ -674,16 +684,18 @@ export class FundLifecycleSyncService {
       if (newer) throw new BadRequestException(`Count sheet ${sheet.sheetNo} is superseded by count sheet ${newer.sheetNo}: settle the latest count instead.`);
     }
     if (resolving > settlement.varianceAmount) {
-      throw new BadRequestException(`The settlements of count sheet ${sheet.sheetNo} exceed its ${settlement.varianceAmount.toFixed(2)} ${label}.`);
+      throw new BadRequestException(`The settlements of count sheet ${sheet.sheetNo} exceed its ${formatMoney(settlement.varianceAmount)} ${label}.`);
     }
     // Retained excess became part of the allocation, so it can no longer be returned as excess.
     const retained = direction > 0 ? roundMoney(Number(sheet.retainedExcessAmount ?? 0)) : 0;
     const restorationLimit = roundMoney((direction * self.amount < 0 ? postedResolving : resolving) - retained);
     if (reversing > restorationLimit) {
+      // What other live documents left for this one, so the message says what can still be entered.
+      const remaining = Math.max(0, roundMoney(restorationLimit - (reversing - Math.max(0, -direction * self.amount))));
       throw new BadRequestException(
         sheet.countResult === 'SHORTAGE'
-          ? `Cash restored to the fund cannot exceed the ${restorationLimit.toFixed(2)} shortage already settled.`
-          : `Excess returned from the fund cannot exceed the ${restorationLimit.toFixed(2)} overage already recognized and not retained.`,
+          ? `Cash restored to the fund cannot exceed the ${formatMoney(restorationLimit)} shortage already settled; only ${formatMoney(remaining)} can still be restored.`
+          : `Excess returned from the fund cannot exceed the ${formatMoney(restorationLimit)} overage already recognized and not retained; only ${formatMoney(remaining)} can still be returned.`,
       );
     }
   }

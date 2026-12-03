@@ -183,7 +183,7 @@ export class DisbursementVoucherCheckReleaseService {
           client: tx,
         },
       );
-      await this.cashAdvanceSettlement.onDisbursementVoucherChecksChanged(tx, user, dvId);
+      await this.cashAdvanceSettlement.onVoucherReleaseChanged(tx, user, 'DV', dvId);
       // A fund payment is received once every check is released; undoing a release can return the fund to Pending.
       await this.fundLifecycle.syncForVoucher(tx, user, 'DV', dvId);
       // A Request for Payment closes once every check of its paying DV is released; undoing a release reopens it.

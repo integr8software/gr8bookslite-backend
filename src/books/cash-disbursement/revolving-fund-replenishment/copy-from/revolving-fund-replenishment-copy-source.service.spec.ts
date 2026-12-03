@@ -1,6 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
 import { FundOpeningItemSource, RevolvingFundReplenishmentStatus } from '#gr8neo/prisma/books';
-import { RevolvingFundReplenishmentCopySourceService, type ValidateCopiedVoucherDetailsInput } from './revolving-fund-replenishment-copy-source.service';
+import {
+  isRecognizedReplenishmentLine,
+  RevolvingFundReplenishmentCopySourceService,
+  type ValidateCopiedVoucherDetailsInput,
+} from './revolving-fund-replenishment-copy-source.service';
 
 jest.mock('../../cash-voucher/voucher-line-consumption.util', () => ({
   ...jest.requireActual('../../cash-voucher/voucher-line-consumption.util'),
@@ -121,5 +125,17 @@ describe('RevolvingFundReplenishmentCopySourceService.validateCopiedDetails', ()
     await expect(
       validate(input({ details: lines({ revolvingFundReplenishmentId: '5', grossAmount: 500, netPayableAmount: 500, accountId: '21' }) })),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('isRecognizedReplenishmentLine', () => {
+  // A recognized line must not get the source voucher expense type back: the payment would book the expense twice.
+  it('is true for a fund-account line with no expense type', () => {
+    expect(isRecognizedReplenishmentLine({ disbursementTypeId: null, disbursementAccountId: 304n })).toBe(true);
+  });
+
+  it('is false for an expense line or a legacy line with neither id', () => {
+    expect(isRecognizedReplenishmentLine({ disbursementTypeId: 7n, disbursementAccountId: 161n })).toBe(false);
+    expect(isRecognizedReplenishmentLine({ disbursementTypeId: null, disbursementAccountId: null })).toBe(false);
   });
 });

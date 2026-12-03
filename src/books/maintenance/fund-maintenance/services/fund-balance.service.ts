@@ -303,7 +303,7 @@ export class FundBalanceService {
       }),
       client.cashVoucher.findMany({
         where: { companyId, fundId, deletedAt: null, status: { in: LiveCashVoucherStatuses } },
-        select: { ...voucherFields, amount: true, status: true, postedAt: true },
+        select: { ...voucherFields, amount: true, status: true, postedAt: true, releasedAt: true },
       }),
       client.disbursementVoucher.findMany({
         where: { companyId, fundId, deletedAt: null, status: { in: LiveDisbursementVoucherStatuses } },
@@ -430,7 +430,7 @@ export class FundBalanceService {
     const [cashLines, disbursementLines] = await Promise.all([
       client.cashVoucherDetail.findMany({
         where: { companyId, [key]: { in: replenishmentIds }, voucher: { deletedAt: null, status: { in: PaidPaymentStatuses.cash } } },
-        select: { ...lineFields, voucher: { select: { status: true, postedAt: true, ...docFields } } },
+        select: { ...lineFields, voucher: { select: { status: true, postedAt: true, releasedAt: true, ...docFields } } },
       }),
       client.disbursementVoucherDetail.findMany({
         where: { companyId, [key]: { in: replenishmentIds }, voucher: { deletedAt: null, status: { in: PaidPaymentStatuses.disbursement } } },

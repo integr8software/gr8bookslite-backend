@@ -157,7 +157,7 @@ describe('FundLifecycleSyncService spending funds', () => {
     const { tx } = setup({ fundRow: { status: FundStatus.ACTIVE } });
     const balance = { lockFund: jest.fn(), getBalance: jest.fn().mockResolvedValue({ expectedCashAmount: 10000, unencashedCheckAmount: 10000 }) };
     const service = new FundLifecycleSyncService(balance as never, {} as never);
-    await expect(service.assertCashAvailable(tx as never, 7, 1n, 1)).rejects.toThrow('10000.00 is still in checks not yet encashed');
+    await expect(service.assertCashAvailable(tx as never, 7, 1n, 1)).rejects.toThrow('10,000.00 is still in checks not yet encashed');
   });
 
   it('rejects approving a voucher larger than the available amount (QA DEF-09) and locks the fund first', async () => {
@@ -165,7 +165,7 @@ describe('FundLifecycleSyncService spending funds', () => {
     const service = new FundLifecycleSyncService(balance as never, {} as never);
     const tx = {};
     await expect(service.assertReservationAvailable(tx as never, 7, 1n, 10000.01, 'PCV PCV000013')).rejects.toThrow(
-      'The fund has only 10000.00 available; PCV PCV000013 needs 10000.01.',
+      'The fund has only 10,000.00 available; PCV PCV000013 needs 10,000.01.',
     );
     await expect(service.assertReservationAvailable(tx as never, 7, 1n, 10000, 'PCV PCV000013')).resolves.toBeUndefined();
     expect(balance.lockFund).toHaveBeenCalledWith(tx, 1n);
@@ -336,7 +336,7 @@ describe('FundLifecycleSyncService fund documents', () => {
   });
 
   it.each([
-    ['more than the available cash', { effect: -7000, balance: { pendingReturnAmount: 7000 } }, 'has only 6000.00 available'],
+    ['more than the available cash', { effect: -7000, balance: { pendingReturnAmount: 7000 } }, 'has only 6,000.00 available'],
     ['the whole allocation', { effect: -6000, balance: { authorizedAmount: 6000, pendingReturnAmount: 6000 } }, 'Close the fund instead'],
     ['no credit to the fund account', { effect: 0 }, 'must credit the fund account'],
     ['a payer other than the custodian', { receiptRow: { partyId: 10n } }, 'must be the fund custodian'],
@@ -354,7 +354,7 @@ describe('FundLifecycleSyncService fund documents', () => {
     const closing = { fundRow: { status: FundStatus.FOR_CLOSURE }, receiptRow: { fundReturnPurpose: 'CLOSURE' } };
     await expect(check(documents({ ...closing, effect: -6000, balance: { pendingReturnAmount: 6000 } }))).rejects.toThrow('Replenish or cancel');
     await expect(check(documents({ ...closing, effect: -1000, balance: { outstandingPaidAmount: 0, pendingReturnAmount: 1000 } }))).rejects.toThrow(
-      'full expected cash (6000.00)',
+      'full expected cash (6,000.00)',
     );
     await expect(check(documents({ ...closing, effect: -6000, balance: { outstandingPaidAmount: 0, pendingReturnAmount: 6000 } }))).resolves.toBeUndefined();
   });
@@ -370,6 +370,23 @@ describe('FundLifecycleSyncService fund documents', () => {
 
     it('accepts a write-off up to the shortage', async () => {
       await expect(check(documents({ receiptRow: settlementRow, settlementEffects: { 'AR:3': -500 } }))).resolves.toBeUndefined();
+    });
+
+    it('requires a write-off to debit Cash Short when configured, independently of Cash Over', async () => {
+      const ctx = documents({
+        receiptRow: settlementRow,
+        sheet: { ...shortageSheet, fund: { fundAccountId: 77n, cashOverAccountId: 55n, cashShortAccountId: 66n } },
+        settlementEffects: { 'AR:3': -500 },
+      });
+      const balance = (ctx.service as unknown as { fundBalance: { documentAccountEffects: jest.Mock } }).fundBalance;
+      balance.documentAccountEffects.mockImplementation(
+        async (_tx: unknown, _companyId: number, accountId: bigint) => new Map([['AR:3', accountId === 66n ? 500 : -500]]),
+      );
+      await expect(check(ctx)).resolves.toBeUndefined();
+      balance.documentAccountEffects.mockImplementation(
+        async (_tx: unknown, _companyId: number, accountId: bigint) => new Map([['AR:3', accountId === 66n ? 0 : -500]]),
+      );
+      await expect(check(ctx)).rejects.toThrow("must debit the fund's Cash Short account");
     });
 
     it('rejects a write-off on a count superseded by a newer approved count, but still accepts a repayment', async () => {
@@ -405,9 +422,9 @@ describe('FundLifecycleSyncService fund documents', () => {
         ...shortageSheet,
         countResult: 'OVERAGE',
         overShortAmount: 500,
-        fund: { fundAccountId: 77n, fundCode: 'PCF-1', cashOverShortAccountId: 55n },
+        fund: { fundAccountId: 77n, fundCode: 'PCF-1', cashOverAccountId: 55n },
       };
-      // Fund account effects by document; the Cash Over and Short account (55) gets `overShortCredit` from AR 3.
+      // Fund account effects by document; the Cash Over account (55) gets `overShortCredit` from AR 3.
       function overage(fundEffects: Record<string, number>, options: { overShortCredit?: number; sheet?: object } = {}) {
         const ctx = documents({ receiptRow: settlementRow, sheet: { ...overageSheet, ...options.sheet }, settlementEffects: fundEffects });
         const balance = (ctx.service as unknown as { fundBalance: { documentAccountEffects: jest.Mock } }).fundBalance;
@@ -417,11 +434,11 @@ describe('FundLifecycleSyncService fund documents', () => {
         return ctx;
       }
 
-      it('recognizes an overage only as Dr Fund / Cr the configured Cash Over and Short account', async () => {
+      it('recognizes an overage only as Dr Fund / Cr the configured Cash Over account', async () => {
         await expect(check(overage({ 'AR:3': 500 }, { overShortCredit: 500 }))).resolves.toBeUndefined();
-        await expect(check(overage({ 'AR:3': 500 }))).rejects.toThrow("must credit the fund's Cash Over and Short account");
-        const unset = overage({ 'AR:3': 500 }, { sheet: { fund: { fundAccountId: 77n, fundCode: 'PCF-1', cashOverShortAccountId: null } } });
-        await expect(check(unset)).rejects.toThrow('Set the Cash Over and Short account of fund PCF-1');
+        await expect(check(overage({ 'AR:3': 500 }))).rejects.toThrow("must credit the fund's Cash Over account");
+        const unset = overage({ 'AR:3': 500 }, { sheet: { fund: { fundAccountId: 77n, fundCode: 'PCF-1', cashOverAccountId: null } } });
+        await expect(check(unset)).rejects.toThrow('Set the Cash Over account of fund PCF-1');
       });
 
       it('returns excess only up to the posted recognition less the amount kept in the fund', async () => {
