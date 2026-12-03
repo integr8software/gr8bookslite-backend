@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { BillingInvoiceStatus, BillingStatus, BillingStatementStatus, CollectionReceiptStatus, Prisma, ServiceInvoiceStatus } from '#gr8neo/prisma/books';
+import { compareNumberedDocuments } from '../../../sales/sales-document-number-order';
 import { DefaultLimit, DefaultPage } from '../../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
@@ -326,11 +327,13 @@ export class CollectionReceiptCopySourceService {
         const rightCode = invoicePartyCode(right).trim().toLowerCase();
         return leftCode && rightCode ? leftCode === rightCode : left.customerName.trim().toLowerCase() === right.customerName.trim().toLowerCase();
       };
-      const earlier = (left: (typeof records)[number], right: (typeof records)[number]) => {
-        const leftTime = left.approvedAt ?? left.updatedAt ?? left.invoiceDate;
-        const rightTime = right.approvedAt ?? right.updatedAt ?? right.invoiceDate;
-        return leftTime < rightTime || (leftTime.getTime() === rightTime.getTime() && left.id < right.id);
-      };
+      // Same FIFO order as assertFirstInvoiceForCollection: invoice date, then official SI number (natural), then id.
+      const compareFifo = (left: (typeof records)[number], right: (typeof records)[number]) =>
+        compareNumberedDocuments(
+          { id: left.id, documentDate: left.invoiceDate, transactionNo: left.transactionNo },
+          { id: right.id, documentDate: right.invoiceDate, transactionNo: right.transactionNo },
+        );
+      const earlier = (left: (typeof records)[number], right: (typeof records)[number]) => compareFifo(left, right) < 0;
       const sourceId = query.sourceId ? parsePositiveBigIntId(query.sourceId, 'sourceId') : null;
       const candidates = openCandidates
         .filter(
@@ -341,11 +344,7 @@ export class CollectionReceiptCopySourceService {
             (!partyCode || invoicePartyCode(record).toLowerCase() === partyCode.toLowerCase()) &&
             (!search || record.transactionNo.toLowerCase().includes(search.toLowerCase()) || record.customerName.toLowerCase().includes(search.toLowerCase())),
         )
-        .sort((left, right) => {
-          const leftTime = left.record.approvedAt ?? left.record.updatedAt ?? left.record.invoiceDate;
-          const rightTime = right.record.approvedAt ?? right.record.updatedAt ?? right.record.invoiceDate;
-          return leftTime.getTime() - rightTime.getTime() || Number(left.record.id - right.record.id);
-        });
+        .sort((left, right) => compareFifo(left.record, right.record));
       const pageCandidates = candidates.slice(skip, skip + limit);
       const sourceReferencesByInvoiceId = await this.resolveSalesInvoiceSourceReferences(
         companyId,

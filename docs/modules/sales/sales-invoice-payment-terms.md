@@ -23,7 +23,8 @@ Implemented 2026-11-23.
 
 ## VAT settings
 
-- SI module settings also hold `vatRegistered` (default `true`) and `pricesVatInclusive` (default `false`). No migration; module settings are JSON.
+- SI module settings also hold `vatRegistered` (default `true`). No migration; module settings are JSON.
+- `pricesVatInclusive` was removed (2026-11-27): it duplicated the customer Default Tax Treatment. A manual SI line is VAT inclusive only from the SO line flag, the customer treatment "Inclusive", or an "... Inclusive" item VAT type. A stored key in old settings JSON is ignored.
 - `SalesInvoiceService.assertVatAllowed` (create/update) rejects lines with VAT when `vatRegistered` is false: "This company is set as Non-VAT in Module Settings; remove VAT from the invoice lines."
 - Line VAT itself is resolved in the frontend (company > customer Output VAT > item VAT type); see the frontend `agents/sales/sales-invoice.md`.
 

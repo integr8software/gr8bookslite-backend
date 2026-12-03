@@ -1,5 +1,4 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { isDeepStrictEqual } from 'node:util';
 import { Prisma } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
@@ -12,7 +11,16 @@ import { generateTemporaryTransactionNumberForCompanyBranch } from '../../../boo
 import { SaveDeliveryReceiptDto } from './dto/save-delivery-receipt.dto';
 import { UpdateDeliveryReceiptStatusDto } from './dto/update-delivery-receipt-status.dto';
 import { assertFirstOrderForReceipt } from '../../sales/sales-flow-fifo';
-import { assertReceiptReadyForPosting, assertSalesOrderDeliveryBalance, sumReceiptQuantitiesBySalesOrderLine } from './delivery-receipt-sales-order-balance';
+import { assertDateWithinNumberNeighbors, isOfficialNumber } from '../../sales/sales-document-number-order';
+import {
+  assertOnlyNewestSalesOrderPartial,
+  assertReceiptLinesTagged,
+  assertReceiptReadyForPosting,
+  assertSalesOrderDeliveryBalance,
+  compareSalesOrders,
+  receiptSalesOrderIds,
+  sumReceiptQuantitiesBySalesOrderLine,
+} from './delivery-receipt-sales-order-balance';
 import { ReverseDeliveryReceiptDto } from './dto/reverse-delivery-receipt.dto';
 
 @Injectable()
@@ -44,11 +52,11 @@ export class DeliveryReceiptService {
   async create(user: AuthUser, dto: SaveDeliveryReceiptDto) {
     const companyId = await this.getCompanyId(user);
     const branchUnitId = await this.resolveBranch(companyId, dto.branchUnitId);
-    const headerFields = await this.resolveHeaderFields(companyId, branchUnitId, dto.formValues);
+    const { salesOrderIds, ...headerFields } = await this.resolveHeaderFields(companyId, branchUnitId, dto.formValues);
     try {
       const receipt = await this.prisma.$transaction(
         async (tx) => {
-          await assertSalesOrderDeliveryBalance(tx, { companyId, salesOrderId: headerFields.salesOrderId, formValues: dto.formValues });
+          await this.assertSalesOrderLines(tx, companyId, headerFields.salesOrderId, salesOrderIds, dto.formValues);
           const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(
             tx,
             {
@@ -75,7 +83,8 @@ export class DeliveryReceiptService {
               transactionNo: temporaryId,
             },
           });
-          const status = await this.resolveSubmissionStatus(tx, companyId, created.salesOrderId);
+          await this.syncSalesOrderLinks(tx, created.id, salesOrderIds);
+          const status = await this.resolveSubmissionStatus(tx, companyId, salesOrderIds);
           if (status === created.status) return created;
           const createdFormValues = created.formValues as Record<string, unknown>;
           return tx.deliveryReceipt.update({
@@ -112,22 +121,23 @@ export class DeliveryReceiptService {
     const branchUnitId = await this.resolveBranch(companyId, dto.branchUnitId);
     try {
       const transactionNo = existing.transactionNo;
+      // Editing a posted receipt sends it back to approval; it keeps its official number.
       const isPosted = existing.status === 'Posted';
-      const formValues = { ...dto.formValues, transactionNo, status: isPosted ? 'Posted' : 'Draft' };
-      const headerFields = await this.resolveHeaderFields(companyId, branchUnitId, formValues);
-      if (isPosted && headerFields.salesOrderId !== existing.salesOrderId) {
-        throw new BadRequestException('The Sales Order linked to an approved Delivery Receipt cannot be changed.');
-      }
-      if (isPosted && headerFields.warehouseId !== existing.warehouseId) {
-        throw new BadRequestException('The warehouse of a posted Delivery Receipt cannot be changed.');
-      }
-      if (isPosted && !isDeepStrictEqual(stockAllocationLines(existing.formValues), stockAllocationLines(formValues))) {
-        throw new BadRequestException('Delivered items, quantities, and warehouses cannot be changed after posting.');
-      }
+      const formValues = { ...dto.formValues, transactionNo, status: 'Draft' };
+      const { salesOrderIds, ...headerFields } = await this.resolveHeaderFields(companyId, branchUnitId, formValues);
       const receipt = await this.prisma.$transaction(
         async (tx) => {
-          if (!isPosted) {
-            await assertSalesOrderDeliveryBalance(tx, { companyId, salesOrderId: headerFields.salesOrderId, formValues, excludeReceiptId: receiptId });
+          await this.assertSalesOrderLines(tx, companyId, headerFields.salesOrderId, salesOrderIds, formValues, receiptId);
+          // A numbered DR keeps its number when edited; a changed date must stay between its neighbor numbers.
+          if (isOfficialNumber(existing) && existing.documentDate.toISOString().slice(0, 10) !== new Date(dto.documentDate).toISOString().slice(0, 10)) {
+            await assertDateWithinNumberNeighbors(tx, {
+              kind: 'DR',
+              companyId,
+              branchUnitId,
+              recordId: receiptId,
+              transactionNo: existing.transactionNo,
+              documentDate: new Date(dto.documentDate),
+            });
           }
           const updated = await tx.deliveryReceipt.update({
             where: { id: receiptId },
@@ -138,12 +148,14 @@ export class DeliveryReceiptService {
               documentDate: new Date(dto.documentDate),
               ...headerFields,
               formValues: this.toJson(formValues),
-              status: isPosted ? 'Posted' : 'Draft',
+              status: 'Draft',
+              ...(isPosted ? { postedAt: null } : {}),
               totalQuantity: new Prisma.Decimal(dto.totalQuantity),
               updatedByUserId: user.id,
             },
           });
-          const status = isPosted ? 'Posted' : await this.resolveSubmissionStatus(tx, companyId, updated.salesOrderId);
+          await this.syncSalesOrderLinks(tx, updated.id, salesOrderIds);
+          const status = await this.resolveSubmissionStatus(tx, companyId, salesOrderIds);
           if (status === updated.status) return updated;
           const updatedFormValues = updated.formValues as Record<string, unknown>;
           return tx.deliveryReceipt.update({
@@ -231,16 +243,20 @@ export class DeliveryReceiptService {
         });
         if (count !== 1) throw new ConflictException(`Delivery Receipt ${existing.transactionNo} was already reversed.`);
 
-        const salesOrderLines = existing.salesOrderId
-          ? await tx.salesOrderEntry.findMany({
-              where: { salesOrderId: existing.salesOrderId },
-              select: { id: true, itemCode: true, uom: true, quantity: true },
-            })
-          : [];
+        const restoredQuantities: ReturnType<typeof sumReceiptQuantitiesBySalesOrderLine> = [];
+        for (const salesOrderId of receiptSalesOrderIds(existing.formValues, existing.salesOrderId)) {
+          const salesOrderLines = await tx.salesOrderEntry.findMany({
+            where: { salesOrderId },
+            select: { id: true, itemCode: true, uom: true, quantity: true },
+          });
+          restoredQuantities.push(
+            ...sumReceiptQuantitiesBySalesOrderLine(existing.formValues, salesOrderLines, { salesOrderId, headerSalesOrderId: existing.salesOrderId }),
+          );
+        }
         const updated = await tx.deliveryReceipt.findFirstOrThrow({ where: { id: receiptId } });
         return {
           receipt: updated,
-          restoredQuantities: sumReceiptQuantitiesBySalesOrderLine(existing.formValues, salesOrderLines),
+          restoredQuantities,
           salesOrderNo: existing.salesOrderNoSnapshot ?? '',
         };
       },
@@ -300,12 +316,36 @@ export class DeliveryReceiptService {
     return branch.id;
   }
 
-  private async resolveSubmissionStatus(tx: Prisma.TransactionClient, companyId: number, salesOrderId: bigint | null) {
-    const salesOrder = salesOrderId ? await tx.salesOrder.findFirst({ where: { companyId, id: salesOrderId }, select: { grossAmount: true } }) : null;
+  /** Approval amount = total of every Sales Order on the DR. */
+  private async resolveSubmissionStatus(tx: Prisma.TransactionClient, companyId: number, salesOrderIds: bigint[]) {
+    const salesOrders = salesOrderIds.length
+      ? await tx.salesOrder.findMany({ where: { companyId, id: { in: salesOrderIds } }, select: { grossAmount: true } })
+      : [];
     return this.approvalManagement.resolveDeliveryReceiptSubmissionStatus(tx, {
       companyId,
-      grossAmount: salesOrder?.grossAmount ?? new Prisma.Decimal(0),
+      grossAmount: salesOrders.reduce((total, order) => total.plus(order.grossAmount), new Prisma.Decimal(0)),
     });
+  }
+
+  /** Per-SO balance, line tags, and the multi-SO rule (only the newest SO on the DR may stay partial). */
+  private async assertSalesOrderLines(
+    tx: Prisma.TransactionClient,
+    companyId: number,
+    salesOrderId: bigint | null,
+    salesOrderIds: bigint[],
+    formValues: Record<string, unknown>,
+    excludeReceiptId?: bigint,
+  ) {
+    assertReceiptLinesTagged(formValues, salesOrderIds);
+    await assertSalesOrderDeliveryBalance(tx, { companyId, salesOrderId, formValues, excludeReceiptId });
+    await assertOnlyNewestSalesOrderPartial(tx, { companyId, salesOrderId, formValues, excludeReceiptId });
+  }
+
+  private async syncSalesOrderLinks(tx: Prisma.TransactionClient, deliveryReceiptId: bigint, salesOrderIds: bigint[]) {
+    await tx.deliveryReceiptSalesOrder.deleteMany({ where: { deliveryReceiptId } });
+    if (salesOrderIds.length) {
+      await tx.deliveryReceiptSalesOrder.createMany({ data: salesOrderIds.map((salesOrderId) => ({ deliveryReceiptId, salesOrderId })) });
+    }
   }
 
   private async resolveHeaderFields(companyId: number, branchUnitId: number, values: Record<string, unknown>) {
@@ -339,17 +379,39 @@ export class DeliveryReceiptService {
             select: { id: true, projectCode: true, projectName: true },
           })
         : null);
-    const salesOrder = salesOrderNo
-      ? await this.prisma.salesOrder.findFirst({
-          where: { companyId, branchUnitId, transactionNo: salesOrderNo, deletedAt: null },
-          select: { id: true, transactionNo: true, orderDate: true, status: true },
+    // A DR can deliver many SOs (soNo = "SO-1, SO-2"). Header salesOrderId = newest SO, the only one allowed to stay partial.
+    const salesOrderNos = [
+      ...new Set(
+        salesOrderNo
+          .split(/[,;\r\n]+/)
+          .map((value) => value.trim())
+          .filter(Boolean),
+      ),
+    ];
+    const salesOrders = salesOrderNos.length
+      ? await this.prisma.salesOrder.findMany({
+          where: { companyId, branchUnitId, transactionNo: { in: salesOrderNos }, deletedAt: null },
+          select: { id: true, transactionNo: true, orderDate: true, status: true, customerName: true, formValues: true },
         })
-      : null;
-    if (salesOrderNo && !salesOrder) {
+      : [];
+    if (salesOrders.length !== salesOrderNos.length) {
       throw new BadRequestException('Select an existing Sales Order from this branch.');
     }
-    if (salesOrder && salesOrder.status !== 'Approved') {
+    if (salesOrders.some((order) => order.status !== 'Approved')) {
       throw new BadRequestException('Approve the linked Sales Order before saving a Delivery Receipt.');
+    }
+    const customerKey = (order: (typeof salesOrders)[number]) => {
+      const code = this.readText(order.formValues as Record<string, unknown>, 'partyCode');
+      return code ? `code:${code.toLowerCase()}` : `name:${order.customerName.trim().toLowerCase()}`;
+    };
+    if (new Set(salesOrders.map(customerKey)).size > 1) {
+      throw new BadRequestException('All Sales Orders on one Delivery Receipt must belong to the same customer.');
+    }
+    salesOrders.sort(compareSalesOrders);
+    const salesOrder = salesOrders[salesOrders.length - 1] ?? null;
+    const unknownLineOrder = receiptSalesOrderIds(values, null).find((id) => !salesOrders.some((order) => order.id === id));
+    if (unknownLineOrder) {
+      throw new BadRequestException('A Delivery Receipt line refers to a Sales Order that is not listed in SO No.');
     }
     const warehouse = warehouseName
       ? await this.prisma.warehouse.findFirst({
@@ -400,7 +462,8 @@ export class DeliveryReceiptService {
       exchangeRate,
       remarks: this.readText(values, 'remarks') || null,
       salesOrderId: salesOrder?.id ?? null,
-      salesOrderNoSnapshot: salesOrder?.transactionNo ?? (salesOrderNo || null),
+      salesOrderIds: salesOrders.map((order) => order.id),
+      salesOrderNoSnapshot: salesOrders.length ? salesOrders.map((order) => order.transactionNo).join(', ') : salesOrderNo || null,
       salesOrderDateSnapshot: this.readDate(values, 'soDate') ?? salesOrder?.orderDate ?? null,
       plNo: this.readText(values, 'plNo') || null,
       warehouseId: warehouse?.id ?? null,
@@ -544,20 +607,4 @@ function isReversed(receipt: { status: string; formValues: Prisma.JsonValue }) {
 
 function assertNotReversed(receipt: { status: string; formValues: Prisma.JsonValue }) {
   if (isReversed(receipt)) throw new BadRequestException('A reversed Delivery Receipt cannot be changed.');
-}
-
-function stockAllocationLines(value: Prisma.JsonValue | Record<string, unknown>) {
-  const values = typeof value === 'object' && value !== null && !Array.isArray(value) ? value : {};
-  const lines = Array.isArray(values.lineEntries) ? values.lineEntries : [];
-  return lines.map((line) => {
-    const entry = typeof line === 'object' && line !== null && !Array.isArray(line) ? line : {};
-    return {
-      itemId: entry.itemId,
-      itemCode: entry.itemCode,
-      quantity: entry.quantity,
-      uom: entry.uom,
-      warehouse: entry.warehouse,
-      sourceSalesOrderEntryId: entry.sourceSalesOrderEntryId,
-    };
-  });
 }
