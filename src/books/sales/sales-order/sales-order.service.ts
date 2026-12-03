@@ -13,12 +13,14 @@ import { ApprovalManagementService } from '../../../books/system-administration/
 import { generateTemporaryTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { SaveSalesOrderDto } from './dto/save-sales-order.dto';
 import { resolveQuotationOrder } from './sales-order-quotation';
+import { receiptLinesForSalesOrder, receiptsForSalesOrderWhere } from '../../inventory/delivery-receipt/delivery-receipt-sales-order-balance';
 
 const salesOrderInclude = {
   entries: { orderBy: { lineNo: 'asc' as const } },
-  deliveryReceipts: {
-    where: { status: 'Posted', deletedAt: null },
-    select: { formValues: true },
+  // Posted DRs that deliver this SO. A DR can cover many SOs, so only its lines tagged with this SO count.
+  deliveryReceiptLinks: {
+    where: { deliveryReceipt: { status: 'Posted', deletedAt: null } },
+    select: { deliveryReceipt: { select: { salesOrderId: true, formValues: true } } },
   },
 } satisfies Prisma.SalesOrderInclude;
 type SalesOrderWithEntries = Prisma.SalesOrderGetPayload<{ include: typeof salesOrderInclude }>;
@@ -155,7 +157,7 @@ export class SalesOrderService {
       return { order: this.map(existing), message: 'Sales order has no changes.' };
     }
     const entriesChanged = hasSalesOrderEntryChanges(existing, dto);
-    if (entriesChanged && (existing.deliveryReceipts?.length ?? 0) > 0) {
+    if (entriesChanged && (existing.deliveryReceiptLinks?.length ?? 0) > 0) {
       throw new BadRequestException('Sales Order lines cannot be changed after a Delivery Receipt is posted.');
     }
     let order: SalesOrderWithEntries;
@@ -163,6 +165,7 @@ export class SalesOrderService {
       order = await this.prisma.$transaction(
         async (tx) => {
           const input = (await resolveQuotationOrder(tx, companyId, branchUnitId, dto, existing)).dto;
+          // Editing an approved order sends it back to approval; it keeps its official number.
           const isApproved = existing.status === 'Approved';
           const temporaryId = isApproved
             ? undefined
@@ -176,16 +179,17 @@ export class SalesOrderService {
               formValues: this.toJson(input.formValues),
               grossAmount: new Prisma.Decimal(input.grossAmount),
               orderDate: new Date(input.orderDate),
-              status: isApproved ? 'Approved' : 'DRAFT',
+              status: 'DRAFT',
+              ...(isApproved ? { approvedAt: null } : {}),
               ...(temporaryId === undefined ? { transactionNo: existing.transactionNo } : { temporaryId, transactionNo: temporaryId }),
               updatedByUserId: user.id,
             },
           });
-          const status = isApproved ? 'Approved' : await this.approvalManagement.resolveSalesOrderSubmissionStatus(tx, updated);
+          const status = await this.approvalManagement.resolveSalesOrderSubmissionStatus(tx, updated);
           const saved = status === updated.status ? updated : await tx.salesOrder.update({ where: { id: updated.id }, data: { status } });
           if (entriesChanged) {
             const postedReceipt = await tx.deliveryReceipt.findFirst({
-              where: { companyId, salesOrderId: orderId, status: 'Posted', deletedAt: null },
+              where: { companyId, status: 'Posted', deletedAt: null, ...receiptsForSalesOrderWhere(orderId) },
               select: { id: true },
             });
             if (postedReceipt) throw new BadRequestException('Sales Order lines cannot be changed after a Delivery Receipt is posted.');
@@ -289,7 +293,7 @@ export class SalesOrderService {
       approvedAt: order.approvedAt?.toISOString() ?? null,
       temporaryId: order.temporaryId,
       branchUnitId: order.branchUnitId,
-      hasPostedDeliveryReceipt: (order.deliveryReceipts?.length ?? 0) > 0,
+      hasPostedDeliveryReceipt: (order.deliveryReceiptLinks?.length ?? 0) > 0,
       items:
         order.entries.length > 0
           ? order.entries.map((entry) => ({
@@ -394,11 +398,8 @@ export class SalesOrderService {
 
 function getDeliveredQuantities(order: SalesOrderWithEntries) {
   const quantities = new Map<string, number>();
-  for (const receipt of order.deliveryReceipts ?? []) {
-    const values = receipt.formValues;
-    if (!isRecord(values) || !Array.isArray(values.lineEntries)) continue;
-    for (const line of values.lineEntries) {
-      if (!isRecord(line)) continue;
+  for (const { deliveryReceipt: receipt } of order.deliveryReceiptLinks ?? []) {
+    for (const line of receiptLinesForSalesOrder(receipt.formValues, order.id, receipt.salesOrderId)) {
       const quantity = Number(typeof line.quantity === 'string' ? line.quantity.replace(/,/g, '') : line.quantity);
       if (!Number.isFinite(quantity) || quantity <= 0) continue;
       const sourceId = typeof line.sourceSalesOrderEntryId === 'string' ? line.sourceSalesOrderEntryId : '';
