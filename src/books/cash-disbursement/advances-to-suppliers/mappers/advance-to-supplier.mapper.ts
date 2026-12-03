@@ -27,6 +27,7 @@ export function mapAdvanceToSupplier(record: AdvanceToSupplierWithPayload, userN
     currency: record.currencyCode,
     exchangeRate: Number(record.exchangeRate),
     poReference: record.poReference,
+    purchaseOrderId: record.purchaseOrderId?.toString() ?? null,
     totalPoAmount: Number(record.totalPoAmount),
     advancePaymentType: record.advancePaymentType,
     advancePaymentPercentage: Number(record.advancePaymentPercentage),

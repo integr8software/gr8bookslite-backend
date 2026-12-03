@@ -61,6 +61,7 @@ export class ServicesLookupService {
         serviceName: true,
         serviceType: true,
         status: true,
+        revenueCoa: { select: { accountCode: true, accountTitle: true } },
       },
       orderBy: [{ serviceName: 'asc' }, { id: 'asc' }],
     });
@@ -71,6 +72,8 @@ export class ServicesLookupService {
       name: service.serviceName,
       serviceType: service.serviceType,
       status: service.status,
+      revenueAccountCode: service.revenueCoa.accountCode,
+      revenueAccountTitle: service.revenueCoa.accountTitle,
     }));
   }
 

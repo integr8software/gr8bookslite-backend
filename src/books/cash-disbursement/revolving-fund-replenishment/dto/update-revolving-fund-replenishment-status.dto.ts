@@ -4,7 +4,7 @@ import { RevolvingFundReplenishmentStatus } from '#gr8neo/prisma/books';
 
 export class UpdateRevolvingFundReplenishmentStatusDto {
   // prettier-ignore
-  @ApiProperty({ description: 'Target Revolving Fund Replenishment status', enum: RevolvingFundReplenishmentStatus, example: RevolvingFundReplenishmentStatus.SAVED })
+  @ApiProperty({ description: 'Target Revolving Fund Replenishment status', enum: RevolvingFundReplenishmentStatus, example: RevolvingFundReplenishmentStatus.APPROVED })
   @IsEnum(RevolvingFundReplenishmentStatus)
   @IsNotEmpty()
   status: RevolvingFundReplenishmentStatus;

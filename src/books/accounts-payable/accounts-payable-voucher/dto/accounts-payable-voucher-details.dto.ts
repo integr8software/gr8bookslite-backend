@@ -34,9 +34,16 @@ export class AccountsPayableVoucherDetailsDto {
   @Min(0.000001)
   exchangeRate!: number;
 
+  /** Entered Amount. Under Gross Up it is the amount after EWT; under Inclusive it equals the gross amount. */
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
   amount!: number;
+
+  /** Gross Amount computed from the entered Amount by the EWT treatment. Older clients omit it and send the gross as amount. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  grossAmount?: number;
 
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
@@ -109,4 +116,10 @@ export class AccountsPayableVoucherDetailsDto {
   @IsString()
   @MaxLength(120)
   referenceNo?: string | null;
+
+  /** Purchase Order line this row was copied from (Copy From). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  purchaseOrderEntryId?: string | null;
 }

@@ -1,3 +1,4 @@
+import { mapFundReceiptLink } from '../fund-receipt-link';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
 import type { OfficialReceiptWithDetails } from '../types/official-receipt-with-details.type';
 
@@ -10,6 +11,8 @@ export function mapOfficialReceipt(receipt: OfficialReceiptWithDetails, userName
     dueDate: toDateValue(receipt.dueDate),
     receiptNo: receipt.receiptNo ?? null,
     referenceNo: receipt.referenceNo ?? null,
+    ...mapFundReceiptLink(receipt),
+    serviceInvoiceId: receipt.serviceInvoiceId?.toString() ?? null,
     partyId: receipt.partyId?.toString() ?? null,
     customerCode: receipt.partyCodeSnapshot,
     customerName: receipt.partyNameSnapshot,
@@ -21,7 +24,8 @@ export function mapOfficialReceipt(receipt: OfficialReceiptWithDetails, userName
     fromAccountNo: receipt.fromAccountNo ?? null,
     toBank: receipt.toBank ?? null,
     toAccountNo: receipt.toAccountNo ?? null,
-    paymentType: receipt.payment?.name ?? 'Cash',
+    paymentType: receipt.payment?.name ?? null,
+    paymentClassification: receipt.payment?.classification ?? null,
     currency: receipt.currencyCode,
     exchangeRate: Number(receipt.exchangeRate),
     netAmount: Number(receipt.netAmount),

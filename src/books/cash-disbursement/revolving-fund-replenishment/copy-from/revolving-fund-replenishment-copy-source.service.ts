@@ -1,9 +1,8 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { CashVoucherStatus, DisbursementVoucherStatus, RevolvingFundReplenishmentStatus, Prisma } from '#gr8neo/prisma/books';
+import { RevolvingFundReplenishmentStatus, Prisma } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
-import { getCopiedDetailAmount, getCopiedDetailPayableAmount } from '../../../../common/utils/copy-from.util';
 import { parsePositiveBigIntId } from '../../../../common/utils/id.util';
 import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
 import { ensureModuleAction } from '../../../../common/utils/module-permissions.util';
@@ -11,45 +10,34 @@ import { roundMoney } from '../../../../common/utils/money.util';
 import { cleanOptional } from '../../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../../core/access/core-lookup.service';
+import {
+  getVoucherLineConsumption,
+  groupCopiedLinesBySource,
+  type CopiedVoucherLineInput,
+  type VoucherTarget,
+} from '../../cash-voucher/voucher-line-consumption.util';
 import type { GetRevolvingFundReplenishmentCopyFromCandidatesQueryDto } from './dto/get-revolving-fund-replenishment-copy-from-candidates-query.dto';
+import {
+  assertOpeningSettlementPayment,
+  findPostedFundVoucherIds,
+  FundVoucherJournalReferenceTypes,
+  isRecognizedSource,
+} from '../../../maintenance/fund-maintenance/utils/fund-opening-settlement.util';
 
 export const RevolvingFundReplenishmentCopySourceLabel = 'Revolving Fund Replenishment';
-export const RevolvingFundReplenishmentAllocationLockNamespace = 7094n;
 const RevolvingFundReplenishmentModuleCode = 'RFR';
 
-const ActiveCashVoucherStatuses = [CashVoucherStatus.DRAFT, CashVoucherStatus.FOR_APPROVAL, CashVoucherStatus.POSTED];
-
-const ActiveDisbursementVoucherStatuses = [DisbursementVoucherStatus.DRAFT, DisbursementVoucherStatus.FOR_APPROVAL, DisbursementVoucherStatus.POSTED];
-
 type PrismaWriteClient = BooksPrismaService['persistence'] | Prisma.TransactionClient;
-
-type RevolvingFundReplenishmentSourceIdentity = {
-  id: string;
-  transactionNo: string;
-};
-
-export type CopiedVoucherDetailInput = {
-  accountName?: string | null;
-  accountTitle?: string | null;
-  amount?: number | Prisma.Decimal;
-  credit?: number | Prisma.Decimal;
-  debit?: number | Prisma.Decimal;
-  netPayableAmount?: number | Prisma.Decimal;
-  grossAmount?: number | Prisma.Decimal;
-  id?: string | bigint | null;
-  referenceId?: string | null;
-};
 
 export type ValidateCopiedVoucherDetailsInput = {
   branchUnitId: number | null;
   companyId: number;
   currencyCode: string;
   currentTargetId?: bigint;
-  details?: CopiedVoucherDetailInput[];
+  details?: CopiedVoucherLineInput[];
   partyCode: string;
   partyId?: bigint | null;
-  referenceModule?: string | null;
-  target: 'cash-voucher' | 'disbursement-voucher';
+  target: VoucherTarget;
 };
 
 @Injectable()
@@ -85,7 +73,7 @@ export class RevolvingFundReplenishmentCopySourceService {
     const where: Prisma.RevolvingFundReplenishmentWhereInput = {
       companyId,
       deletedAt: null,
-      status: RevolvingFundReplenishmentStatus.SAVED,
+      status: RevolvingFundReplenishmentStatus.APPROVED,
       ...(branchUnitId ? { branchUnitId } : {}),
       ...(partyId
         ? { partyId }
@@ -116,10 +104,11 @@ export class RevolvingFundReplenishmentCopySourceService {
       }),
       this.prisma.revolvingFundReplenishment.count({ where }),
     ]);
-    const consumedAmounts = await this.getVoucherConsumedAmounts(
+    const consumedAmounts = await getVoucherLineConsumption(
       this.prisma,
       companyId,
-      records.map((record) => ({ id: record.id.toString(), transactionNo: record.transactionNo })),
+      'revolvingFundReplenishmentId',
+      records.map((record) => record.id),
       query.target,
     );
     const revolvingFundDisbursementTypeByDetail = await this.getRevolvingFundDisbursementTypeByDetail(companyId, records);
@@ -267,11 +256,7 @@ export class RevolvingFundReplenishmentCopySourceService {
   }
 
   async validateCopiedDetails(tx: PrismaWriteClient, input: ValidateCopiedVoucherDetailsInput) {
-    if (cleanOptional(input.referenceModule) !== RevolvingFundReplenishmentCopySourceLabel) {
-      return;
-    }
-
-    const allocations = this.getCopiedVoucherDetailAmounts(input.details);
+    const allocations = groupCopiedLinesBySource(input.details, 'revolvingFundReplenishmentId');
     if (allocations.length === 0) {
       return;
     }
@@ -280,35 +265,19 @@ export class RevolvingFundReplenishmentCopySourceService {
       throw new BadRequestException('Party is required when copying from Revolving Fund Replenishment.');
     }
 
-    const legacyIds = allocations.filter((allocation) => /^\d+$/.test(allocation.reference)).map((allocation) => BigInt(allocation.reference));
-    const transactionNos = allocations
-      .filter((allocation) => !/^\d+$/.test(allocation.reference))
-      .map((allocation) => parseRevolvingFundReplenishmentReference(allocation.reference));
-    const resolvedSources = await tx.revolvingFundReplenishment.findMany({
-      where: {
-        companyId: input.companyId,
-        deletedAt: null,
-        ...(input.branchUnitId ? { branchUnitId: input.branchUnitId } : {}),
-        OR: [...(legacyIds.length > 0 ? [{ id: { in: legacyIds } }] : []), ...(transactionNos.length > 0 ? [{ transactionNo: { in: transactionNos } }] : [])],
-      },
-      select: { id: true, transactionNo: true },
-    });
-    const sourceIds = [...new Set(resolvedSources.map((source) => source.id.toString()))];
-    for (const sourceId of sourceIds) {
-      await this.lockAllocation(tx, RevolvingFundReplenishmentAllocationLockNamespace, BigInt(sourceId));
-    }
+    const sourceIds = allocations.map((allocation) => allocation.sourceId);
+    // Row lock on the replenishments: their own status change (cancel) takes the same lock.
+    // Writing the row locks it until commit, so a parallel request waits and then re-reads the committed data.
+    await tx.revolvingFundReplenishment.updateMany({ where: { id: { in: sourceIds } }, data: { updatedAt: new Date() } });
 
     const records = await tx.revolvingFundReplenishment.findMany({
-      where: {
-        id: { in: sourceIds.map((sourceId) => BigInt(sourceId)) },
-        companyId: input.companyId,
-        deletedAt: null,
-      },
+      where: { id: { in: sourceIds }, companyId: input.companyId, deletedAt: null },
       select: {
         amount: true,
         branchUnitId: true,
         currencyCode: true,
-        details: { select: { grossAmount: true, netPayableAmount: true } },
+        details: { select: { grossAmount: true, netPayableAmount: true, revolvingFund: { select: { id: true, openingSource: true } } } },
+        fund: { select: { fundAccount: { select: { id: true, accountCode: true } } } },
         id: true,
         partyCodeSnapshot: true,
         partyId: true,
@@ -316,43 +285,43 @@ export class RevolvingFundReplenishmentCopySourceService {
         transactionNo: true,
       },
     });
-    const recordsByReference = new Map(
-      records.flatMap((record) => [
-        [record.id.toString(), record] as const,
-        [formatRevolvingFundReplenishmentReference(record.transactionNo), record] as const,
-      ]),
+    const recordsById = new Map(records.map((record) => [record.id.toString(), record]));
+    const postedVoucherIds = await findPostedFundVoucherIds(
+      tx,
+      FundVoucherJournalReferenceTypes.RF,
+      records.flatMap((record) => record.details.flatMap((detail) => (detail.revolvingFund ? [detail.revolvingFund.id] : []))),
     );
-
-    if (allocations.some((allocation) => !recordsByReference.has(allocation.reference))) {
+    assertOpeningSettlementPayment(
+      'RFR',
+      'revolvingFundReplenishmentId',
+      input.details,
+      records.map((record) => ({
+        id: record.id,
+        transactionNo: record.transactionNo,
+        fundAccount: record.fund?.fundAccount ?? null,
+        isOpeningSettlement: record.details.some(
+          (detail) =>
+            detail.revolvingFund !== null &&
+            isRecognizedSource({ ...detail.revolvingFund, expenseRecognized: postedVoucherIds.has(detail.revolvingFund.id.toString()) }),
+        ),
+      })),
+    );
+    if (allocations.some((allocation) => !recordsById.has(allocation.sourceId.toString()))) {
       throw new BadRequestException('One or more Revolving Fund Replenishments were not found.');
     }
 
-    const resolvedAllocations = new Map<string, { grossAmount: number; netPayableAmount: number; record: (typeof records)[number] }>();
-    for (const allocation of allocations) {
-      const record = recordsByReference.get(allocation.reference);
-      if (!record) {
-        throw new BadRequestException('One or more Revolving Fund Replenishments were not found.');
-      }
-      const sourceId = record.id.toString();
-      const current = resolvedAllocations.get(sourceId) ?? { grossAmount: 0, netPayableAmount: 0, record };
-      resolvedAllocations.set(sourceId, {
-        record,
-        grossAmount: roundMoney(current.grossAmount + allocation.grossAmount),
-        netPayableAmount: roundMoney(current.netPayableAmount + allocation.netPayableAmount),
-      });
-    }
-
-    const consumedAmounts = await this.getVoucherConsumedAmounts(
+    const consumedAmounts = await getVoucherLineConsumption(
       tx,
       input.companyId,
-      records.map((record) => ({ id: record.id.toString(), transactionNo: record.transactionNo })),
+      'revolvingFundReplenishmentId',
+      sourceIds,
       input.target,
       input.currentTargetId,
     );
 
-    for (const allocation of resolvedAllocations.values()) {
-      const { record } = allocation;
-      if (record.status !== RevolvingFundReplenishmentStatus.SAVED) {
+    for (const allocation of allocations) {
+      const record = recordsById.get(allocation.sourceId.toString())!;
+      if (record.status !== RevolvingFundReplenishmentStatus.APPROVED) {
         throw new BadRequestException(`RFR ${record.transactionNo} is not available for voucher copying.`);
       }
       if (input.branchUnitId && record.branchUnitId !== input.branchUnitId) {
@@ -386,108 +355,6 @@ export class RevolvingFundReplenishmentCopySourceService {
       }
     }
   }
-
-  getCopiedVoucherDetailAmounts(details: CopiedVoucherDetailInput[] = []) {
-    const amountsByReference = new Map<string, { grossAmount: number; netPayableAmount: number }>();
-    for (const detail of details) {
-      if (isGeneratedTargetDetailRow(detail)) {
-        continue;
-      }
-      const reference = cleanOptional(detail.referenceId);
-      if (!reference) {
-        continue;
-      }
-
-      const normalizedReference = /^\d+$/.test(reference)
-        ? parsePositiveBigIntId(reference, 'detail referenceId').toString()
-        : formatRevolvingFundReplenishmentReference(parseRevolvingFundReplenishmentReference(reference));
-      const current = amountsByReference.get(normalizedReference) ?? { grossAmount: 0, netPayableAmount: 0 };
-      amountsByReference.set(normalizedReference, {
-        grossAmount: roundMoney(current.grossAmount + getCopiedDetailAmount(detail)),
-        netPayableAmount: roundMoney(current.netPayableAmount + getCopiedDetailPayableAmount(detail)),
-      });
-    }
-
-    return [...amountsByReference].map(([reference, amounts]) => ({ reference, ...amounts }));
-  }
-
-  private async getVoucherConsumedAmounts(
-    tx: PrismaWriteClient,
-    companyId: number,
-    sources: RevolvingFundReplenishmentSourceIdentity[],
-    target: 'cash-voucher' | 'disbursement-voucher',
-    currentTargetId?: bigint,
-  ) {
-    const consumedAmounts = {
-      gross: new Map<string, number>(),
-      disburse: new Map<string, number>(),
-    };
-    if (sources.length === 0) {
-      return consumedAmounts;
-    }
-
-    const sourceIdByReference = new Map<string, string>();
-    for (const source of sources) {
-      sourceIdByReference.set(source.id, source.id);
-      sourceIdByReference.set(formatRevolvingFundReplenishmentReference(source.transactionNo), source.id);
-    }
-    const references = [...sourceIdByReference.keys()];
-    const [cashDetails, disbursementDetails] = await Promise.all([
-      tx.cashVoucherDetail.findMany({
-        where: {
-          companyId,
-          referenceId: { in: references },
-          voucher: {
-            deletedAt: null,
-            referenceModule: RevolvingFundReplenishmentCopySourceLabel,
-            status: { in: ActiveCashVoucherStatuses },
-            ...(target === 'cash-voucher' && currentTargetId ? { id: { not: currentTargetId } } : {}),
-          },
-        },
-        select: { accountTitleSnapshot: true, credit: true, debit: true, netPayableAmount: true, grossAmount: true, referenceId: true },
-      }),
-      tx.disbursementVoucherDetail.findMany({
-        where: {
-          companyId,
-          referenceId: { in: references },
-          voucher: {
-            deletedAt: null,
-            referenceModule: RevolvingFundReplenishmentCopySourceLabel,
-            status: { in: ActiveDisbursementVoucherStatuses },
-            ...(target === 'disbursement-voucher' && currentTargetId ? { id: { not: currentTargetId } } : {}),
-          },
-        },
-        select: { accountTitleSnapshot: true, credit: true, debit: true, netPayableAmount: true, grossAmount: true, referenceId: true },
-      }),
-    ]);
-
-    for (const detail of [...cashDetails, ...disbursementDetails]) {
-      if (isGeneratedTargetDetailRow({ ...detail, accountTitle: detail.accountTitleSnapshot })) {
-        continue;
-      }
-      const referenceId = cleanOptional(detail.referenceId);
-      if (!referenceId) {
-        continue;
-      }
-      const sourceId = sourceIdByReference.get(referenceId);
-      if (!sourceId) {
-        continue;
-      }
-      consumedAmounts.gross.set(sourceId, roundMoney((consumedAmounts.gross.get(sourceId) ?? 0) + getCopiedDetailAmount(detail)));
-      consumedAmounts.disburse.set(sourceId, roundMoney((consumedAmounts.disburse.get(sourceId) ?? 0) + getCopiedDetailPayableAmount(detail)));
-    }
-
-    return consumedAmounts;
-  }
-
-  private async lockAllocation(tx: PrismaWriteClient, namespace: bigint, sourceId: bigint) {
-    const lockKey = (namespace << 32n) + sourceId;
-    await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(${lockKey})`);
-  }
-}
-
-export function formatRevolvingFundReplenishmentReference(transactionNo: string) {
-  return `RFR:${transactionNo.trim()}`;
 }
 
 function formatRevolvingFundReference(transactionNo: string) {
@@ -505,44 +372,4 @@ function createRevolvingFundDisbursementTypeKey(
   supplierName: string | null | undefined,
 ) {
   return [normalizeRevolvingFundReference(reference ?? ''), supplierCode ?? '', supplierName ?? ''].map((value) => value.trim().toLowerCase()).join('|');
-}
-
-export function parseRevolvingFundReplenishmentReference(reference: string) {
-  const separatorIndex = reference.indexOf(':');
-  const prefix = separatorIndex >= 0 ? reference.slice(0, separatorIndex).trim().toUpperCase() : '';
-  const transactionNo = separatorIndex >= 0 ? reference.slice(separatorIndex + 1).trim() : '';
-
-  if (prefix !== 'RFR' || !transactionNo) {
-    throw new BadRequestException('Revolving Fund Replenishment detail Reference No must use RFR:<transactionNo>.');
-  }
-
-  return transactionNo;
-}
-
-function isGeneratedTargetDetailRow(detail: CopiedVoucherDetailInput): boolean {
-  const generatedId = String(detail.id ?? '')
-    .trim()
-    .toLowerCase();
-  const accountTitle = (detail.accountTitle ?? detail.accountName ?? '').trim().toLowerCase();
-  const debit = Number(detail.debit || 0);
-  const credit = Number(detail.credit || 0);
-
-  if (generatedId.startsWith('auto-')) {
-    return true;
-  }
-
-  if (
-    accountTitle === 'input vat' ||
-    accountTitle === 'expanded withholding tax' ||
-    accountTitle === 'cash on hand' ||
-    accountTitle === 'cash in bank' ||
-    accountTitle.startsWith('cash in bank - ') ||
-    accountTitle === 'check cashvoucher clearing' ||
-    accountTitle === 'check disbursement clearing' ||
-    accountTitle === 'online payment clearing'
-  ) {
-    return true;
-  }
-
-  return credit > 0 && debit <= 0;
 }

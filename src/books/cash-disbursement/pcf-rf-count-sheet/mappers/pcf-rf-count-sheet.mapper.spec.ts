@@ -26,7 +26,7 @@ describe('PcfRfCountSheetMapper', () => {
     actualPettyCashOnHand: '115.50',
     authorizedFundAmount: '150.00',
     overShortAmount: '-34.50',
-    status: 'SAVED',
+    status: 'APPROVED',
     createdByUserId: 9,
     updatedByUserId: null,
     approvedByUserId: 9,
@@ -63,8 +63,8 @@ describe('PcfRfCountSheetMapper', () => {
         {
           id: 3n,
           countSheetId: 12n,
-          sourceModule: 'PCV',
-          pcvId: 9n,
+          pettyCashVoucherId: 9n,
+          revolvingFundId: null,
           pcvNo: 'PCV000009',
           pcvDate: new Date('2026-10-07T00:00:00.000Z'),
           payee: 'Office Depot',
@@ -82,7 +82,7 @@ describe('PcfRfCountSheetMapper', () => {
       responsibilityCenterCode: 'RC-ADM',
       responsibilityCenterName: 'Administration',
       attachments: [{ id: 'att-1', name: 'count.pdf' }],
-      status: 'SAVED',
+      status: 'APPROVED',
       approvedByUserId: 9,
       approvedAt: '2026-10-09T03:00:00.000Z',
       custodianPartyId: '22',
@@ -99,7 +99,7 @@ describe('PcfRfCountSheetMapper', () => {
     });
   });
 
-  it('keeps legacy rows readable and does not return the removed fund, location and counted-by fields', () => {
+  it('keeps legacy rows readable and does not return the removed fund name, location and counted-by fields', () => {
     const record = {
       ...base,
       custodianPartyId: null,
@@ -127,8 +127,8 @@ describe('PcfRfCountSheetMapper', () => {
         {
           id: 3n,
           countSheetId: 12n,
-          sourceModule: 'PCV',
-          pcvId: null,
+          pettyCashVoucherId: null,
+          revolvingFundId: null,
           pcvNo: 'PCV-1',
           pcvDate: null,
           payee: null,
@@ -141,7 +141,9 @@ describe('PcfRfCountSheetMapper', () => {
     } as unknown as PcfRfCountSheetWithRelations;
 
     const dto = PcfRfCountSheetMapper.toResponseDto(record);
-    for (const removed of ['fundId', 'fundCode', 'pettyCashFundName', 'location', 'countedBy']) expect(dto).not.toHaveProperty(removed);
+    // The fund is linked again (decision 2026-11-28); the free-text fund name, location and counted-by stay removed.
+    for (const removed of ['pettyCashFundName', 'location', 'countedBy']) expect(dto).not.toHaveProperty(removed);
+    expect(dto.fundId).toBeNull();
     expect(dto).toMatchObject({
       custodianPartyId: null,
       responsibilityCenterId: null,

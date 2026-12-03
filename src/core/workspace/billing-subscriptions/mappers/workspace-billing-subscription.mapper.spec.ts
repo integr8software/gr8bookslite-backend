@@ -4,7 +4,9 @@ import {
   BillingPaymentAttemptStatus,
   BillingPaymentPurpose,
   BillingProvider,
+  BillingRefundStatus,
   CompanyStatus,
+  CompanyUnitType,
   Prisma,
   SubscriptionInvoiceStatus,
   SubscriptionStatus,
@@ -14,6 +16,118 @@ import { buildWorkspaceBillingSubscriptionSummary, mapWorkspaceBillingCompanySub
 
 describe('workspace-billing-subscription.mapper', () => {
   const fixedNow = new Date('2026-06-05T12:00:00.000Z');
+
+  function buildRefundCompany(overrides: Record<string, unknown> = {}, attemptOverrides: Record<string, unknown> = {}) {
+    const paidAt = new Date('2026-06-01T00:00:00.000Z');
+    const invoice = {
+      id: 7,
+      invoiceNumber: 'GBN-INV-7',
+      externalInvoiceId: null,
+      externalPaymentIntentId: null,
+      billingProvider: BillingProvider.PAYMONGO,
+      status: SubscriptionInvoiceStatus.PAID,
+      purpose: BillingPaymentPurpose.ADDITIONAL_USER,
+      billingMode: BillingMode.MANUAL,
+      billingReason: null,
+      billingCycle: BillingCycle.MONTHLY,
+      description: 'Extra user',
+      totalAmountInCents: 10000,
+      amountDueInCents: 0,
+      amountPaidInCents: 10000,
+      currency: 'PHP',
+      issuedAt: paidAt,
+      dueAt: null,
+      paidAt,
+      periodStartAt: null,
+      periodEndAt: null,
+      rawProviderPayload: null,
+      paymentAttempts: [],
+    };
+    return {
+      id: 1,
+      name: 'Gr8Books HQ',
+      baseCurrencyCode: 'PHP',
+      isActive: true,
+      status: CompanyStatus.ACTIVE,
+      createdAt: paidAt,
+      _count: { units: 0, memberships: 0 },
+      units: [],
+      memberships: [],
+      createdByUser: null,
+      billingPaymentMethods: [],
+      subscriptions: [],
+      billingPaymentAttempts: [
+        {
+          id: 70,
+          subscriptionInvoiceId: 7,
+          companyId: 1,
+          billingMode: BillingMode.MANUAL,
+          billingProvider: BillingProvider.PAYMONGO,
+          status: BillingPaymentAttemptStatus.PAID,
+          amountInCents: 10000,
+          currency: 'PHP',
+          externalPaymentId: 'pay_1',
+          confirmedAt: paidAt,
+          createdAt: paidAt,
+          rawProviderPayload: null,
+          refunds: [],
+          subscriptionInvoice: invoice,
+          ...attemptOverrides,
+        },
+      ],
+      ...overrides,
+    };
+  }
+
+  function withRefunds(refunds: { amountInCents: number; status: string }[]) {
+    return buildRefundCompany({}, { refunds });
+  }
+
+  it('reports partial refund on a paid attempt', () => {
+    const mapped = mapWorkspaceBillingCompanySubscription(
+      withRefunds([
+        { amountInCents: 3000, status: BillingRefundStatus.SUCCEEDED },
+        { amountInCents: 2000, status: BillingRefundStatus.FAILED },
+      ]) as never,
+      fixedNow,
+    );
+
+    expect(mapped.payments[0]).toMatchObject({ refundedInCents: 3000, refundableInCents: 7000, status: 'PAID' });
+  });
+
+  it('counts pending refunds as used, matching the refund service balance rule', () => {
+    const mapped = mapWorkspaceBillingCompanySubscription(withRefunds([{ amountInCents: 4000, status: BillingRefundStatus.PENDING }]) as never, fixedNow);
+
+    expect(mapped.payments[0]).toMatchObject({ refundedInCents: 4000, refundableInCents: 6000 });
+  });
+
+  it('marks a fully refunded payment REFUNDED with zero refundable', () => {
+    const mapped = mapWorkspaceBillingCompanySubscription(withRefunds([{ amountInCents: 10000, status: BillingRefundStatus.SUCCEEDED }]) as never, fixedNow);
+
+    expect(mapped.payments[0]).toMatchObject({ refundedInCents: 10000, refundableInCents: 0, status: 'REFUNDED' });
+    // The refunded attempt still covers its invoice, so no fallback row is added.
+    expect(mapped.payments).toHaveLength(1);
+  });
+
+  it('paid-invoice fallback rows are not refundable', () => {
+    // A FAILED attempt on a PAID invoice leaves the invoice without a paid attempt, so it surfaces as a fallback row.
+    const company = buildRefundCompany({}, { status: BillingPaymentAttemptStatus.FAILED });
+    const mapped = mapWorkspaceBillingCompanySubscription(company as never, fixedNow);
+
+    expect(mapped.payments.find((payment) => payment.status === 'PAID')).toMatchObject({ id: 7, refundedInCents: 0, refundableInCents: 0 });
+  });
+
+  it('counts satellites from active units', () => {
+    const mapped = mapWorkspaceBillingCompanySubscription(
+      buildRefundCompany({
+        _count: { units: 2, memberships: 1 },
+        units: [{ type: CompanyUnitType.BRANCH }, { type: CompanyUnitType.SATELLITE }],
+      }) as never,
+      fixedNow,
+    );
+
+    expect(mapped.satelliteCount).toBe(1);
+  });
 
   it('maps company subscription pricing, branch and user add-ons, renewal state, and open invoice balance', () => {
     const mapped = mapWorkspaceBillingCompanySubscription(
@@ -186,6 +300,96 @@ describe('workspace-billing-subscription.mapper', () => {
     expect(mapped.moduleAddOns).toEqual([{ addOnId: 7, name: 'Advanced Reporting', billingAmountInCents: 1000000 }]);
     expect(mapped.pricing.addOnTotalInCents).toBe(1000000);
     expect(mapped.pricing.totalDueInCents).toBe(1600000);
+  });
+
+  it('lists cancellable add-ons and leaves the scheduled ones out of the next renewal total', () => {
+    const mapped = mapWorkspaceBillingCompanySubscription(
+      {
+        id: 10,
+        name: 'Gr8Books HQ',
+        baseCurrencyCode: 'PHP',
+        isActive: true,
+        status: CompanyStatus.ACTIVE,
+        createdAt: new Date('2025-06-01T00:00:00.000Z'),
+        _count: { units: 2, memberships: 3 },
+        units: [
+          { id: 4, name: 'Cebu', type: CompanyUnitType.BRANCH, cancelAtPeriodEnd: true },
+          { id: 5, name: 'Mall Kiosk', type: CompanyUnitType.SATELLITE, cancelAtPeriodEnd: false },
+        ],
+        memberships: [
+          { userId: 1, role: 'ADMIN', cancelAtPeriodEnd: false, user: { name: 'Ana', email: 'ana@example.com' } },
+          { userId: 2, role: 'USER', cancelAtPeriodEnd: true, user: { name: 'Ben', email: 'ben@example.com' } },
+          { userId: 3, role: 'USER', cancelAtPeriodEnd: false, user: { name: 'Cy', email: 'cy@example.com' } },
+        ],
+        createdByUser: null,
+        billingPaymentMethods: [],
+        billingPaymentAttempts: [],
+        subscriptions: [
+          {
+            id: 42,
+            status: SubscriptionStatus.ACTIVE,
+            billingCycle: BillingCycle.MONTHLY,
+            billingMode: BillingMode.MANUAL,
+            externalPaymentMethodId: null,
+            cancelAtPeriodEnd: false,
+            startsAt: new Date('2026-06-01T00:00:00.000Z'),
+            nextBillingAt: new Date('2026-07-01T00:00:00.000Z'),
+            endsAt: new Date('2026-07-01T00:00:00.000Z'),
+            trialEndsAt: null,
+            plan: {
+              id: 3,
+              code: 'PLAN',
+              name: 'Plan',
+              currency: 'PHP',
+              prices: [{ billingCycle: BillingCycle.MONTHLY, priceInCents: 50000, compareAtInCents: null }],
+              usageRules: [
+                { metric: SubscriptionUsageMetric.BRANCH, freeCount: 0, unitPriceInCents: 6000 },
+                { metric: SubscriptionUsageMetric.USER, freeCount: 0, unitPriceInCents: 5000 },
+              ],
+              discountTiers: [],
+            },
+            planPrice: null,
+            addOns: [
+              {
+                id: 70,
+                addOnId: 7,
+                billingCycle: BillingCycle.MONTHLY,
+                priceInCents: 20000,
+                cancelAtPeriodEnd: false,
+                addOn: { name: 'Reporting', prices: [] },
+              },
+              { id: 71, addOnId: 8, billingCycle: BillingCycle.MONTHLY, priceInCents: 30000, cancelAtPeriodEnd: true, addOn: { name: 'Payroll', prices: [] } },
+            ],
+            paymentMethods: [],
+            invoices: [],
+          },
+        ],
+      } as never,
+      fixedNow,
+    );
+
+    // Current counts are unchanged; the renewal bills 1 branch, 2 users and the Reporting module only.
+    expect(mapped.branchCount).toBe(2);
+    expect(mapped.userCount).toBe(3);
+    expect(mapped.moduleAddOns).toEqual([{ addOnId: 7, name: 'Reporting', billingAmountInCents: 20000 }]);
+    expect(mapped.pricing.addOnTotalInCents).toBe(6000 + 2 * 5000 + 20000);
+    expect(mapped.pricing.totalDueInCents).toBe(50000 + 6000 + 2 * 5000 + 20000);
+    expect(mapped.addOnsEndAt).toBe('2026-07-01');
+    expect(mapped.cancellableAddOns).toEqual({
+      users: [
+        { userId: 1, name: 'Ana', email: 'ana@example.com', role: 'ADMIN', cancelAtPeriodEnd: false },
+        { userId: 2, name: 'Ben', email: 'ben@example.com', role: 'USER', cancelAtPeriodEnd: true },
+        { userId: 3, name: 'Cy', email: 'cy@example.com', role: 'USER', cancelAtPeriodEnd: false },
+      ],
+      units: [
+        { unitId: 4, name: 'Cebu', type: CompanyUnitType.BRANCH, cancelAtPeriodEnd: true },
+        { unitId: 5, name: 'Mall Kiosk', type: CompanyUnitType.SATELLITE, cancelAtPeriodEnd: false },
+      ],
+      modules: [
+        { grantId: 70, name: 'Reporting', billingAmountInCents: 20000, cancelAtPeriodEnd: false },
+        { grantId: 71, name: 'Payroll', billingAmountInCents: 30000, cancelAtPeriodEnd: true },
+      ],
+    });
   });
 
   it('maps paid manual renewal invoices and payment attempts with GCash provider details and updated 1-year period', () => {

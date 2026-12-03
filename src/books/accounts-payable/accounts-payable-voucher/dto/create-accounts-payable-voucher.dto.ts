@@ -142,6 +142,12 @@ export class CreateAccountsPayableVoucherDto {
   @MaxLength(120)
   referenceNo?: string | null;
 
+  /** Purchase Order this voucher was copied from (Copy From). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  purchaseOrderId?: string | null;
+
   @IsOptional()
   @IsString()
   @MaxLength(40)

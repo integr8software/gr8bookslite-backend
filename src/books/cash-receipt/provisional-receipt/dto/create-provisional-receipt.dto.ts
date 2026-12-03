@@ -38,6 +38,12 @@ export class CreateProvisionalReceiptDto {
   @MaxLength(120)
   referenceNo?: string | null;
 
+  @ApiPropertyOptional({ description: 'Service Invoice ID selected through Copy From', example: '15' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  serviceInvoiceId?: string | null;
+
   @ApiPropertyOptional({ example: '1', maxLength: 40, nullable: true })
   @IsOptional()
   @IsString()

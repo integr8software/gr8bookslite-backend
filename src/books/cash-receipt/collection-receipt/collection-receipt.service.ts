@@ -1,4 +1,5 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { findDefaultCashPaymentType } from '../../maintenance/payment-type-maintenance/utils/default-cash-payment-type.util';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import {
   ChartAccount,
   ChartAccountStatus,
@@ -14,6 +15,7 @@ import {
   CashAdvanceSettlementDocumentPurpose,
   TransactionNumberInputMode,
 } from '#gr8neo/prisma/books';
+import { getJournalApprovalAmount, resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';
 import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { MaintenanceTransactionOptions } from '../../../common/constants/transaction.constant';
@@ -25,9 +27,12 @@ import { writeAuditEvent } from '../../../common/utils/audit-trail.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { assertBankCheckNumbersAvailable } from '../../maintenance/bank-masterfile/bank-masterfile.service';
+import { RealtimeService } from '../../../core/realtime/realtime.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
-import { resolveReceiptNo } from '../shared/receipt-number.util';
+import { resolveReceiptNo } from '../official-receipt/receipt-number.util';
+import { isFundReceiptLinked, resolveFundReceiptLink } from '../official-receipt/fund-receipt-link';
+import { FundLifecycleSyncService } from '../../maintenance/fund-maintenance/services/fund-lifecycle-sync.service';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
   findTransactionNumberForCompanyBranch,
@@ -78,6 +83,8 @@ export class CollectionReceiptService {
     private readonly core: CoreLookupService,
     private readonly accountingService: CollectionReceiptAccountingService,
     private readonly cashAdvanceSettlementService: CashAdvanceSettlementService,
+    @Optional() private readonly fundLifecycle?: FundLifecycleSyncService,
+    @Optional() private readonly realtime?: RealtimeService,
   ) {}
 
   async findAll(user: AuthUser, query: GetCollectionReceiptListQueryDto) {
@@ -275,6 +282,7 @@ export class CollectionReceiptService {
             toAccountNo: cleanOptional(dto.toAccountNo),
             receivableAccountId: references.receivableAccount?.id ?? null,
             referenceNo: cleanOptional(dto.referenceNo),
+            ...resolveFundReceiptLink(dto),
             remarks: cleanOptional(dto.remarks),
             status: CollectionReceiptStatus.DRAFT,
             temporaryId,
@@ -301,6 +309,7 @@ export class CollectionReceiptService {
           });
         }
 
+        await this.fundLifecycle?.checkFundDocumentLink(tx, 'CR', created.id, { isSubmission: false });
         const saved = await tx.collectionReceipt.findUniqueOrThrow({ where: { id: created.id }, include: CollectionReceiptInclude });
         return (await this.attachJournalEntries([saved], tx))[0];
       }, MaintenanceTransactionOptions);
@@ -325,7 +334,7 @@ export class CollectionReceiptService {
     const current = await this.findReceiptOrThrow(companyId, collectionReceiptId);
 
     if (current.status !== CollectionReceiptStatus.DRAFT) {
-      throw new BadRequestException('Only draft collection receipts can be edited.');
+      throw new BadRequestException('Only draft Collection Receipts can be edited.');
     }
 
     if (dto.branchUnitId !== undefined && dto.branchUnitId !== current.branchUnitId) {
@@ -387,6 +396,7 @@ export class CollectionReceiptService {
             toAccountNo: cleanOptional(fullDto.toAccountNo),
             receivableAccountId: references.receivableAccount?.id ?? null,
             referenceNo: cleanOptional(fullDto.referenceNo),
+            ...resolveFundReceiptLink(fullDto, current),
             remarks: cleanOptional(fullDto.remarks),
             transactionNo,
             updatedByUserId: user.id,
@@ -396,7 +406,7 @@ export class CollectionReceiptService {
         });
 
         const refundLink = await tx.cashAdvanceSettlementDocument.findUnique({
-          where: { documentType_documentId: { documentType: 'CR', documentId: collectionReceiptId } },
+          where: { collectionReceiptId: collectionReceiptId },
         });
         const refundAdvance = fullDto.cashAdvanceRefundNo ? await this.findRefundAdvance(tx, companyId, fullDto.cashAdvanceRefundNo) : null;
         if (fullDto.cashAdvanceRefundNo && (!refundAdvance || fullDto.referenceNo?.trim() !== fullDto.cashAdvanceRefundNo.trim()))
@@ -423,6 +433,7 @@ export class CollectionReceiptService {
           });
         }
 
+        await this.fundLifecycle?.checkFundDocumentLink(tx, 'CR', collectionReceiptId, { isSubmission: false });
         const saved = await tx.collectionReceipt.findUniqueOrThrow({ where: { id: collectionReceiptId }, include: CollectionReceiptInclude });
         await this.recordReceiptAudit(user, companyId, saved, 'UPDATE');
         return (await this.attachJournalEntries([saved], tx))[0];
@@ -435,7 +446,7 @@ export class CollectionReceiptService {
       };
     } catch (error) {
       if (dto.expectedUpdatedAt && error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
-        throw new ConflictException('The collection receipt changed. Reopen it to load the latest version.');
+        throw new ConflictException('The Collection Receipt changed. Reopen it to load the latest version.');
       }
       this.throwFriendlyPrismaError(error);
       throw error;
@@ -451,7 +462,16 @@ export class CollectionReceiptService {
     this.ensureCan(user, companyId, requiredAction);
     const collectionReceiptId = parsePositiveBigIntId(id);
     const current = await this.findReceiptOrThrow(companyId, collectionReceiptId);
-    const targetStatus = await this.resolveSubmissionStatus(companyId, requestedStatus);
+    const targetStatus = await this.resolveSubmissionStatus(
+      companyId,
+      requestedStatus,
+      // Only a submission needs the approval amount.
+      requestedStatus === CollectionReceiptStatus.FOR_APPROVAL
+        ? await getJournalApprovalAmount(this.prisma, companyId, CollectionReceiptReferenceType, collectionReceiptId, current.grossAmount)
+        : 0,
+    );
+    if (current.status === CollectionReceiptStatus.CANCELLED) this.ensureCan(user, companyId, PermissionAction.UNCANCEL);
+    await this.assertNotDecidedOutsideApproval(companyId, current, targetStatus);
 
     if (current.status === targetStatus) {
       return {
@@ -483,6 +503,7 @@ export class CollectionReceiptService {
       if (latest.status !== current.status || latest.transactionNo !== current.transactionNo) {
         throw new ConflictException('Collection receipt changed while updating its status. Refresh and try again.');
       }
+      if (current.status === CollectionReceiptStatus.CANCELLED) await this.assertUncancelAvailable(tx, user, latest);
       if (targetStatus === CollectionReceiptStatus.POSTED) {
         await assertCollectionReceiptInvoiceBalance(tx, companyId, collectionReceiptId);
         await assertFirstInvoiceForCollection(tx, companyId, collectionReceiptId);
@@ -500,10 +521,13 @@ export class CollectionReceiptService {
               this.core.numberingReferences(),
             )
           : current.transactionNo;
+      if (targetStatus === 'FOR_APPROVAL' || targetStatus === 'POSTED')
+        await this.fundLifecycle?.checkFundDocumentLink(tx, 'CR', collectionReceiptId, { isSubmission: true });
       const updated = await tx.collectionReceipt.update({
         where: { id: collectionReceiptId },
         data: {
           ...this.getStatusAuditData(targetStatus, user.id),
+          ...(current.status === CollectionReceiptStatus.CANCELLED ? { cancelledAt: null, cancelledByUserId: null } : {}),
           status: targetStatus,
           transactionNo,
           ...(transactionNo !== current.transactionNo && current.receiptNo === current.transactionNo ? { receiptNo: transactionNo } : {}),
@@ -529,7 +553,7 @@ export class CollectionReceiptService {
       });
       if (targetStatus === CollectionReceiptStatus.POSTED) {
         const refundLink = await tx.cashAdvanceSettlementDocument.findUnique({
-          where: { documentType_documentId: { documentType: 'CR', documentId: collectionReceiptId } },
+          where: { collectionReceiptId: collectionReceiptId },
         });
         if (refundLink?.purpose === CashAdvanceSettlementDocumentPurpose.REFUND) {
           await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {
@@ -541,8 +565,10 @@ export class CollectionReceiptService {
         }
       }
       await this.recordReceiptAudit(user, companyId, updated, 'STATUS_CHANGE');
+      await this.fundLifecycle?.syncForFundDocument(tx, user, 'CR', collectionReceiptId);
       return updated;
     }, MaintenanceTransactionOptions);
+    this.realtime?.signalApprovalSubmitted(companyId, CollectionReceiptReferenceType, receipt.status);
     const saved = (await this.attachJournalEntries([receipt]))[0];
 
     return {
@@ -703,7 +729,11 @@ export class CollectionReceiptService {
   private async resolveReceiptReferences(tx: PrismaWriteClient, companyId: number, dto: CreateCollectionReceiptDto) {
     const refundAdvance = await this.findRefundAdvance(tx, companyId, dto.referenceNo);
     const [party, payment, receivableAccount, details, journalEntries] = await Promise.all([
-      this.resolveParty(tx, companyId, { partyCode: dto.customerCode, partyId: dto.partyId, allowEmployee: Boolean(refundAdvance) }),
+      this.resolveParty(tx, companyId, {
+        partyCode: dto.customerCode,
+        partyId: dto.partyId,
+        allowEmployee: Boolean(refundAdvance) || isFundReceiptLinked(resolveFundReceiptLink(dto)),
+      }),
       this.resolvePaymentType(tx, companyId, dto.paymentId),
       this.resolvePostingAccount(tx, companyId, {
         accountCode: dto.receivableAccountCode,
@@ -757,6 +787,47 @@ export class CollectionReceiptService {
     };
   }
 
+  /** Copy From links by id: each copied source document must exist in this company. */
+  private async resolveCopySourceLinks(tx: Prisma.TransactionClient, companyId: number, input: CollectionReceiptDetailDto) {
+    const parse = (value: string | null | undefined, label: string) => (cleanOptional(value) ? parsePositiveBigIntId(value!, label) : null);
+    const links = {
+      billingId: parse(input.billingId, 'billingId'),
+      billingInvoiceId: parse(input.billingInvoiceId, 'billingInvoiceId'),
+      billingStatementId: parse(input.billingStatementId, 'billingStatementId'),
+      salesInvoiceId: parse(input.salesInvoiceId, 'salesInvoiceId'),
+      serviceInvoiceId: parse(input.serviceInvoiceId, 'serviceInvoiceId'),
+    };
+    const checks: Array<[bigint | null, () => Promise<unknown>, string]> = [
+      [links.billingId, () => tx.billing.findFirst({ where: { companyId, id: links.billingId!, deletedAt: null }, select: { id: true } }), 'Billing'],
+      [
+        links.billingInvoiceId,
+        () => tx.billingInvoice.findFirst({ where: { companyId, id: links.billingInvoiceId!, deletedAt: null }, select: { id: true } }),
+        'Billing Invoice',
+      ],
+      [
+        links.billingStatementId,
+        () => tx.billingStatement.findFirst({ where: { companyId, id: links.billingStatementId!, deletedAt: null }, select: { id: true } }),
+        'Billing Statement',
+      ],
+      [
+        links.salesInvoiceId,
+        () => tx.salesInvoice.findFirst({ where: { companyId, id: links.salesInvoiceId!, deletedAt: null }, select: { id: true } }),
+        'Sales Invoice',
+      ],
+      [
+        links.serviceInvoiceId,
+        () => tx.serviceInvoice.findFirst({ where: { companyId, id: links.serviceInvoiceId!, deletedAt: null }, select: { id: true } }),
+        'Service Invoice',
+      ],
+    ];
+    for (const [id, find, label] of checks) {
+      if (id && !(await find())) {
+        throw new BadRequestException(`Line ${input.lineNumber}: the copied ${label} was not found.`);
+      }
+    }
+    return links;
+  }
+
   private async replaceDetails(
     tx: Prisma.TransactionClient,
     collectionReceiptId: bigint,
@@ -765,8 +836,10 @@ export class CollectionReceiptService {
     details: ResolvedDetailLine[],
   ) {
     await tx.collectionReceiptDetails.deleteMany({ where: { collectionReceiptId } });
+    const sourceLinks = await Promise.all(details.map(({ input }) => this.resolveCopySourceLinks(tx, companyId, input)));
     await tx.collectionReceiptDetails.createMany({
-      data: details.map(({ account, input, responsibilityCenter }) => ({
+      data: details.map(({ account, input, responsibilityCenter }, index) => ({
+        ...sourceLinks[index],
         accountId: account?.id ?? null,
         accountCodeSnapshot: account?.accountCode ?? cleanOptional(input.accountCode),
         accountTitleSnapshot: account?.accountTitle ?? cleanOptional(input.accountTitle),
@@ -1004,7 +1077,10 @@ export class CollectionReceiptService {
     const parsedPaymentId = parseOptionalPositiveBigIntId(paymentId, 'paymentId');
 
     if (!parsedPaymentId) {
-      return null;
+      // No Payment Type sent: the receipt is a cash receipt, linked to the company's Cash Payment Type.
+      const cashPaymentType = await findDefaultCashPaymentType(tx, companyId);
+      if (!cashPaymentType) throw new BadRequestException('Set up a Payment Type classified as Cash first.');
+      return cashPaymentType;
     }
 
     const paymentType = await tx.paymentType.findFirst({
@@ -1072,7 +1148,7 @@ export class CollectionReceiptService {
     });
 
     if (existing) {
-      throw new ConflictException('A collection receipt with this transaction number already exists for this branch.');
+      throw new ConflictException('A Collection Receipt with this transaction number already exists for this branch.');
     }
   }
 
@@ -1108,18 +1184,72 @@ export class CollectionReceiptService {
     return branch.id;
   }
 
+  /**
+   * Uncancel puts the receipt back to Draft, where it holds its check numbers, copied sources and fund link again.
+   * It is allowed only while all of them are still available; otherwise the receipt stays cancelled.
+   */
+  private async assertUncancelAvailable(
+    tx: Prisma.TransactionClient,
+    user: AuthUser,
+    receipt: Prisma.CollectionReceiptGetPayload<{ include: typeof CollectionReceiptInclude }>,
+  ) {
+    try {
+      if (receipt.fromBankId)
+        await assertBankCheckNumbersAvailable(tx, {
+          companyId: receipt.companyId,
+          bankId: receipt.fromBankId,
+          checkNumbers: receipt.details.map((detail) => detail.checkNo ?? ''),
+          document: 'CR',
+          documentId: receipt.id,
+        });
+      const refundLink = await tx.cashAdvanceSettlementDocument.findUnique({ where: { collectionReceiptId: receipt.id } });
+      if (refundLink) {
+        await this.cashAdvanceSettlementService.lockAdvanceForSettlement(tx, refundLink.cashAdvanceId);
+        await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {
+          advanceId: refundLink.cashAdvanceId,
+          documentType: 'CR',
+          documentId: receipt.id,
+          purpose: CashAdvanceSettlementDocumentPurpose.REFUND,
+        });
+      }
+      await assertCollectionReceiptInvoiceBalance(tx, receipt.companyId, receipt.id);
+      await this.fundLifecycle?.checkFundDocumentLink(tx, 'CR', receipt.id, { isSubmission: false });
+    } catch (error) {
+      if (error instanceof BadRequestException || error instanceof ConflictException) {
+        throw new BadRequestException(`Cannot uncancel ${receipt.transactionNo}: ${error.message}`);
+      }
+      throw error;
+    }
+  }
+
+  /** Approve and Disapprove of a submitted receipt belong to its approver in Approval Management. */
+  private async assertNotDecidedOutsideApproval(
+    companyId: number,
+    current: { status: CollectionReceiptStatus; transactionNo: string },
+    targetStatus: CollectionReceiptStatus,
+  ) {
+    if (current.status !== CollectionReceiptStatus.FOR_APPROVAL) return;
+    if (targetStatus !== CollectionReceiptStatus.POSTED && targetStatus !== CollectionReceiptStatus.DISAPPROVED) return;
+    const approval = await this.prisma.approvalTransaction.findFirst({
+      where: { companyId, moduleScope: CollectionReceiptModuleCode, referenceNo: current.transactionNo },
+      select: { id: true },
+    });
+    if (approval) throw new BadRequestException('Approve or disapprove this Collection Receipt through Approval Management.');
+  }
+
   private ensureStatusTransitionAllowed(currentStatus: CollectionReceiptStatus, targetStatus: CollectionReceiptStatus) {
     const allowedStatuses: Record<CollectionReceiptStatus, CollectionReceiptStatus[]> = {
-      [CollectionReceiptStatus.CANCELLED]: [],
+      // Uncancel returns the receipt to Draft when it is still available (assertUncancelAvailable).
+      [CollectionReceiptStatus.CANCELLED]: [CollectionReceiptStatus.DRAFT],
       [CollectionReceiptStatus.DISAPPROVED]: [CollectionReceiptStatus.DRAFT],
-      [CollectionReceiptStatus.DRAFT]: [CollectionReceiptStatus.CANCELLED, CollectionReceiptStatus.DISAPPROVED, CollectionReceiptStatus.FOR_APPROVAL],
+      [CollectionReceiptStatus.DRAFT]: [CollectionReceiptStatus.CANCELLED, CollectionReceiptStatus.FOR_APPROVAL],
       // Posting is performed by Approval Management after its approval workflow succeeds.
       [CollectionReceiptStatus.FOR_APPROVAL]: [CollectionReceiptStatus.CANCELLED, CollectionReceiptStatus.DISAPPROVED],
       [CollectionReceiptStatus.POSTED]: [],
     };
 
     if (!allowedStatuses[currentStatus].includes(targetStatus)) {
-      throw new BadRequestException(`Cannot move collection receipt from ${currentStatus} to ${targetStatus}.`);
+      throw new BadRequestException(`Cannot move Collection Receipt from ${currentStatus} to ${targetStatus}.`);
     }
   }
 
@@ -1184,20 +1314,18 @@ export class CollectionReceiptService {
 
     for (const field of requiredFields) {
       if (dto[field] === undefined || dto[field] === null) {
-        throw new BadRequestException(`Field ${String(field)} is required when updating a collection receipt.`);
+        throw new BadRequestException(`Field ${String(field)} is required when updating a Collection Receipt.`);
       }
     }
 
     return dto as CreateCollectionReceiptDto;
   }
 
-  private async resolveSubmissionStatus(companyId: number, requestedStatus: CollectionReceiptStatus) {
+  /** Submitting For Approval follows the approval rule matching the receipt journal total (direct posts have their own guard). */
+  private async resolveSubmissionStatus(companyId: number, requestedStatus: CollectionReceiptStatus, amount: Prisma.Decimal.Value) {
     if (requestedStatus !== CollectionReceiptStatus.FOR_APPROVAL) return requestedStatus;
-    const workflow = await this.prisma.approvalRule.findFirst({
-      where: { companyId, moduleScope: CollectionReceiptModuleCode, status: 'Active', approverSetup: { status: 'Active', approvers: { some: {} } } },
-      select: { id: true },
-    });
-    return workflow ? CollectionReceiptStatus.FOR_APPROVAL : CollectionReceiptStatus.POSTED;
+    const { path } = await resolveSubmissionApproval(this.prisma, companyId, CollectionReceiptModuleCode, amount);
+    return path.length ? CollectionReceiptStatus.FOR_APPROVAL : CollectionReceiptStatus.POSTED;
   }
 
   private recordReceiptAudit(user: AuthUser, companyId: number, record: { id: bigint; transactionNo: string; status: string }, action: string) {
@@ -1221,7 +1349,7 @@ export class CollectionReceiptService {
       .replace(/[\s-]+/g, '_');
 
     if (!Object.values(CollectionReceiptStatus).includes(normalized as CollectionReceiptStatus)) {
-      throw new BadRequestException('Invalid collection receipt status.');
+      throw new BadRequestException('Invalid Collection Receipt status.');
     }
 
     return normalized as CollectionReceiptStatus;
@@ -1267,7 +1395,7 @@ export class CollectionReceiptService {
       return;
     }
 
-    throw new ForbiddenException('You do not have permission to manage collection receipts.');
+    throw new ForbiddenException('You do not have permission to manage Collection Receipts.');
   }
 
   private getPermissions(user: AuthUser, companyId: number) {
@@ -1279,6 +1407,7 @@ export class CollectionReceiptService {
       canExport: this.can(user, companyId, PermissionAction.EXPORT),
       canPost: this.can(user, companyId, PermissionAction.UPDATE),
       canUpdate: this.can(user, companyId, PermissionAction.UPDATE),
+      canUncancel: this.can(user, companyId, PermissionAction.UNCANCEL),
       canView: this.can(user, companyId, PermissionAction.VIEW),
     };
   }
@@ -1305,7 +1434,7 @@ export class CollectionReceiptService {
 
   private throwFriendlyPrismaError(error: unknown) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-      throw new ConflictException('A collection receipt with this transaction number already exists for this branch.');
+      throw new ConflictException('A Collection Receipt with this transaction number already exists for this branch.');
     }
   }
 }

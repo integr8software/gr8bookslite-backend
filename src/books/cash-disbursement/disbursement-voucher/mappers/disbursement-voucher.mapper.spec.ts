@@ -2,8 +2,8 @@ import { mapDisbursementVoucher } from './disbursement-voucher.mapper';
 import type { DisbursementVoucherWithDetails } from '../types/disbursement-voucher-with-details.type';
 
 describe('mapDisbursementVoucher', () => {
-  it('maps voucher defaults and excludes generated credit lines from totals', () => {
-    const voucher = {
+  const buildVoucher = () =>
+    ({
       id: 42n,
       branchUnitId: 7,
       voucherNo: 'DV-0001',
@@ -127,9 +127,10 @@ describe('mapDisbursementVoucher', () => {
           refNo: null,
         },
       ],
-    } as unknown as DisbursementVoucherWithDetails;
+    }) as unknown as DisbursementVoucherWithDetails;
 
-    const result = mapDisbursementVoucher(voucher, new Map());
+  it('maps voucher defaults and excludes generated credit lines from totals', () => {
+    const result = mapDisbursementVoucher(buildVoucher(), new Map());
 
     expect(result.paymentDueDate).toBe('2026-09-01');
     expect(result.journalEntryNo).toBe('83');
@@ -138,5 +139,20 @@ describe('mapDisbursementVoucher', () => {
     expect(result.amount).toBe(250);
     expect(result.netPayableAmount).toBe(250);
     expect(result.grossAmount).toBe(250);
+  });
+
+  it('reads check status from check releases, not the stored detail value', () => {
+    const voucher = buildVoucher();
+    voucher.paymentDetails = { checkNo: 'H-100', checkStatus: '' };
+    voucher.details[0].checkNo = ' m-200 ';
+    voucher.details[0].checkStatus = 'stale';
+    voucher.details[1].checkNo = 'M-300';
+    voucher.checkReleases = [{ checkNo: 'M-200', status: 'RELEASED' }];
+
+    const result = mapDisbursementVoucher(voucher, new Map());
+
+    expect(result.paymentDetails).toEqual(expect.objectContaining({ checkNo: 'H-100', checkStatus: 'Unreleased' }));
+    expect(result.details.map((detail) => detail.checkStatus)).toEqual(['Released', 'Unreleased']);
+    expect(result.lineEntries.map((detail) => detail.checkStatus)).toEqual(['Released', 'Unreleased']);
   });
 });

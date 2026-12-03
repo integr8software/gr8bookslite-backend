@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { FundMaintenanceModule } from '../../maintenance/fund-maintenance/fund-maintenance.module';
 import { AccessControlModule } from '../../../common/access/access-control.module';
 import { CompanyCurrencyModule } from '../../../common/currency/company-currency.module';
 import { PrismaModule } from '../../../prisma/prisma.module';
@@ -9,6 +10,8 @@ import { AdvancesToSuppliersModule } from '../advances-to-suppliers/advances-to-
 import { CashAdvanceModule } from '../cash-advance/cash-advance.module';
 import { PettyCashReplenishmentModule } from '../petty-cash-replenishment/petty-cash-replenishment.module';
 import { RevolvingFundReplenishmentModule } from '../revolving-fund-replenishment/revolving-fund-replenishment.module';
+import { RequestForPaymentModule } from '../request-for-payment/request-for-payment.module';
+import { RealtimeModule } from '../../../core/realtime/realtime.module';
 import { TablePreferencesModule } from '../../../core/table-preferences/table-preferences.module';
 import { TransactionNumberSequencesModule } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequences.module';
 import { CashVoucherController } from './cash-voucher.controller';
@@ -18,6 +21,7 @@ import { CashVoucherAccountingService } from './services/cash-voucher-accounting
 @Module({
   imports: [
     PrismaModule,
+    RealtimeModule,
     CompanyCurrencyModule,
     AccessControlModule,
     AuthModule,
@@ -27,6 +31,8 @@ import { CashVoucherAccountingService } from './services/cash-voucher-accounting
     CashAdvanceModule,
     PettyCashReplenishmentModule,
     RevolvingFundReplenishmentModule,
+    RequestForPaymentModule,
+    FundMaintenanceModule,
     TablePreferencesModule,
     TransactionNumberSequencesModule,
   ],

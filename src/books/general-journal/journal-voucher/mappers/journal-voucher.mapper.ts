@@ -28,6 +28,7 @@ export function mapJournalVoucher(voucher: JournalVoucherWithEntries, userNames:
     id: voucher.id.toString(),
     cvId: voucher.cvId?.toString() ?? null,
     dvId: voucher.dvId?.toString() ?? null,
+    pcfRfCountSheetId: voucher.pcfRfCountSheetId?.toString() ?? null,
     companyId: voucher.companyId,
     branchUnitId: voucher.branchUnitId,
     transactionNo: voucher.transactionNo,

@@ -4,6 +4,7 @@ import {
   Party,
   PartyStatus,
   Prisma,
+  PurchaseOrderStatus,
   PurchaseRequestStatus,
   ResponsibilityCenterStatus,
   ProjectMaintenance,
@@ -63,6 +64,20 @@ export function reconcilePurchaseRequestEntryIds(
     entryIds,
     removedEntries: existingEntries.filter((entry) => !seenEntryIds.has(entry.id)),
   };
+}
+
+/**
+ * PR No. to store when a request is saved again. A request that already has its final number
+ * (assigned on approval) keeps it; only a request still on its temporary number gets the temporary number.
+ */
+export function resolvePurchaseRequestSavedTransNo(
+  existing: { transNo: string; temporaryId: string | null },
+  temporaryId: string | null,
+  requestedTransNo: string,
+) {
+  const hasFinalNumber = existing.temporaryId ? existing.transNo !== existing.temporaryId : !/TMP-/i.test(existing.transNo);
+  if (hasFinalNumber) return existing.transNo;
+  return temporaryId ?? requestedTransNo;
 }
 
 @Injectable()
@@ -270,6 +285,7 @@ export class PurchaseRequestService {
     await this.core.assertCompanyAccess(user, companyId);
     const recordId = parsePositiveBigIntId(id);
     const existing = await this.findRecordOrThrow(companyId, recordId);
+    await this.assertPurchaseRequestEditable(existing);
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId ?? existing.branchUnitId);
     const merged: CreatePurchaseRequestDto = {
       branchUnitId,
@@ -316,6 +332,7 @@ export class PurchaseRequestService {
     const temporaryId =
       existing.temporaryId ??
       (await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, { branchUnitId, companyId, moduleCode: 'PR' }, this.core.numberingReferences()));
+    const savedTransNo = resolvePurchaseRequestSavedTransNo(existing, temporaryId, merged.transNo);
 
     if (merged.transNo !== existing.transNo || branchUnitId !== existing.branchUnitId) {
       await this.ensureTransactionNoAvailable(companyId, branchUnitId, merged.transNo, recordId);
@@ -376,7 +393,7 @@ export class PurchaseRequestService {
       const saved = await tx.purchaseRequest.update({
         where: { id: recordId },
         data: {
-          ...this.buildHeaderData(companyId, branchUnitId, { ...merged, transNo: temporaryId ?? merged.transNo }, references, user.id, status, temporaryId),
+          ...this.buildHeaderData(companyId, branchUnitId, { ...merged, transNo: savedTransNo }, references, user.id, status, temporaryId),
           ...requestor,
           attachments: (merged.attachments ?? []) as Prisma.InputJsonValue,
         },
@@ -852,6 +869,21 @@ export class PurchaseRequestService {
 
     if (existing) {
       throw new ConflictException('Purchase request number already exists for this branch.');
+    }
+  }
+
+  /** A request stays editable (even when Closed) until a Purchase Order copied from it is Closed. */
+  private async assertPurchaseRequestEditable(existing: { id: bigint; status: PurchaseRequestStatus; transNo: string }) {
+    const linkedOrder = await this.prisma.purchaseOrder.findFirst({
+      where: {
+        deletedAt: null,
+        status: PurchaseOrderStatus.POSTED,
+        OR: [{ purchaseRequestId: existing.id }, { entries: { some: { purchaseRequestEntry: { purchaseRequestId: existing.id } } } }],
+      },
+      select: { transNo: true },
+    });
+    if (linkedOrder) {
+      throw new BadRequestException(`${existing.transNo} is already copied to Closed Purchase Order ${linkedOrder.transNo} and cannot be edited.`);
     }
   }
 

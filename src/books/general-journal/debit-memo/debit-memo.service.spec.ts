@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { DebitMemoStatus, Prisma } from '#gr8neo/prisma/books';
 import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
@@ -6,6 +7,7 @@ import { DebitMemoService } from './debit-memo.service';
 import { DebitMemoAccountingService } from './services/debit-memo-accounting.service';
 
 type DebitMemoServiceInternals = {
+  assertStatusTransition: (currentStatus: DebitMemoStatus, targetStatus: DebitMemoStatus) => void;
   getJournalEntryStatus: (status: DebitMemoStatus) => string;
   resolveNextJournalEntryNo: (tx: Prisma.TransactionClient, companyId: number) => Promise<bigint>;
 };
@@ -16,6 +18,23 @@ describe('DebitMemoService', () => {
     {} as CompanyCurrencyService,
     {} as DebitMemoAccountingService,
   ) as unknown as DebitMemoServiceInternals;
+
+  describe('assertStatusTransition', () => {
+    it('rejects any change from Posted so a posted memo is never un-posted without a reversal', () => {
+      for (const target of [DebitMemoStatus.DRAFT, DebitMemoStatus.FOR_APPROVAL, DebitMemoStatus.DISAPPROVED, DebitMemoStatus.CANCELLED]) {
+        expect(() => service.assertStatusTransition(DebitMemoStatus.POSTED, target)).toThrow(BadRequestException);
+      }
+    });
+
+    it('allows the approval and cancellation flow before posting', () => {
+      expect(() => service.assertStatusTransition(DebitMemoStatus.FOR_APPROVAL, DebitMemoStatus.POSTED)).not.toThrow();
+      expect(() => service.assertStatusTransition(DebitMemoStatus.FOR_APPROVAL, DebitMemoStatus.DISAPPROVED)).not.toThrow();
+      expect(() => service.assertStatusTransition(DebitMemoStatus.FOR_APPROVAL, DebitMemoStatus.CANCELLED)).not.toThrow();
+      expect(() => service.assertStatusTransition(DebitMemoStatus.CANCELLED, DebitMemoStatus.DRAFT)).not.toThrow();
+      expect(() => service.assertStatusTransition(DebitMemoStatus.CANCELLED, DebitMemoStatus.FOR_APPROVAL)).toThrow(BadRequestException);
+      expect(() => service.assertStatusTransition(DebitMemoStatus.DRAFT, DebitMemoStatus.POSTED)).toThrow(BadRequestException);
+    });
+  });
 
   describe('getJournalEntryStatus', () => {
     it('maps debit memo status to corresponding journal entry status string', () => {

@@ -17,3 +17,16 @@ Partial module note. It covers the Requestor and delivery fields only.
 
 - Delivery Location is removed from the form. The `delivery_location` column and API field stay, so older records keep their value. Purchase Order still copies it from older PRs.
 - The frontend defaults Delivery Address from the supplier: its address flagged `isDelivery`, otherwise its main address. A value the user typed is not overwritten when the supplier changes. A saved value is kept on edit.
+
+## Copy From to Purchase Order (2026-11-25, confirmed by user)
+
+- Only an approved Purchase Request (`POSTED`, shown as "Closed" in the UI) can be copied into a Purchase Order. Draft, For Approval, Returned for Revision, Disapproved and Cancelled requests (including any `PRTMP-` number) are rejected.
+- The rule applies on Purchase Order create and update, including Save as Draft, so an unapproved request cannot be held on a draft PO either.
+- Enforced in `PurchaseOrderService.resolveReferences` (header `purchaseRequestId` / `prNo`) and `PurchaseOrderService.entries` (line `purchaseRequestEntryId`). The API returns 400 `"<PR No.> is not approved yet. Only approved Purchase Requests can be copied to a Purchase Order."`
+- The frontend Copy From list shows only approved requests; the backend check is the source of truth.
+
+## Edit Lock and PR No. on Edit (2026-11-25, confirmed by user)
+
+- A Purchase Request cannot be edited when it is `POSTED` (shown as "Closed") or when a non-deleted Purchase Order links it (header `purchaseRequestId` or any line `purchaseRequestEntryId`). `update()` returns 400 with the reason.
+- Saving a request keeps its final PR No. (the number assigned on approval). Only a request still on its temporary number (`transNo === temporaryId`, or a `TMP-` number) is saved with the temporary number.
+- Frontend mirrors the lock: the Edit action is hidden on the list and the view page, and `/edit/<id>` redirects to the view page with the reason.

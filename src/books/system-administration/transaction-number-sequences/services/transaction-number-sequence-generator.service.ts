@@ -152,7 +152,8 @@ export async function resolveTransactionNumberForCompanyBranch(
   );
 
   if (sequence.inputMode === TransactionNumberInputMode.MANUAL) {
-    const transactionNumber = requestedTransactionNumber?.trim() ?? '';
+    // A temporary ID is system-reserved, so a `TMP-` preview sent back by a form is not a manual entry.
+    const transactionNumber = pickRequestedTransactionNumber(null, requestedTransactionNumber) ?? '';
 
     if (!transactionNumber) {
       throw new BadRequestException(`Transaction number is required for manual ${moduleCode} numbering.`);
@@ -188,6 +189,53 @@ export async function resolveTransactionNumberForCompanyBranch(
       core,
     )
   ).transactionNumber;
+}
+
+/**
+ * First typed number that is not a temporary ID (the record's own, or a stale `TMP-` preview sent back by a form);
+ * MANUAL issuance uses it, AUTO ignores it.
+ */
+export function pickRequestedTransactionNumber(temporaryTransactionNumber: string | null | undefined, ...candidates: Array<string | null | undefined>) {
+  for (const candidate of candidates) {
+    const value = candidate?.trim();
+    if (value && value !== temporaryTransactionNumber && !value.includes('TMP-')) return value;
+  }
+  return null;
+}
+
+/**
+ * Number stored on an unissued record (Draft / For Approval). MANUAL keeps the typed number so a later
+ * status-only issuance (approval, post) can use it; AUTO and an empty entry keep the temporary ID.
+ * `isIssued` must exclude the record itself.
+ */
+export async function resolveUnissuedTransactionNumber(
+  tx: TransactionNumberWriteClient,
+  {
+    branchUnitId,
+    companyId,
+    isIssued,
+    moduleCode,
+    requestedTransactionNumber,
+    temporaryTransactionNumber,
+  }: TransactionNumberContext & {
+    isIssued?: TransactionNumberIssueCheck;
+    requestedTransactionNumber?: string | null;
+    temporaryTransactionNumber: string;
+  },
+  core?: TransactionNumberReferences,
+) {
+  const requested = pickRequestedTransactionNumber(temporaryTransactionNumber, requestedTransactionNumber);
+  if (!requested) return temporaryTransactionNumber;
+
+  const context = { branchUnitId, companyId, moduleCode };
+  const sequence = await findTransactionNumberForCompanyBranch(tx, context, core);
+  if (sequence?.inputMode !== TransactionNumberInputMode.MANUAL) return temporaryTransactionNumber;
+
+  const { scope } = await resolveTransactionNumberSequenceScope(tx, context, sequence, core);
+  if (isIssued && (await isIssued(requested, { ...context, scope }))) {
+    throw new BadRequestException(`Transaction number ${requested} has already been issued for ${moduleCode}.`);
+  }
+  return requested;
 }
 
 export async function generateTemporaryTransactionNumberForCompanyBranch(

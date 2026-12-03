@@ -54,9 +54,20 @@ describe('AcknowledgementReceiptService payment type resolution', () => {
     });
   });
 
-  it('keeps payment type optional when no payment ID is supplied', async () => {
-    await expect(service['resolvePaymentType'](prisma, 12, null)).resolves.toBeNull();
-    expect(findFirst).not.toHaveBeenCalled();
+  it("defaults to the company's Cash Payment Type when no payment ID is supplied", async () => {
+    const cash = { id: 3n, name: 'Cash', classification: 'CASH' };
+    findFirst.mockResolvedValue(cash);
+
+    await expect(service['resolvePaymentType'](prisma, 12, null)).resolves.toBe(cash);
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ companyId: 12, classification: 'CASH', status: 'ACTIVE' }) }),
+    );
+  });
+
+  it('rejects a cash receipt when the company has no Cash Payment Type', async () => {
+    findFirst.mockResolvedValue(null);
+
+    await expect(service['resolvePaymentType'](prisma, 12, null)).rejects.toThrow('Set up a Payment Type classified as Cash first.');
   });
 
   it('rejects a payment ID that does not reference an active company payment type', async () => {
@@ -221,9 +232,25 @@ describe('AcknowledgementReceiptService save submission and audit', () => {
     const reserveCopiedSettlement = jest.fn().mockResolvedValue(undefined);
     const tx = {
       $executeRaw: jest.fn().mockResolvedValue(0),
-      approvalRule: { findFirst: jest.fn().mockResolvedValue(hasWorkflow ? { id: 1 } : null) },
+      approvalRule: {
+        findMany: jest.fn().mockResolvedValue(
+          (hasWorkflow ? { id: 1 } : null)
+            ? [
+                {
+                  ruleType: 'default',
+                  routeName: 'Default',
+                  amount: '',
+                  amountRule: 'greaterThan',
+                  approverSetup: { type: 'Approver-based', approvers: [{ userId: 1, sequence: 1 }] },
+                },
+              ]
+            : [],
+        ),
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
+      approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
       acknowledgementReceipt: { findUniqueOrThrow: jest.fn().mockResolvedValue(current), update },
-      journalEntryHeader: { updateMany },
+      journalEntryHeader: { findFirst: jest.fn().mockResolvedValue(null), updateMany },
       cashAdvanceSettlementDocument: { findUnique: jest.fn().mockResolvedValue({ cashAdvanceId: 9n, purpose: 'REFUND' }) },
     };
     const provider = {

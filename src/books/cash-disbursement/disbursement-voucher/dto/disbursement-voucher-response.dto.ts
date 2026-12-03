@@ -1,7 +1,8 @@
+import { PaymentVoucherLineSourceResponseDto, PaymentVoucherSourceModules, type PaymentVoucherSourceModule } from '../../cash-voucher/payment-voucher-source';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { DisbursementVoucherStatus } from '#gr8neo/prisma/books';
 
-export class DisbursementVoucherDetailResponseDto {
+export class DisbursementVoucherDetailResponseDto extends PaymentVoucherLineSourceResponseDto {
   @ApiProperty({ description: 'Detail Primary Key ID', example: '1' })
   id: string;
 
@@ -83,15 +84,6 @@ export class DisbursementVoucherDetailResponseDto {
   @ApiPropertyOptional({ description: 'Responsibility Center Name / Snapshot', example: 'Admin Dept' })
   responsibilityCenter?: string | null;
 
-  @ApiPropertyOptional({ description: 'Reference No shown on the voucher detail', example: 'CA:CA000001' })
-  referenceId?: string | null;
-
-  @ApiPropertyOptional({
-    description: 'Copy From source: the Cash Advance ID (one source per Cash Advance). Name kept for client compatibility.',
-    example: '123',
-  })
-  cashAdvanceDetailId?: string | null;
-
   @ApiPropertyOptional({ description: 'Check Date (YYYY-MM-DD)', example: '2026-06-11' })
   checkDate?: string | null;
 
@@ -112,7 +104,7 @@ export class DisbursementVoucherRecordResponseDto {
   @ApiProperty({ description: 'Voucher Sequence Number', example: 'DV-2026-000001' })
   voucherNo: string;
 
-  @ApiPropertyOptional({ description: 'Temporary identifier used until approval', nullable: true })
+  @ApiPropertyOptional({ description: 'Temporary identifier used until approval', type: String, nullable: true })
   temporaryTransactionNo?: string | null;
 
   @ApiProperty({ description: 'Document Date (YYYY-MM-DD)', example: '2026-06-11' })
@@ -121,14 +113,24 @@ export class DisbursementVoucherRecordResponseDto {
   @ApiPropertyOptional({ description: 'Payment Due Date (YYYY-MM-DD)', example: '2026-06-11' })
   paymentDueDate?: string | null;
 
-  @ApiPropertyOptional({ description: 'Reference ID', example: '123' })
-  referenceId?: string | null;
-
   @ApiPropertyOptional({ description: 'Reference No Snapshot', example: 'REF-001' })
   referenceNo?: string | null;
 
-  @ApiPropertyOptional({ description: 'Source Reference Module', example: 'Accounts Payable Voucher' })
-  referenceModule?: string | null;
+  @ApiPropertyOptional({
+    description: 'Copy From module, derived from the line source links (not stored)',
+    enum: PaymentVoucherSourceModules,
+    nullable: true,
+  })
+  sourceModule?: PaymentVoucherSourceModule | null;
+
+  @ApiPropertyOptional({ description: 'Cash Advance this voucher reimburses', type: String, nullable: true })
+  cashAdvanceReimbursementId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Fund this voucher establishes or increases', type: String, nullable: true })
+  fundId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Purpose of the fund payment', enum: ['ESTABLISHMENT', 'INCREASE'], nullable: true })
+  fundSourcePurpose?: 'ESTABLISHMENT' | 'INCREASE' | null;
 
   @ApiPropertyOptional({ description: 'Voucher Reference No', example: 'APV-2026-0001' })
   voucherReferenceNo?: string | null;
@@ -138,6 +140,9 @@ export class DisbursementVoucherRecordResponseDto {
 
   @ApiProperty({ description: 'Payment Method', example: 'Check' })
   paymentMethod: string;
+
+  @ApiPropertyOptional({ description: 'Payment Type ID', example: '1' })
+  paymentTypeId?: string | null;
 
   @ApiPropertyOptional({ description: 'Payment-specific bank, check, transfer, or payee fields', type: 'object', additionalProperties: true })
   paymentDetails?: Record<string, unknown> | null;

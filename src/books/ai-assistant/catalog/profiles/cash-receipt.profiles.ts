@@ -49,4 +49,11 @@ export const CashReceiptProfiles = defineAiModuleProfiles([
     aliases: ['post-dated check', 'post dated checks', 'PDC'],
     summary: 'Registers and monitors post-dated checks and their current processing status.',
   },
+  {
+    moduleCode: 'BD',
+    name: 'Bank Deposit',
+    area: 'Cash Receipt',
+    aliases: ['bank deposits', 'deposit slip', 'deposit to bank'],
+    summary: 'Records deposits of collected funds to company bank accounts.',
+  },
 ]);

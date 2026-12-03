@@ -50,7 +50,7 @@ export class PermissionService {
   private isPermissionWithinEnabledModules(permission: PermissionRecord, enabledModules: string[]): boolean {
     const moduleCode = this.getPermissionModuleCode(permission);
 
-    return !moduleCode || enabledModules.length === 0 || enabledModules.includes(moduleCode);
+    return !moduleCode || enabledModules.includes(moduleCode);
   }
 
   private getPermissionModuleCode(permission: PermissionRecord) {

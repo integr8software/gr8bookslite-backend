@@ -1,5 +1,7 @@
 # GR8 NEO — Phase 2.4A Database Boundary Foundation
 
+> Historical implementation/discovery report. Paths, migration status, and test results below describe that review, not the current checkout. Consult `AGENTS.md`, the repository README, and current source before using these instructions.
+
 ## 1. Phase 2.4A objectives
 
 Phase 2.4A establishes and verifies Core/Books persistence boundaries inside the existing single NestJS application. It does not complete migration of all business services or activate independent databases. Phase 2.4B owns the remaining service migrations.
