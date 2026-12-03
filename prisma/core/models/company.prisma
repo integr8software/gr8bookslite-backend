@@ -32,6 +32,8 @@ model Company {
   billingCustomers       BillingCustomer[]
   billingPaymentMethods  BillingPaymentMethod[]
   billingPaymentAttempts BillingPaymentAttempt[]
+  billingRefunds         BillingRefund[]
+  billingReturnRequests  BillingReturnRequest[]
   memberships            Membership[]
   roles                  CompanyRole[]
   units                  CompanyUnit[]
@@ -59,6 +61,7 @@ model CompanyUnit {
   inheritsCompanyProfile Boolean                @default(false) @map("inherits_company_profile")
   canTransactSales       Boolean                @default(false) @map("can_transact_sales")
   canHoldInventory       Boolean                @default(false) @map("can_hold_inventory")
+  cancelAtPeriodEnd      Boolean                @default(false) @map("cancel_at_period_end")
   createdAt              DateTime               @default(now()) @map("created_at")
   updatedAt              DateTime               @updatedAt @map("updated_at")
   company                Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)

@@ -10,13 +10,19 @@ import { RequestForPaymentListResponseDto, RequestForPaymentResponseDto } from '
 import { UpdateRequestForPaymentDto } from './dto/update-request-for-payment.dto';
 import { UpdateRequestForPaymentStatusDto } from './dto/update-request-for-payment-status.dto';
 import { RequestForPaymentService } from './request-for-payment.service';
+import { RequestForPaymentCopySourceService } from './copy-from/request-for-payment-copy-source.service';
+import { GetRequestForPaymentVoucherCandidatesQueryDto } from './copy-from/dto/get-request-for-payment-voucher-candidates-query.dto';
+import { RequestForPaymentVoucherCandidatesResponseDto } from './copy-from/dto/request-for-payment-voucher-candidate-response.dto';
 
 @ApiTags('Request for Payment')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
 @Controller({ path: 'cash-disbursement/request-for-payment', version: '1' })
 export class RequestForPaymentController {
-  constructor(private readonly service: RequestForPaymentService) {}
+  constructor(
+    private readonly service: RequestForPaymentService,
+    private readonly copySourceService: RequestForPaymentCopySourceService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: 'List Requests for Payment with pagination and filtering' })
@@ -30,6 +36,13 @@ export class RequestForPaymentController {
   @ApiOkResponse({ description: 'Source documents with stable record and line IDs.' })
   findCopyFromCandidates(@CurrentUser() user: AuthUser, @Query() query: GetRequestForPaymentCopyFromCandidatesQueryDto) {
     return this.service.findCopyFromCandidates(user, query);
+  }
+
+  @Get('voucher-sources/candidates')
+  @ApiOperation({ summary: 'List approved Requests for Payment that a Cash or Disbursement Voucher can pay, with remaining balances' })
+  @ApiOkResponse({ type: RequestForPaymentVoucherCandidatesResponseDto })
+  findVoucherSourceCandidates(@CurrentUser() user: AuthUser, @Query() query: GetRequestForPaymentVoucherCandidatesQueryDto) {
+    return this.copySourceService.findCandidates(user, query);
   }
 
   @Get(':id/approval-history')

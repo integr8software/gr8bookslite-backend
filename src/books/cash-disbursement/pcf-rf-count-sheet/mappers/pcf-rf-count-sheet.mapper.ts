@@ -1,4 +1,5 @@
 import { PcfRfCountSheetWithRelations } from '../prisma/pcf-rf-count-sheet.include';
+import { partyDisplayName } from '../utils/pcf-rf-custodian.util';
 
 const toDateText = (value: Date | null | undefined) => (value ? value.toISOString().slice(0, 10) : null);
 
@@ -27,7 +28,21 @@ export class PcfRfCountSheetMapper {
       totalOutstandingPcvs: Number(record.totalOutstandingPcvs),
       actualPettyCashOnHand: Number(record.actualPettyCashOnHand),
       authorizedFundAmount: Number(record.authorizedFundAmount),
+      settlementAdjustmentAmount: Number(record.settlementAdjustmentAmount ?? 0),
       overShortAmount: Number(record.overShortAmount),
+      fundId: record.fundId?.toString() ?? null,
+      fundCode: record.fundCodeSnapshot ?? null,
+      fundName: record.fundNameSnapshot ?? null,
+      fundAccountingMethod: record.fund?.accountingMethod ?? null,
+      currencyCode: record.currencyCode ?? null,
+      countedAt: record.countedAt?.toISOString() ?? null,
+      totalEligibleItems: Number(record.totalEligibleItems),
+      totalFundAccountedFor: Number(record.totalFundAccountedFor),
+      countResult: record.countResult ?? null,
+      countPurpose: record.countPurpose,
+      incomingCustodianPartyId: record.incomingCustodianPartyId?.toString() ?? null,
+      incomingCustodianCode: record.incomingCustodianParty?.partyCodeNo ?? null,
+      incomingCustodianName: record.incomingCustodianParty ? partyDisplayName(record.incomingCustodianParty) : null,
       status: record.status,
       createdByUserId: record.createdByUserId,
       updatedByUserId: record.updatedByUserId,
@@ -53,11 +68,14 @@ export class PcfRfCountSheetMapper {
         payee: c.payeeName ?? '',
         bankPayee: c.bankPayee,
         amount: Number(c.amount),
+        isOnHand: c.isOnHand,
+        checkStatus: c.checkStatusSnapshot ?? null,
       })),
       vouchers: (record.vouchers ?? []).map((v) => ({
         id: v.id.toString(),
-        sourceModule: v.sourceModule === 'RF' ? 'RF' : 'PCV',
-        sourceId: v.pcvId?.toString() ?? null,
+        // Derived from the typed links; a row whose source was deleted falls back to the sheet's fund type.
+        sourceModule: v.revolvingFundId ? 'RF' : v.pettyCashVoucherId ? 'PCV' : record.fundType === 'REVOLVING_FUND' ? 'RF' : 'PCV',
+        sourceId: (v.pettyCashVoucherId ?? v.revolvingFundId)?.toString() ?? null,
         voucherNo: v.pcvNo,
         date: toDateText(v.pcvDate),
         // Rows saved before the pull only have the combined Payee / Particulars text.

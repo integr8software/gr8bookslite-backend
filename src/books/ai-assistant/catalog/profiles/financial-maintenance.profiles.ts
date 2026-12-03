@@ -24,6 +24,14 @@ export const FinancialMaintenanceProfiles = defineAiModuleProfiles([
     summary: 'Maintains company cash advance types and their advance account and default settings.',
   },
   {
+    moduleCode: 'FUND',
+    name: 'Fund Maintenance',
+    area: 'Financial Maintenance',
+    aliases: ['funds', 'fund maintenance', 'revolving fund account', 'fund custodian', 'fund master', 'fund opening', 'existing fund', 'opening balance'],
+    summary:
+      'Maintains each petty cash or revolving fund with its one accountable employee custodian, responsibility center and fund account. A new fund waits for funding before use. A fund that already operated before setup records an approved opening instead: actual cash plus outstanding historical vouchers equal the authorized allocation.',
+  },
+  {
     moduleCode: 'CTM',
     name: 'Collection Type Maintenance',
     area: 'Financial Maintenance',

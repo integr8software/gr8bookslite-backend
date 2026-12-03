@@ -67,6 +67,32 @@ describe('PermissionService', () => {
 
     expect(service.computePermissions(membership, ['cash-disbursement'])).toContain('PCR:view');
     expect(service.computePermissions(membership, ['OTHER'])).toEqual([]);
+    expect(service.computePermissions(membership, [])).toEqual([]);
+  });
+
+  it('does not let membership overrides grant an unentitled module', () => {
+    const service = new PermissionService();
+
+    expect(
+      service.computePermissions(
+        {
+          companyRole: null,
+          unitAccess: [],
+          permissionOverrides: [
+            {
+              permission: { code: 'TM', module: { code: 'TM' } },
+              canView: true,
+              canCreate: true,
+              canUpdate: null,
+              canCancel: null,
+              canUncancel: null,
+              canExport: null,
+            },
+          ],
+        },
+        [],
+      ),
+    ).toEqual([]);
   });
 
   it('merges company and branch role permissions without duplicates', () => {

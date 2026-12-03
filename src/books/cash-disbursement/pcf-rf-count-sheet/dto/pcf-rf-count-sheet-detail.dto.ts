@@ -46,6 +46,8 @@ export class PcfRfCountSheetCheckDto {
   @ApiProperty() payee!: string;
   @ApiProperty({ description: 'Combined Bank / Payee text kept for rows saved before the DV pull.' }) bankPayee!: string;
   @ApiProperty() amount!: number;
+  @ApiProperty({ description: 'Released check found on hand (counts toward the fund)' }) isOnHand!: boolean;
+  @ApiPropertyOptional({ nullable: true, enum: ['UNRELEASED', 'RELEASED'] }) checkStatus!: string | null;
 }
 
 /** Outstanding PCV (petty cash) or RF (revolving fund) row. */

@@ -102,6 +102,11 @@ export class CreateAdvanceToSupplierDto {
   @IsOptional()
   poReference?: string;
 
+  @ApiPropertyOptional({ description: 'Purchase order id copied by Copy From', example: '42' })
+  @IsString()
+  @IsOptional()
+  purchaseOrderId?: string;
+
   @ApiPropertyOptional({ description: 'Purchase order total amount', example: '120000.00' })
   @Transform(({ value }) => normalizeNumberStringInput(value))
   @IsNumberString()

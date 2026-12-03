@@ -4,6 +4,7 @@ export const RevolvingFundInclude = {
   party: true,
   project: true,
   responsibilityCenter: true,
+  fund: { select: { accountingMethod: true } },
   details: {
     orderBy: { lineNumber: 'asc' },
     include: {

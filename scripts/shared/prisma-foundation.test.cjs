@@ -25,16 +25,29 @@ test('domain schemas contain all required model and enum definitions without cro
   const core = declarations(path.join(projectRoot, 'prisma/core/models'));
   const books = declarations(path.join(projectRoot, 'prisma/books/models'));
 
-  const coreModels = [...core.values()].filter((v) => v.kind === 'model');
-  const coreEnums = [...core.values()].filter((v) => v.kind === 'enum');
-  const booksModels = [...books.values()].filter((v) => v.kind === 'model');
-  const booksEnums = [...books.values()].filter((v) => v.kind === 'enum');
+  for (const name of ['User', 'Company', 'Membership', 'AuditLog', 'Permission']) {
+    assert.equal(core.get(name)?.kind, 'model', `${name} must remain Core-owned`);
+  }
+  for (const name of ['PurchaseRequest', 'PurchaseOrder', 'JournalVoucher', 'Party', 'Tax']) {
+    assert.equal(books.get(name)?.kind, 'model', `${name} must remain Books-owned`);
+  }
+  assert.equal(core.get('MembershipRole')?.kind, 'enum');
+  assert.equal(books.get('PurchaseRequestStatus')?.kind, 'enum');
 
-  assert.equal(coreModels.length, 37);
-  assert.equal(coreEnums.length, 27);
-  assert.equal(booksModels.length, 99);
-  assert.equal(booksEnums.length, 74);
-  assert.equal(core.get('AuditLog')?.kind, 'model');
+  // Catalogs may grow; enforce ownership and relation boundaries instead of
+  // freezing model/enum counts from the initial migration.
+  for (const [domain, own, other] of [
+    ['core', core, books],
+    ['books', books, core],
+  ]) {
+    for (const [name, declaration] of own) {
+      if (declaration.kind !== 'model') continue;
+      assert.notEqual(other.get(name)?.kind, 'model', `${name} cannot belong to both domains`);
+      for (const field of declaration.text.matchAll(/^\s+\w+\s+(\w+)[?[\]]*/gm)) {
+        assert.notEqual(other.get(field[1])?.kind, 'model', `${domain}.${name} cannot relate to ${field[1]} across databases`);
+      }
+    }
+  }
 
   for (const domain of ['payroll', 'crm']) {
     assert.equal(declarations(path.join(projectRoot, 'prisma', domain)).size, 0);

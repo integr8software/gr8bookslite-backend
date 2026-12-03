@@ -44,6 +44,10 @@ export class PettyCashReplenishmentMapper {
         }
         return Number(record.amount);
       })(),
+      fundId: record.fundId?.toString() ?? null,
+      fundCode: record.fundCodeSnapshot,
+      fundName: record.fundNameSnapshot,
+      closedAt: record.closedAt?.toISOString() ?? null,
       remarks: record.remarks,
       status: record.status,
       details: (record.details ?? []).map((detail) => this.toDetailDto(detail)),

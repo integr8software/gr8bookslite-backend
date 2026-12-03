@@ -59,6 +59,17 @@ Fallback applies only when setup is missing and the operation explicitly support
 
 The temporary helpers currently require existing setup and do not automatically create fallback setup. An implementation that supports temporary saves without setup must resolve/create the approved default first in the same protected transaction. Otherwise return a clear setup error. Never reset counters or introduce a second hard-coded allocator as a fallback.
 
+## Manual numbering on unissued records (decision 2026-11-29)
+
+Cash Receipt (OR, CR, AR, PVR), Cash Disbursement (CV, DV, PCV, PCR, RFP, RF, RFR, ATS, CA) and JV follow the Sales Invoice rule in `docs/modules/sales/sales-invoice-numbering.md`:
+
+- MANUAL: a Draft or For Approval save stores the typed number as `transactionNo` and keeps the temporary ID in its own field. The typed number is checked for duplicates, excluding the record itself, and may change until issuance. Issuance (submit, approval or post) uses it. A status-only issuance with no typed number fails with "Transaction number is required".
+- AUTO: an unissued record keeps `transactionNo` equal to its temporary ID. Issuance allocates from the sequence and ignores client numbers.
+- An issued number never changes on edit. A record leaving Draft with a temporary ID always gets a permanent number.
+- A value containing `TMP-` is never accepted as a manual number.
+- Helpers: `resolveUnissuedTransactionNumber` (unissued saves) and `pickRequestedTransactionNumber` (the typed number to pass to `resolveTransactionNumberForCompanyBranch` at issuance).
+- The frontend never formats numbers. It reads the mode from the setup bootstrap and the Auto preview from `GET /system-administration/transaction-number-sequences/:moduleId/temporary-preview`. The number field is editable only under MANUAL.
+
 ## Sequence integrity: last committed save and concurrent requests
 
 Maintain independent permanent and temporary sequences for each resolved scope. The next automatic allocation follows the last committed allocation in that sequence, starting at the configured starting number when there is no history. For example, after `<module>TMP-000041`, two successful concurrent temporary saves should commit `000042` and `000043`. Permanent issuance follows its own counter; issuing a previously saved draft must not advance the temporary counter.

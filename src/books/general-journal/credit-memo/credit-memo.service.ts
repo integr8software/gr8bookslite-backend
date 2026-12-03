@@ -27,6 +27,16 @@ import { CreditMemoAccountingService } from './services/credit-memo-accounting.s
 import type { CreditMemoJournalEntry, CreditMemoWithEntries } from './types/credit-memo-with-entries.type';
 import { getCreditMemoTotals, roundCurrency } from './utils/credit-memo-totals.util';
 
+// Posted is final: undoing a posted memo needs Void or Reverse (not built yet), never a plain status change.
+const CreditMemoStatusTransitions: Record<CreditMemoStatus, readonly CreditMemoStatus[]> = {
+  [CreditMemoStatus.DRAFT]: [CreditMemoStatus.FOR_APPROVAL, CreditMemoStatus.CANCELLED],
+  [CreditMemoStatus.FOR_APPROVAL]: [CreditMemoStatus.DRAFT, CreditMemoStatus.POSTED, CreditMemoStatus.DISAPPROVED, CreditMemoStatus.CANCELLED],
+  [CreditMemoStatus.DISAPPROVED]: [CreditMemoStatus.DRAFT, CreditMemoStatus.FOR_APPROVAL],
+  // Uncancel returns the memo to Draft so it is submitted and approved again.
+  [CreditMemoStatus.CANCELLED]: [CreditMemoStatus.DRAFT],
+  [CreditMemoStatus.POSTED]: [],
+};
+
 const CreditMemoModuleCode = 'CM';
 const CreditMemoReferenceType = 'CM';
 const JournalEntryNumberAdvisoryLockNamespace = 7083;
@@ -352,6 +362,12 @@ export class CreditMemoService {
     };
   }
 
+  private assertStatusTransition(currentStatus: CreditMemoStatus, targetStatus: CreditMemoStatus) {
+    if (!CreditMemoStatusTransitions[currentStatus].includes(targetStatus)) {
+      throw new BadRequestException(`Cannot move credit memo from ${currentStatus} to ${targetStatus}.`);
+    }
+  }
+
   async updateStatus(user: AuthUser, id: string, dto: UpdateCreditMemoStatusDto) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
@@ -370,6 +386,13 @@ export class CreditMemoService {
       };
     }
 
+    this.assertStatusTransition(existing.status, targetStatus);
+    if (existing.status === CreditMemoStatus.CANCELLED) {
+      ensureModuleAction(user, companyId, CreditMemoModuleCode, PermissionAction.UNCANCEL, 'You do not have permission to uncancel credit memos.');
+    } else if (targetStatus === CreditMemoStatus.CANCELLED) {
+      ensureModuleAction(user, companyId, CreditMemoModuleCode, PermissionAction.CANCEL, 'You do not have permission to cancel credit memos.');
+    }
+
     const memo = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.creditMemo.update({
         where: { id: memoId },
@@ -383,6 +406,7 @@ export class CreditMemoService {
               : targetStatus === CreditMemoStatus.DISAPPROVED
                 ? { disapprovedAt: new Date(), disapprovedByUserId: user.id }
                 : {}),
+          ...(existing.status === CreditMemoStatus.CANCELLED ? { cancelledAt: null, cancelledByUserId: null } : {}),
         },
       });
 
@@ -666,6 +690,6 @@ export class CreditMemoService {
   }
 
   private getPermissions(user: AuthUser, companyId: number) {
-    return getModulePermissions(user, companyId, CreditMemoModuleCode);
+    return getModulePermissions(user, companyId, CreditMemoModuleCode, { includeCancel: true, includeUncancel: true });
   }
 }

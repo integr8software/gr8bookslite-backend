@@ -98,7 +98,7 @@ describe('bank check number availability', () => {
         companyId: 11,
         bankId: 5n,
         checkNumbers: ['124'],
-        document: 'CR',
+        document: 'CV',
       }),
     ).rejects.toThrow('DV DV-200');
     await assertBankCheckNumbersAvailable(tx as never, {
@@ -113,6 +113,21 @@ describe('bank check number availability', () => {
         where: expect.objectContaining({ id: { not: 99n } }),
       }),
     );
+  });
+
+  it('does not compare a received check with checks issued from the deposit bank', async () => {
+    const tx = createTransaction();
+    tx.disbursementVoucher.findMany.mockResolvedValue([{ transactionNo: 'DV000001', paymentDetails: { checkNo: '000001' }, details: [] }]);
+    tx.cashVoucher.findMany.mockResolvedValue([{ transactionNo: 'CV000001', details: [{ checkNo: '000001' }] }]);
+    await expect(
+      assertBankCheckNumbersAvailable(tx as never, { companyId: 11, bankId: 5n, checkNumbers: ['000001'], document: 'AR' }),
+    ).resolves.toBeUndefined();
+    tx.acknowledgementReceipt.findMany.mockResolvedValue([{ transactionNo: 'AR-1', details: [{ checkNo: '000002' }] }]);
+    await expect(
+      assertBankCheckNumbersAvailable(tx as never, { companyId: 11, bankId: 5n, checkNumbers: ['000002'], document: 'DV' }),
+    ).resolves.toBeUndefined();
+    expect(tx.disbursementVoucher.findMany).toHaveBeenCalledTimes(1);
+    expect(tx.acknowledgementReceipt.findMany).toHaveBeenCalledTimes(1);
   });
 
   it('rejects repeated numbers within a submitted transaction', async () => {

@@ -9,10 +9,15 @@ export function roundCurrency(value: number) {
   return Math.round(value * 100) / 100;
 }
 
+/** Gross amount of a detail line; payloads from older clients carry the gross in amount. */
+export function getAccountsPayableVoucherDetailGrossAmount(detail: { amount?: number | string | null; grossAmount?: number | string | null }) {
+  return Number(detail.grossAmount ?? detail.amount ?? 0) || 0;
+}
+
 export function getAccountsPayableVoucherDetailTotals(details: AccountsPayableVoucherDetailsDto[]) {
   return details.reduce(
     (totals, detail) => ({
-      grossAmount: roundCurrency(totals.grossAmount + Number(detail.amount || 0)),
+      grossAmount: roundCurrency(totals.grossAmount + getAccountsPayableVoucherDetailGrossAmount(detail)),
       netAmount: roundCurrency(totals.netAmount + Number(detail.netAmount || 0)),
       totalAmountDue: roundCurrency(totals.totalAmountDue + Number(detail.totalAmountDue || 0)),
     }),

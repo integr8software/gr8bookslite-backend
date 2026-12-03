@@ -11,29 +11,25 @@ describe('AccountsPayableVoucherCopySourceService', () => {
   const getCopiedDetailAmounts = (
     service as unknown as {
       getCopiedDetailAmounts: (details: Array<Record<string, unknown>>) => Array<{
-        reference: string;
+        apvId: bigint;
         grossAmount: number;
         payableAmount: number;
       }>;
     }
   ).getCopiedDetailAmounts.bind(service);
 
-  it('uses the public APV transaction reference for new copied details', () => {
+  it('groups copied lines by their typed APV id', () => {
     expect(
       getCopiedDetailAmounts([
-        {
-          refId: 'APV:APV-000001',
-          grossAmount: 5000,
-          disburseAmount: 4850,
-        },
+        { accountsPayableVoucherId: '12', grossAmount: 5000, disburseAmount: 4850 },
+        { accountsPayableVoucherId: '12', grossAmount: 1000, disburseAmount: 1000 },
+        { grossAmount: 300, disburseAmount: 300 },
       ]),
-    ).toEqual([{ reference: 'APV:APV-000001', grossAmount: 5000, payableAmount: 4850 }]);
+    ).toEqual([{ apvId: 12n, grossAmount: 6000, payableAmount: 5850 }]);
   });
 
-  it('keeps legacy numeric APV references readable', () => {
-    expect(getCopiedDetailAmounts([{ refId: '1', grossAmount: 3000, disburseAmount: 2910 }])).toEqual([
-      { reference: '1', grossAmount: 3000, payableAmount: 2910 },
-    ]);
+  it('ignores reference text: a line without an APV id consumes nothing', () => {
+    expect(getCopiedDetailAmounts([{ referenceNo: 'APV:APV-000001', grossAmount: 3000, disburseAmount: 2910 }])).toEqual([]);
   });
 
   it('only fetches posted APVs as copy candidates', async () => {
@@ -44,9 +40,9 @@ describe('AccountsPayableVoucherCopySourceService', () => {
         findMany,
       },
       cashVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
-      cashVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([]) },
       disbursementVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
-      disbursementVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([]) },
+      requestForPaymentDetail: { findMany: jest.fn().mockResolvedValue([]) },
+      pettyCashVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
     } as never;
     const service = new AccountsPayableVoucherCopySourceService({ persistence: prisma } as unknown as BooksPrismaService, dummyCore);
     const user = {
@@ -76,8 +72,8 @@ describe('AccountsPayableVoucherCopySourceService', () => {
       },
       cashVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
       disbursementVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
-      cashVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([]) },
-      disbursementVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([]) },
+      requestForPaymentDetail: { findMany: jest.fn().mockResolvedValue([]) },
+      pettyCashVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
     } as never;
     const service = new AccountsPayableVoucherCopySourceService({ persistence: prisma } as unknown as BooksPrismaService, dummyCore);
     const user = {
@@ -126,8 +122,8 @@ describe('AccountsPayableVoucherCopySourceService', () => {
       },
       cashVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
       disbursementVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
-      cashVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([]) },
-      disbursementVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([]) },
+      requestForPaymentDetail: { findMany: jest.fn().mockResolvedValue([]) },
+      pettyCashVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
     } as never;
     const service = new AccountsPayableVoucherCopySourceService({ persistence: prisma } as unknown as BooksPrismaService, dummyCore);
     const user = {

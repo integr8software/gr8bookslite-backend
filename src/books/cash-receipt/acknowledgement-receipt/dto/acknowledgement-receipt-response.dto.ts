@@ -153,6 +153,18 @@ export class AcknowledgementReceiptResponseDto {
   @ApiPropertyOptional({ nullable: true })
   referenceNo!: string | null;
 
+  @ApiPropertyOptional({ nullable: true, description: 'Fund returned through this receipt (Copy From Fund)' })
+  fundId!: string | null;
+
+  @ApiPropertyOptional({ nullable: true, enum: ['DECREASE', 'CLOSURE'], enumName: 'FundReturnPurpose' })
+  fundReturnPurpose!: 'DECREASE' | 'CLOSURE' | null;
+
+  @ApiPropertyOptional({ nullable: true, description: 'PCF/RF Count Sheet whose shortage or overage this receipt settles' })
+  pcfRfCountSheetId!: string | null;
+
+  @ApiPropertyOptional({ nullable: true, description: 'Service Invoice this receipt was copied from' })
+  serviceInvoiceId!: string | null;
+
   @ApiPropertyOptional({ nullable: true })
   partyId!: string | null;
 
@@ -188,6 +200,13 @@ export class AcknowledgementReceiptResponseDto {
 
   @ApiPropertyOptional({ nullable: true })
   paymentType!: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    enum: ['CASH', 'BANK_TRANSFER', 'CHECK', 'DIGITAL_WALLET', 'DEBIT_MEMO'],
+    description: 'Payment Type classification; CASH settles to Cash on Hand.',
+  })
+  paymentClassification!: string | null;
 
   @ApiProperty()
   currency!: string;

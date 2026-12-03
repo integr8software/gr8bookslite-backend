@@ -1,5 +1,12 @@
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
-import { AccountsPayableVoucherStatus, CashVoucherStatus, DisbursementVoucherStatus, Prisma } from '#gr8neo/prisma/books';
+import {
+  AccountsPayableVoucherStatus,
+  CashVoucherStatus,
+  DisbursementVoucherStatus,
+  PettyCashVoucherStatus,
+  Prisma,
+  RequestForPaymentStatus,
+} from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
@@ -11,6 +18,7 @@ import { getActiveCompanyId } from '../../../../common/utils/module-access.util'
 import { canAccessModuleAction } from '../../../../common/utils/module-permissions.util';
 import { cleanOptional } from '../../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
+import { parsePaymentVoucherLineSource, type PaymentVoucherLineSourceInput } from '../../../cash-disbursement/cash-voucher/payment-voucher-source';
 import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import type { AccountsPayableVoucherCopyFromTarget } from './dto/get-accounts-payable-voucher-copy-from-candidates-query.dto';
 import { GetAccountsPayableVoucherCopyFromCandidatesQueryDto } from './dto/get-accounts-payable-voucher-copy-from-candidates-query.dto';
@@ -21,14 +29,16 @@ const AccountsPayableVoucherModuleCode = 'APV';
 const AccountsPayableVoucherAllocationLockNamespace = 7091n;
 const ActiveCashVoucherStatuses = [CashVoucherStatus.DRAFT, CashVoucherStatus.FOR_APPROVAL, CashVoucherStatus.POSTED];
 const ActiveDisbursementVoucherStatuses = [DisbursementVoucherStatus.DRAFT, DisbursementVoucherStatus.FOR_APPROVAL, DisbursementVoucherStatus.POSTED];
+const ActivePettyCashVoucherStatuses = [
+  PettyCashVoucherStatus.DRAFT,
+  PettyCashVoucherStatus.FOR_APPROVAL,
+  PettyCashVoucherStatus.APPROVED,
+  PettyCashVoucherStatus.CLOSED,
+];
+const InactiveRequestForPaymentStatuses = [RequestForPaymentStatus.CANCELLED, RequestForPaymentStatus.DISAPPROVED];
 const CopyableAccountsPayableVoucherStatuses: AccountsPayableVoucherStatus[] = [AccountsPayableVoucherStatus.POSTED];
 
 type PrismaWriteClient = BooksPrismaService['persistence'] | Prisma.TransactionClient;
-
-type AccountsPayableVoucherSourceIdentity = {
-  apvId: string;
-  transactionNo: string;
-};
 
 type CopiedDetailInput = {
   accountName?: string | null;
@@ -40,9 +50,7 @@ type CopiedDetailInput = {
   netPayableAmount?: number | Prisma.Decimal;
   grossAmount?: number | Prisma.Decimal;
   id?: string | bigint | null;
-  refId?: string | null;
-  referenceId?: string | null;
-};
+} & PaymentVoucherLineSourceInput;
 
 type ValidateCopiedDetailsInput = {
   branchUnitId: number | null;
@@ -52,7 +60,6 @@ type ValidateCopiedDetailsInput = {
   details?: CopiedDetailInput[];
   partyCode: string;
   partyId?: bigint | null;
-  referenceModule?: string | null;
   target: AccountsPayableVoucherCopyFromTarget;
 };
 
@@ -121,18 +128,17 @@ export class AccountsPayableVoucherCopySourceService {
       this.prisma.accountsPayableVoucher.count({ where }),
     ]);
 
-    const consumedAmounts = await this.getConsumedAmounts(
+    const consumedAmounts = await getAccountsPayableVoucherConsumedAmounts(
       this.prisma,
       companyId,
-      records.map((record) => ({ apvId: record.apvId.toString(), transactionNo: record.transactionNo })),
-      query.target,
+      records.map((record) => record.apvId),
     );
 
     const candidates = records
       .map((record) => {
         const consumedGrossAmount = consumedAmounts.gross.get(record.apvId.toString()) ?? 0;
         const consumedAmount = consumedAmounts.payable.get(record.apvId.toString()) ?? 0;
-        const detailAmount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.amount), 0));
+        const detailAmount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.grossAmount), 0));
         const detailPayable = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.totalAmountDue), 0));
         const headerAmount = roundMoney(Number(record.amount));
         const amount = detailAmount > 0 ? detailAmount : headerAmount;
@@ -162,7 +168,9 @@ export class AccountsPayableVoucherCopySourceService {
           referenceNo: record.referenceNo,
           remarks: record.remarks,
           details: record.details.map((detail) => ({
-            amount: Number(detail.amount),
+            // Copy targets allocate against the gross; the entered amount is exposed separately.
+            amount: Number(detail.grossAmount),
+            enteredAmount: Number(detail.amount),
             atc: detail.atc,
             atcAmount: Number(detail.atcAmount),
             atcRate: Number(detail.atcPercent),
@@ -203,12 +211,8 @@ export class AccountsPayableVoucherCopySourceService {
   }
 
   async validateCopiedDetails(tx: Prisma.TransactionClient, input: ValidateCopiedDetailsInput) {
-    if (cleanOptional(input.referenceModule) !== AccountsPayableVoucherCopySourceLabel) {
-      return;
-    }
-
-    const allocations = this.getCopiedDetailAmounts(input.details);
-    if (allocations.length === 0) {
+    const lineAllocations = this.getCopiedDetailAmounts(input.details);
+    if (lineAllocations.length === 0) {
       return;
     }
 
@@ -216,25 +220,9 @@ export class AccountsPayableVoucherCopySourceService {
       throw new BadRequestException('Party is required when copying from Accounts Payable Voucher.');
     }
 
-    const legacyApvIds = allocations.filter((allocation) => /^\d+$/.test(allocation.reference)).map((allocation) => BigInt(allocation.reference));
-    const transactionNos = allocations
-      .filter((allocation) => !/^\d+$/.test(allocation.reference))
-      .map((allocation) => parseAccountsPayableVoucherReference(allocation.reference));
-    const resolvedSources = await tx.accountsPayableVoucher.findMany({
-      where: {
-        companyId: input.companyId,
-        deletedAt: null,
-        ...(input.branchUnitId ? { branchUnitId: input.branchUnitId } : {}),
-        OR: [
-          ...(legacyApvIds.length > 0 ? [{ apvId: { in: legacyApvIds } }] : []),
-          ...(transactionNos.length > 0 ? [{ transactionNo: { in: transactionNos } }] : []),
-        ],
-      },
-      select: { apvId: true, transactionNo: true },
-    });
-    const apvIds = [...new Set(resolvedSources.map((source) => source.apvId.toString()))];
+    const apvIds = [...new Set(lineAllocations.map((allocation) => allocation.apvId.toString()))];
     for (const apvId of apvIds) {
-      await this.lockAccountsPayableVoucherAllocation(tx, BigInt(apvId));
+      await lockAccountsPayableVoucherAllocation(tx, BigInt(apvId));
     }
 
     const apvs = await tx.accountsPayableVoucher.findMany({
@@ -249,7 +237,7 @@ export class AccountsPayableVoucherCopySourceService {
         branchUnitId: true,
         currencyCode: true,
         details: {
-          select: { amount: true, totalAmountDue: true },
+          select: { grossAmount: true, totalAmountDue: true },
         },
         partyCodeSnapshot: true,
         partyId: true,
@@ -257,17 +245,14 @@ export class AccountsPayableVoucherCopySourceService {
         transactionNo: true,
       },
     });
-    const apvsByReference = new Map(
-      apvs.flatMap((apv) => [[apv.apvId.toString(), apv] as const, [formatAccountsPayableVoucherReference(apv.transactionNo), apv] as const]),
-    );
-
-    if (allocations.some((allocation) => !apvsByReference.has(allocation.reference))) {
-      throw new BadRequestException('One or more Accounts Payable Vouchers were not found.');
-    }
+    const apvsById = new Map(apvs.map((apv) => [apv.apvId.toString(), apv]));
 
     const resolvedAllocations = new Map<string, { apv: (typeof apvs)[number]; grossAmount: number; payableAmount: number }>();
-    for (const allocation of allocations) {
-      const apv = apvsByReference.get(allocation.reference);
+    if (lineAllocations.some((allocation) => !apvsById.has(allocation.apvId.toString()))) {
+      throw new BadRequestException('One or more Accounts Payable Vouchers were not found.');
+    }
+    for (const allocation of lineAllocations) {
+      const apv = apvsById.get(allocation.apvId.toString());
       if (!apv) {
         throw new BadRequestException('One or more Accounts Payable Vouchers were not found.');
       }
@@ -281,12 +266,11 @@ export class AccountsPayableVoucherCopySourceService {
       });
     }
 
-    const consumedAmounts = await this.getConsumedAmounts(
+    const consumedAmounts = await getAccountsPayableVoucherConsumedAmounts(
       tx,
       input.companyId,
-      apvs.map((apv) => ({ apvId: apv.apvId.toString(), transactionNo: apv.transactionNo })),
-      input.target,
-      input.currentTargetId,
+      apvs.map((apv) => apv.apvId),
+      input.currentTargetId ? { target: input.target, id: input.currentTargetId } : undefined,
     );
 
     for (const allocation of resolvedAllocations.values()) {
@@ -315,7 +299,7 @@ export class AccountsPayableVoucherCopySourceService {
       const apvId = apv.apvId.toString();
       const consumedGrossAmount = consumedAmounts.gross.get(apvId) ?? 0;
       const consumedAmount = consumedAmounts.payable.get(apvId) ?? 0;
-      const detailGrossAmount = roundMoney(apv.details.reduce((sum, detail) => sum + Number(detail.amount), 0));
+      const detailGrossAmount = roundMoney(apv.details.reduce((sum, detail) => sum + Number(detail.grossAmount), 0));
       const detailPayableAmount = roundMoney(apv.details.reduce((sum, detail) => sum + Number(detail.totalAmountDue), 0));
       const headerAmount = roundMoney(Number(apv.amount));
       const sourceGrossAmount = detailGrossAmount > 0 ? detailGrossAmount : headerAmount;
@@ -331,22 +315,16 @@ export class AccountsPayableVoucherCopySourceService {
     }
   }
 
+  /** Gross and payable amounts per copied APV (the line's accountsPayableVoucherId). */
   private getCopiedDetailAmounts(details: CopiedDetailInput[] = []) {
-    const amountsByReference = new Map<string, { grossAmount: number; payableAmount: number }>();
+    const amountsByApv = new Map<string, { apvId: bigint; grossAmount: number; payableAmount: number }>();
 
     for (const detail of details) {
-      if (isGeneratedTargetDetailRow(detail)) {
+      const apvId = parsePaymentVoucherLineSource(detail).accountsPayableVoucherId;
+      if (!apvId) {
         continue;
       }
 
-      const reference = cleanOptional(detail.referenceId) ?? cleanOptional(detail.refId);
-      if (!reference) {
-        continue;
-      }
-
-      const normalizedReference = /^\d+$/.test(reference)
-        ? parsePositiveBigIntId(reference, 'detail referenceId').toString()
-        : formatAccountsPayableVoucherReference(parseAccountsPayableVoucherReference(reference));
       const grossAmount = getCopiedDetailAmount(detail);
       const payableAmount = getCopiedDetailPayableAmount({
         ...detail,
@@ -356,81 +334,15 @@ export class AccountsPayableVoucherCopySourceService {
         continue;
       }
 
-      const current = amountsByReference.get(normalizedReference) ?? { grossAmount: 0, payableAmount: 0 };
-      amountsByReference.set(normalizedReference, {
+      const current = amountsByApv.get(apvId.toString()) ?? { apvId, grossAmount: 0, payableAmount: 0 };
+      amountsByApv.set(apvId.toString(), {
+        apvId,
         grossAmount: roundMoney(current.grossAmount + grossAmount),
         payableAmount: roundMoney(current.payableAmount + payableAmount),
       });
     }
 
-    return [...amountsByReference].map(([reference, amounts]) => ({ reference, ...amounts }));
-  }
-
-  private async lockAccountsPayableVoucherAllocation(tx: Prisma.TransactionClient, apvId: bigint) {
-    const lockKey = (AccountsPayableVoucherAllocationLockNamespace << 32n) + apvId;
-    await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(${lockKey})`);
-  }
-
-  private async getConsumedAmounts(
-    tx: PrismaWriteClient,
-    companyId: number,
-    sources: AccountsPayableVoucherSourceIdentity[],
-    target: AccountsPayableVoucherCopyFromTarget,
-    currentTargetId?: bigint,
-  ) {
-    const consumedAmounts = {
-      gross: new Map<string, number>(),
-      payable: new Map<string, number>(),
-    };
-    if (sources.length === 0) {
-      return consumedAmounts;
-    }
-
-    const [cashAllocations, disbursementAllocations] = await Promise.all([
-      tx.cashVoucherSourceAllocation.findMany({
-        where: {
-          cashVoucherDetail: {
-            companyId,
-            voucher: {
-              deletedAt: null,
-              status: { in: ActiveCashVoucherStatuses },
-              ...(target === 'cash-voucher' && currentTargetId ? { id: { not: currentTargetId } } : {}),
-            },
-          },
-        },
-        select: {
-          amountApplied: true,
-          sourceDetail: { select: { apvId: true } },
-        },
-      }),
-      tx.disbursementVoucherSourceAllocation.findMany({
-        where: {
-          disbursementVoucherDetail: {
-            companyId,
-            voucher: {
-              deletedAt: null,
-              status: { in: ActiveDisbursementVoucherStatuses },
-              ...(target === 'disbursement-voucher' && currentTargetId ? { id: { not: currentTargetId } } : {}),
-            },
-          },
-        },
-        select: {
-          amountApplied: true,
-          sourceDetail: { select: { apvId: true } },
-        },
-      }),
-    ]);
-
-    const sourceApvIds = new Set(sources.map((source) => source.apvId));
-    for (const allocation of [...cashAllocations, ...disbursementAllocations]) {
-      const apvId = allocation.sourceDetail?.apvId.toString();
-      if (!apvId) continue;
-      if (!sourceApvIds.has(apvId)) continue;
-      consumedAmounts.gross.set(apvId, roundMoney((consumedAmounts.gross.get(apvId) ?? 0) + Number(allocation.amountApplied)));
-      consumedAmounts.payable.set(apvId, roundMoney((consumedAmounts.payable.get(apvId) ?? 0) + Number(allocation.amountApplied)));
-    }
-
-    return consumedAmounts;
+    return [...amountsByApv.values()];
   }
 
   private ensureCanReadAccountsPayableVoucher(user: AuthUser, companyId: number) {
@@ -446,46 +358,84 @@ export class AccountsPayableVoucherCopySourceService {
   }
 }
 
-function isGeneratedTargetDetailRow(detail: CopiedDetailInput): boolean {
-  const generatedId = String(detail.id ?? '')
-    .trim()
-    .toLowerCase();
-  const accountTitle = (detail.accountTitle ?? detail.accountName ?? '').trim().toLowerCase();
-  const debit = Number(detail.debit || 0);
-  const credit = Number(detail.credit || 0);
-
-  if (generatedId.startsWith('auto-')) {
-    return true;
-  }
-
-  if (
-    accountTitle === 'input vat' ||
-    accountTitle === 'expanded withholding tax' ||
-    accountTitle === 'cash on hand' ||
-    accountTitle === 'cash in bank' ||
-    accountTitle.startsWith('cash in bank - ') ||
-    accountTitle === 'check cashvoucher clearing' ||
-    accountTitle === 'check disbursement clearing' ||
-    accountTitle === 'online payment clearing'
-  ) {
-    return true;
-  }
-
-  return credit > 0 && debit <= 0;
+/** Serialises balance checks for one APV across Cash, Disbursement, Petty Cash Vouchers and Requests for Payment. */
+export async function lockAccountsPayableVoucherAllocation(tx: Prisma.TransactionClient, apvId: bigint) {
+  const lockKey = (AccountsPayableVoucherAllocationLockNamespace << 32n) + apvId;
+  await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(${lockKey})`);
 }
 
-function formatAccountsPayableVoucherReference(transactionNo: string) {
-  return `APV:${transactionNo.trim()}`;
-}
+/** Document whose own earlier use of the APV is left out while it is being saved. */
+export type AccountsPayableVoucherConsumer = {
+  target: AccountsPayableVoucherCopyFromTarget | 'request-for-payment' | 'petty-cash-voucher';
+  id: bigint;
+};
 
-function parseAccountsPayableVoucherReference(reference: string) {
-  const separatorIndex = reference.indexOf(':');
-  const prefix = separatorIndex >= 0 ? reference.slice(0, separatorIndex).trim().toUpperCase() : '';
-  const transactionNo = separatorIndex >= 0 ? reference.slice(separatorIndex + 1).trim() : '';
-
-  if (prefix !== 'APV' || !transactionNo) {
-    throw new BadRequestException('Accounts Payable Voucher detail Reference No must use APV:<transactionNo>.');
+/**
+ * Amounts already taken from each APV (keyed by apvId): Cash and Disbursement Voucher allocations,
+ * Request for Payment lines copied from the APV (any status except Cancelled/Disapproved) and
+ * Petty Cash Voucher lines copied from it. Requests for Payment and Petty Cash Vouchers count
+ * their copied amount; vouchers that later pay a Request for Payment allocate against the RFP
+ * line, not the APV, so nothing is counted twice.
+ */
+export async function getAccountsPayableVoucherConsumedAmounts(
+  tx: PrismaWriteClient,
+  companyId: number,
+  apvIds: bigint[],
+  exclude?: AccountsPayableVoucherConsumer,
+) {
+  const consumedAmounts = {
+    gross: new Map<string, number>(),
+    payable: new Map<string, number>(),
+  };
+  if (apvIds.length === 0) {
+    return consumedAmounts;
   }
 
-  return transactionNo;
+  const excludeId = (target: AccountsPayableVoucherConsumer['target']) => (exclude?.target === target ? { id: { not: exclude.id } } : {});
+  const [cashLines, disbursementLines, requestLines, pettyCashLines] = await Promise.all([
+    tx.cashVoucherDetail.findMany({
+      where: {
+        companyId,
+        accountsPayableVoucherId: { in: apvIds },
+        voucher: { deletedAt: null, status: { in: ActiveCashVoucherStatuses }, ...excludeId('cash-voucher') },
+      },
+      select: { netPayableAmount: true, accountsPayableVoucherId: true },
+    }),
+    tx.disbursementVoucherDetail.findMany({
+      where: {
+        companyId,
+        accountsPayableVoucherId: { in: apvIds },
+        voucher: { deletedAt: null, status: { in: ActiveDisbursementVoucherStatuses }, ...excludeId('disbursement-voucher') },
+      },
+      select: { netPayableAmount: true, accountsPayableVoucherId: true },
+    }),
+    tx.requestForPaymentDetail.findMany({
+      where: {
+        companyId,
+        accountsPayableVoucherId: { in: apvIds },
+        requestForPayment: { deletedAt: null, status: { notIn: InactiveRequestForPaymentStatuses }, ...excludeId('request-for-payment') },
+      },
+      select: { amount: true, accountsPayableVoucherId: true },
+    }),
+    tx.pettyCashVoucherDetail.findMany({
+      where: {
+        companyId,
+        accountsPayableVoucherId: { in: apvIds },
+        pettyCashVoucher: { deletedAt: null, status: { in: ActivePettyCashVoucherStatuses }, ...excludeId('petty-cash-voucher') },
+      },
+      select: { netPayableAmount: true, accountsPayableVoucherId: true },
+    }),
+  ]);
+
+  const add = (apvId: bigint | null | undefined, amount: Prisma.Decimal | number) => {
+    if (!apvId) return;
+    const key = apvId.toString();
+    consumedAmounts.gross.set(key, roundMoney((consumedAmounts.gross.get(key) ?? 0) + Number(amount)));
+    consumedAmounts.payable.set(key, roundMoney((consumedAmounts.payable.get(key) ?? 0) + Number(amount)));
+  };
+  for (const line of [...cashLines, ...disbursementLines]) add(line.accountsPayableVoucherId, line.netPayableAmount);
+  for (const line of requestLines) add(line.accountsPayableVoucherId, line.amount);
+  for (const line of pettyCashLines) add(line.accountsPayableVoucherId, line.netPayableAmount);
+
+  return consumedAmounts;
 }
