@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiOkResponse, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
@@ -8,6 +8,7 @@ import { ApprovalManagementService } from './approval-management.service';
 import {
   ApprovalTransactionAuditTrailResponseDto,
   ApprovalManagementModulesResponseDto,
+  ApprovalSubmissionPreviewResponseDto,
   ApprovalTransactionResponseDto,
   ApprovalTransactionsResponseDto,
   ApprovalWorkflowResponseDto,
@@ -16,6 +17,7 @@ import {
 } from './dto/approval-management-response.dto';
 import { ApprovalTransactionActionDto, ReturnApprovalTransactionDto } from './dto/approval-transaction-action.dto';
 import { UpsertApprovalWorkflowDto } from './dto/upsert-approval-workflow.dto';
+import { ApprovalSubmissionPreviewQueryDto } from './dto/approval-submission-preview-query.dto';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -93,6 +95,14 @@ export class ApprovalManagementController {
   @ApiOkResponse({ type: ApprovalTransactionsResponseDto })
   findTransactions(@CurrentUser() user: AuthUser) {
     return this.approvalManagement.findTransactions(user);
+  }
+
+  @Get('submission-preview')
+  @Throttle({ default: { limit: 120, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Preview the approval outcome of saving a document: next approver, final approver and self-approval' })
+  @ApiOkResponse({ type: ApprovalSubmissionPreviewResponseDto })
+  getSubmissionPreview(@CurrentUser() user: AuthUser, @Query() query: ApprovalSubmissionPreviewQueryDto) {
+    return this.approvalManagement.getSubmissionPreview(user, query.moduleCode, query.amount, query.branchUnitId);
   }
 
   @Get('transactions/inbox')

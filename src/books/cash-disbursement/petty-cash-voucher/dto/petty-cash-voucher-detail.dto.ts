@@ -30,6 +30,26 @@ export class PettyCashVoucherDetailDto {
   @IsString()
   partyId?: string;
 
+  @ApiPropertyOptional({ description: 'Copy From: source Request for Payment ID', example: '12' })
+  @IsOptional()
+  @IsString()
+  requestForPaymentId?: string;
+
+  @ApiPropertyOptional({ description: 'Copy From: source Request for Payment line ID', example: '34' })
+  @IsOptional()
+  @IsString()
+  requestForPaymentDetailId?: string;
+
+  @ApiPropertyOptional({ description: 'Copy From: source Accounts Payable Voucher ID', example: '56' })
+  @IsOptional()
+  @IsString()
+  accountsPayableVoucherId?: string;
+
+  @ApiPropertyOptional({ description: 'Copy From: source Accounts Payable Voucher line ID', example: '78' })
+  @IsOptional()
+  @IsString()
+  accountsPayableVoucherDetailId?: string;
+
   @ApiPropertyOptional({ description: 'Party Code Snapshot', example: 'SUP-001' })
   @IsOptional()
   @IsString()

@@ -208,3 +208,49 @@ export class ApprovalTransactionAuditTrailResponseDto {
   @ApiProperty()
   total!: number;
 }
+
+export class ApprovalSubmissionApproverResponseDto {
+  @ApiProperty()
+  userId!: number;
+
+  @ApiProperty()
+  sequence!: number;
+
+  @ApiProperty()
+  name!: string;
+}
+
+export class ApprovalSubmissionPreviewResponseDto {
+  @ApiProperty()
+  requiresApproval!: boolean;
+
+  @ApiProperty()
+  isSequential!: boolean;
+
+  @ApiProperty({ type: [ApprovalSubmissionApproverResponseDto] })
+  approvers!: ApprovalSubmissionApproverResponseDto[];
+
+  @ApiProperty({ type: ApprovalSubmissionApproverResponseDto, nullable: true })
+  nextApprover!: ApprovalSubmissionApproverResponseDto | null;
+
+  @ApiProperty({ type: ApprovalSubmissionApproverResponseDto, nullable: true })
+  finalApprover!: ApprovalSubmissionApproverResponseDto | null;
+
+  @ApiProperty()
+  userIsApprover!: boolean;
+
+  @ApiProperty()
+  userIsNextApprover!: boolean;
+
+  @ApiProperty()
+  userIsFinalApprover!: boolean;
+
+  @ApiProperty({ description: 'The saving user is the next approver and can record the approval right after saving.' })
+  canSelfApprove!: boolean;
+
+  @ApiProperty({ description: 'Saving completes the approval because the saving user is the only remaining approver.' })
+  completesOnSave!: boolean;
+
+  @ApiProperty({ description: 'Cash Advance approval needs Approved Amounts entered in Approval Management.' })
+  amountEntryRequired!: boolean;
+}

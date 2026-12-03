@@ -51,7 +51,7 @@ export class OfficialReceiptAccountingService {
     journalEntries: OfficialReceiptJournalEntry[];
   }) {
     if (details.length === 0) {
-      throw new BadRequestException('Add at least one official receipt item before posting.');
+      throw new BadRequestException('Add at least one Official Receipt item before posting.');
     }
 
     if (journalEntries.length < 2) {
@@ -81,7 +81,7 @@ export class OfficialReceiptAccountingService {
         throw new BadRequestException('Journal exchange rate must match the receipt exchange rate.');
       }
       if (entry.referenceType !== OfficialReceiptReferenceType) {
-        throw new BadRequestException('official receipt journal rows must use referenceType OR.');
+        throw new BadRequestException('Official Receipt journal rows must use referenceType OR.');
       }
 
       const debit = Number(entry.debit);
@@ -103,7 +103,7 @@ export class OfficialReceiptAccountingService {
 
   private validateDetailRows(details: OfficialReceiptDetailDto[]) {
     if (details.length === 0) {
-      throw new BadRequestException('Add at least one official receipt item.');
+      throw new BadRequestException('Add at least one Official Receipt item.');
     }
 
     for (const detail of details) {
@@ -124,7 +124,7 @@ export class OfficialReceiptAccountingService {
 
     for (const entry of journalEntries) {
       if (entry.referenceType && entry.referenceType !== OfficialReceiptReferenceType) {
-        throw new BadRequestException('official receipt journal rows must use referenceType OR.');
+        throw new BadRequestException('Official Receipt journal rows must use referenceType OR.');
       }
 
       const debit = Number(entry.debit || 0);

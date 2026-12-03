@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { FundMaintenanceModule } from '../../maintenance/fund-maintenance/fund-maintenance.module';
 import { CashAdvanceModule } from '../../cash-disbursement/cash-advance/cash-advance.module';
 import { AccessControlModule } from '../../../common/access/access-control.module';
 import { CompanyCurrencyModule } from '../../../common/currency/company-currency.module';
@@ -13,10 +14,13 @@ import { JournalVoucherController } from './journal-voucher.controller';
 import { JournalVoucherService } from './journal-voucher.service';
 import { JournalVoucherAccountingService } from './services/journal-voucher-accounting.service';
 import { JournalVoucherLookupService } from './services/journal-voucher-lookup.service';
+import { RealtimeModule } from '../../../core/realtime/realtime.module';
 
 @Module({
   imports: [
+    RealtimeModule,
     CashAdvanceModule,
+    FundMaintenanceModule,
     PrismaModule,
     CompanyCurrencyModule,
     AccessControlModule,

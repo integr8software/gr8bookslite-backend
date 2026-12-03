@@ -13,6 +13,7 @@
   without wiping customized sidebars.
 - Verification reports permission/sidebar health and fails deployment when
   active memberships are missing sidebars.
+- Verification reports permission and sidebar-template health.
 - Backend-owned `/storage/*` removes the separate storage PM2 dependency.
 
 ### Review Findings
@@ -77,6 +78,10 @@ The current provision runner is intentionally direct:
 await seedModules();
 await seedModuleSystems();
 await seedUserSidebars();
+await seedPartyEntityTypes();
+await seedSubscriptionPlans();
+await seedTaxes();
+await seedTaxPostingRules(prisma);
 ```
 
 Current steps:
@@ -84,6 +89,10 @@ Current steps:
 1. `platform-catalog`
 2. `module-systems`
 3. `user-sidebars`
+4. `party-entity-types`
+5. `subscription-plans`
+6. `taxes`
+7. `tax-posting-rules`
 
 ## Adding A Future Provision Task
 

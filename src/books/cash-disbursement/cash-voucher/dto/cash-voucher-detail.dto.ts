@@ -1,8 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
+import { PaymentVoucherLineSourceDto } from '../payment-voucher-source';
 import { IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 
-export class CashVoucherDetailDto {
+export class CashVoucherDetailDto extends PaymentVoucherLineSourceDto {
   @ApiPropertyOptional({ description: 'Line Detail ID', example: '1' })
   @IsString()
   @IsOptional()
@@ -168,20 +169,6 @@ export class CashVoucherDetailDto {
   @IsOptional()
   @MaxLength(150)
   responsibilityCenter?: string | null;
-
-  @ApiPropertyOptional({ description: 'Reference No shown on the voucher detail', example: 'CA:CA000001' })
-  @IsString()
-  @IsOptional()
-  @MaxLength(120)
-  referenceId?: string | null;
-
-  @ApiPropertyOptional({
-    description: 'Copy From source: the Cash Advance ID (one source per Cash Advance). Name kept for client compatibility.',
-    example: '123',
-  })
-  @IsString()
-  @IsOptional()
-  cashAdvanceDetailId?: string | null;
 
   @ApiPropertyOptional({ description: 'Check Date (YYYY-MM-DD)', example: '2026-06-11' })
   @IsDateString()

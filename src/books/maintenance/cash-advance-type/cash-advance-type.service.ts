@@ -10,6 +10,7 @@ import { resolveCashAdvanceTypeAccount } from './cash-advance-type-account';
 import { SaveCashAdvanceTypeDto } from './dto/save-cash-advance-type.dto';
 import { SystemGeneratedAuditLabel } from '../../../common/utils/audit-user.util';
 import { resolveTransactionNumberForCompanyBranch } from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+import { findDefaultCashPaymentType } from '../payment-type-maintenance/utils/default-cash-payment-type.util';
 
 const CashAdvanceTypeInclude = {
   liquidationTerm: true,
@@ -162,10 +163,13 @@ export class CashAdvanceTypeService {
   /** Maps records for the API, resolving audit user ids to display names in one lookup. */
   private async responses(records: CashAdvanceTypeRecord[]) {
     const userNames = await this.core.auditUserNames(records.flatMap((record) => [record.createdByUserId, record.updatedByUserId]));
-    return records.map((record) => this.response(record, userNames));
+    // A Cash default resolves to the company's Cash Payment Type (classification CASH), not a hard-coded name.
+    const cashRecord = records.find((record) => record.defaultDisbursementMethod === 'CASH');
+    const cashPaymentType = cashRecord ? await findDefaultCashPaymentType(this.books.persistence, cashRecord.companyId) : null;
+    return records.map((record) => this.response(record, userNames, cashPaymentType));
   }
 
-  private response(record: CashAdvanceTypeRecord, userNames: Map<number, string>) {
+  private response(record: CashAdvanceTypeRecord, userNames: Map<number, string>, cashPaymentType: { id: bigint; name: string } | null) {
     return {
       ...record,
       advanceAccount: undefined,
@@ -182,9 +186,10 @@ export class CashAdvanceTypeService {
       limit: record.limit?.toNumber() ?? null,
       dueDateBasis: record.dueDateBasis === 'CASH_RELEASE' || record.dueDateBasis === 'ACTUAL_ARRIVAL' ? record.dueDateBasis : null,
       defaultDisbursementMethod: record.defaultDisbursementMethod === 'CASH' ? ('CASH' as const) : null,
-      // A Cash default reports the name 'Cash' so Cash Advance prefill and CV/DV routing need no change.
-      defaultPaymentTypeId: record.defaultDisbursementMethod === 'CASH' ? null : (record.defaultPaymentTypeId?.toString() ?? null),
-      defaultPaymentTypeName: record.defaultDisbursementMethod === 'CASH' ? 'Cash' : (record.defaultPaymentType?.name ?? null),
+      // A Cash default reports the company's Cash Payment Type so Cash Advance prefill and CV/DV routing use the real type.
+      defaultPaymentTypeId:
+        record.defaultDisbursementMethod === 'CASH' ? (cashPaymentType?.id.toString() ?? null) : (record.defaultPaymentTypeId?.toString() ?? null),
+      defaultPaymentTypeName: record.defaultDisbursementMethod === 'CASH' ? (cashPaymentType?.name ?? null) : (record.defaultPaymentType?.name ?? null),
       createdBy: record.createdByUserId === null ? SystemGeneratedAuditLabel : (userNames.get(record.createdByUserId) ?? null),
       updatedBy: (record.updatedByUserId && userNames.get(record.updatedByUserId)) ?? null,
     };

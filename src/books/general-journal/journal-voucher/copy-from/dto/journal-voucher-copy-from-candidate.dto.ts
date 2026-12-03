@@ -4,6 +4,9 @@ export class JournalVoucherCopyFromCandidateDto {
   @ApiProperty({ example: 'JV:JV-000001:L1' })
   id: string;
 
+  @ApiProperty({ example: '42', description: 'Posted GL line ID; CV/DV lines copy it as journalEntryDetailId' })
+  journalEntryDetailId: string;
+
   @ApiProperty({ example: 'Journal Voucher' })
   source: string;
 

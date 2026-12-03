@@ -570,7 +570,7 @@ export class CollectionReceiptCopySourceService {
 
   private ensureCanPrepareCollectionReceipt(user: AuthUser, companyId: number) {
     if (!canAccessModuleAction(user, companyId, CollectionReceiptModuleCode, PermissionAction.CREATE)) {
-      throw new ForbiddenException('You do not have permission to prepare collection receipts.');
+      throw new ForbiddenException('You do not have permission to prepare Collection Receipts.');
     }
   }
 

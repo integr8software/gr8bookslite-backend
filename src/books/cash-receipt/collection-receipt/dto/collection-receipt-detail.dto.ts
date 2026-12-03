@@ -68,6 +68,36 @@ export class CollectionReceiptDetailDto {
   @MaxLength(120)
   referenceNo?: string | null;
 
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Copy From source document ID' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  billingId?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Copy From source document ID' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  billingInvoiceId?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Copy From source document ID' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  billingStatementId?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Copy From source document ID' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  salesInvoiceId?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Copy From source document ID' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  serviceInvoiceId?: string | null;
+
   @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @IsString()

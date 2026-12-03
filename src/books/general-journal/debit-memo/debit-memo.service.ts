@@ -27,6 +27,16 @@ import { DebitMemoAccountingService } from './services/debit-memo-accounting.ser
 import type { DebitMemoJournalEntry, DebitMemoWithEntries } from './types/debit-memo-with-entries.type';
 import { getDebitMemoTotals, roundCurrency } from './utils/debit-memo-totals.util';
 
+// Posted is final: undoing a posted memo needs Void or Reverse (not built yet), never a plain status change.
+const DebitMemoStatusTransitions: Record<DebitMemoStatus, readonly DebitMemoStatus[]> = {
+  [DebitMemoStatus.DRAFT]: [DebitMemoStatus.FOR_APPROVAL, DebitMemoStatus.CANCELLED],
+  [DebitMemoStatus.FOR_APPROVAL]: [DebitMemoStatus.DRAFT, DebitMemoStatus.POSTED, DebitMemoStatus.DISAPPROVED, DebitMemoStatus.CANCELLED],
+  [DebitMemoStatus.DISAPPROVED]: [DebitMemoStatus.DRAFT, DebitMemoStatus.FOR_APPROVAL],
+  // Uncancel returns the memo to Draft so it is submitted and approved again.
+  [DebitMemoStatus.CANCELLED]: [DebitMemoStatus.DRAFT],
+  [DebitMemoStatus.POSTED]: [],
+};
+
 const DebitMemoModuleCode = 'DM';
 const DebitMemoReferenceType = 'DM';
 const JournalEntryNumberAdvisoryLockNamespace = 7084;
@@ -348,6 +358,12 @@ export class DebitMemoService {
     };
   }
 
+  private assertStatusTransition(currentStatus: DebitMemoStatus, targetStatus: DebitMemoStatus) {
+    if (!DebitMemoStatusTransitions[currentStatus].includes(targetStatus)) {
+      throw new BadRequestException(`Cannot move debit memo from ${currentStatus} to ${targetStatus}.`);
+    }
+  }
+
   async updateStatus(user: AuthUser, id: string, dto: UpdateDebitMemoStatusDto) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
@@ -366,6 +382,13 @@ export class DebitMemoService {
       };
     }
 
+    this.assertStatusTransition(existing.status, targetStatus);
+    if (existing.status === DebitMemoStatus.CANCELLED) {
+      ensureModuleAction(user, companyId, DebitMemoModuleCode, PermissionAction.UNCANCEL, 'You do not have permission to uncancel debit memos.');
+    } else if (targetStatus === DebitMemoStatus.CANCELLED) {
+      ensureModuleAction(user, companyId, DebitMemoModuleCode, PermissionAction.CANCEL, 'You do not have permission to cancel debit memos.');
+    }
+
     const memo = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.debitMemo.update({
         where: { id: memoId },
@@ -379,6 +402,7 @@ export class DebitMemoService {
               : targetStatus === DebitMemoStatus.DISAPPROVED
                 ? { disapprovedAt: new Date(), disapprovedByUserId: user.id }
                 : {}),
+          ...(existing.status === DebitMemoStatus.CANCELLED ? { cancelledAt: null, cancelledByUserId: null } : {}),
         },
       });
 
@@ -662,6 +686,6 @@ export class DebitMemoService {
   }
 
   private getPermissions(user: AuthUser, companyId: number) {
-    return getModulePermissions(user, companyId, DebitMemoModuleCode);
+    return getModulePermissions(user, companyId, DebitMemoModuleCode, { includeCancel: true, includeUncancel: true });
   }
 }

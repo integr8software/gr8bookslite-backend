@@ -1231,9 +1231,9 @@ export class BillingService {
         where: { id: input.planId },
         select: { usageRules: { where: { isActive: true } }, discountTiers: { where: { isActive: true } } },
       }),
-      this.countBillableUsage(input.companyId),
+      this.countBillableUsage(input.companyId, { forRenewal: true }),
       this.prisma.companySubscriptionAddOn.findMany({
-        where: { companySubscriptionId: input.subscriptionId, status: CompanySubscriptionAddOnStatus.ACTIVE },
+        where: { companySubscriptionId: input.subscriptionId, status: CompanySubscriptionAddOnStatus.ACTIVE, cancelAtPeriodEnd: false },
         include: { addOn: { include: { prices: { where: { isActive: true } } } } },
       }),
     ]);
@@ -1365,11 +1365,17 @@ export class BillingService {
     return this.prisma.addOn.findMany(UsageAddOnPriceQuery);
   }
 
-  /** Billable unit counts; satellites count as branches (they share the Branch add-on). */
-  private async countBillableUsage(companyId: number) {
+  /**
+   * Billable unit counts; satellites count as branches (they share the Branch add-on).
+   * forRenewal leaves out items scheduled to end with the current period; purchase proration still counts them.
+   */
+  private async countBillableUsage(companyId: number, options: { forRenewal?: boolean } = {}) {
+    const renewalOnly = options.forRenewal ? { cancelAtPeriodEnd: false } : {};
     const [branches, users] = await Promise.all([
-      this.prisma.companyUnit.count({ where: { companyId, isActive: true, type: { in: [CompanyUnitType.BRANCH, CompanyUnitType.SATELLITE] } } }),
-      this.prisma.membership.count({ where: { companyId, status: { not: MembershipStatus.REMOVED } } }),
+      this.prisma.companyUnit.count({
+        where: { companyId, isActive: true, type: { in: [CompanyUnitType.BRANCH, CompanyUnitType.SATELLITE] }, ...renewalOnly },
+      }),
+      this.prisma.membership.count({ where: { companyId, status: { not: MembershipStatus.REMOVED }, ...renewalOnly } }),
     ]);
 
     return { branches, users };

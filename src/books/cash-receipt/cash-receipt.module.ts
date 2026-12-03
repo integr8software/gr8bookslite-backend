@@ -3,8 +3,9 @@ import { AcknowledgementReceiptModule } from './acknowledgement-receipt/acknowle
 import { CollectionReceiptModule } from './collection-receipt/collection-receipt.module';
 import { OfficialReceiptModule } from './official-receipt/official-receipt.module';
 import { ProvisionalReceiptModule } from './provisional-receipt/provisional-receipt.module';
+import { BankDepositModule } from './bank-deposit/bank-deposit.module';
 
 @Module({
-  imports: [OfficialReceiptModule, CollectionReceiptModule, AcknowledgementReceiptModule, ProvisionalReceiptModule],
+  imports: [OfficialReceiptModule, CollectionReceiptModule, AcknowledgementReceiptModule, ProvisionalReceiptModule, BankDepositModule],
 })
 export class CashReceiptModule {}

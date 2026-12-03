@@ -61,6 +61,9 @@ export class PaymentTypeStatisticsResponseDto {
   inactivePaymentTypes!: number;
 
   @ApiProperty()
+  cashPaymentTypes!: number;
+
+  @ApiProperty()
   bankTransferPaymentTypes!: number;
 
   @ApiProperty()

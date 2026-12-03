@@ -63,6 +63,9 @@ export class AdvanceToSupplierResponseDto {
   @ApiProperty({ example: 'PO-2026-0817' })
   poReference: string;
 
+  @ApiPropertyOptional({ example: '42', nullable: true, type: String })
+  purchaseOrderId?: string | null;
+
   @ApiProperty({ example: 120000 })
   totalPoAmount: number;
 
