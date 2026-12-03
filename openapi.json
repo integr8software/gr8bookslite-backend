@@ -1417,6 +1417,368 @@
         ]
       }
     },
+    "/api/v1/workspace/billing-subscriptions/{companyId}/add-ons/users/{userId}/cancel": {
+      "post": {
+        "operationId": "WorkspaceBillingSubscriptionsController_cancelUserAddOn_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Schedule a user seat add-on to end with the current billing cycle",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
+    "/api/v1/workspace/billing-subscriptions/{companyId}/add-ons/users/{userId}/undo-cancel": {
+      "post": {
+        "operationId": "WorkspaceBillingSubscriptionsController_undoCancelUserAddOn_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Undo a scheduled user seat add-on cancellation",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
+    "/api/v1/workspace/billing-subscriptions/{companyId}/add-ons/units/{unitId}/cancel": {
+      "post": {
+        "operationId": "WorkspaceBillingSubscriptionsController_cancelUnitAddOn_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "unitId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Schedule a branch or satellite add-on to end with the current billing cycle",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
+    "/api/v1/workspace/billing-subscriptions/{companyId}/add-ons/units/{unitId}/undo-cancel": {
+      "post": {
+        "operationId": "WorkspaceBillingSubscriptionsController_undoCancelUnitAddOn_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "unitId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Undo a scheduled branch or satellite add-on cancellation",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
+    "/api/v1/workspace/billing-subscriptions/{companyId}/add-ons/modules/{grantId}/cancel": {
+      "post": {
+        "operationId": "WorkspaceBillingSubscriptionsController_cancelModuleAddOn_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "grantId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Schedule a module add-on to end with the current billing cycle",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
+    "/api/v1/workspace/billing-subscriptions/{companyId}/add-ons/modules/{grantId}/undo-cancel": {
+      "post": {
+        "operationId": "WorkspaceBillingSubscriptionsController_undoCancelModuleAddOn_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "grantId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Undo a scheduled module add-on cancellation",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
+    "/api/v1/workspace/return-and-refund": {
+      "get": {
+        "operationId": "WorkspaceReturnAndRefundController_findAll_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceReturnAndRefundResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List return requests and returnable paid items for companies the caller administers",
+        "tags": [
+          "Workspace Return And Refund"
+        ]
+      },
+      "post": {
+        "operationId": "WorkspaceReturnAndRefundController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBillingReturnRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceReturnRequestItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Request a return and refund for a paid add-on or subscription",
+        "tags": [
+          "Workspace Return And Refund"
+        ]
+      }
+    },
+    "/api/v1/workspace/return-and-refund/{requestId}/cancel": {
+      "post": {
+        "operationId": "WorkspaceReturnAndRefundController_cancel_v1",
+        "parameters": [
+          {
+            "name": "requestId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceReturnRequestItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Withdraw a pending return request",
+        "tags": [
+          "Workspace Return And Refund"
+        ]
+      }
+    },
     "/api/v1/workspace/users": {
       "get": {
         "operationId": "WorkspaceUsersController_findAll_v1",
@@ -3483,6 +3845,179 @@
         "summary": "Revoke a module add-on from a company subscription",
         "tags": [
           "Master Add-Ons"
+        ]
+      }
+    },
+    "/api/v1/master/refund-requests": {
+      "get": {
+        "operationId": "MasterRefundRequestsController_list_v1",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING_REVIEW",
+                "APPROVED",
+                "REJECTED",
+                "CANCELED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkspaceReturnRequestItemResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List return and refund requests across all companies",
+        "tags": [
+          "Master Refund Requests"
+        ]
+      }
+    },
+    "/api/v1/master/refund-requests/{requestId}/approve": {
+      "post": {
+        "operationId": "MasterRefundRequestsController_approve_v1",
+        "parameters": [
+          {
+            "name": "requestId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveBillingReturnRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceReturnRequestItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Approve a return request: refund the edited amount and remove the returned item",
+        "tags": [
+          "Master Refund Requests"
+        ]
+      }
+    },
+    "/api/v1/master/refund-requests/{requestId}/retry-refund": {
+      "post": {
+        "operationId": "MasterRefundRequestsController_retryRefund_v1",
+        "parameters": [
+          {
+            "name": "requestId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceReturnRequestItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Retry the refund of an approved request whose refund failed",
+        "tags": [
+          "Master Refund Requests"
+        ]
+      }
+    },
+    "/api/v1/master/refund-requests/{requestId}/reject": {
+      "post": {
+        "operationId": "MasterRefundRequestsController_reject_v1",
+        "parameters": [
+          {
+            "name": "requestId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectBillingReturnRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceReturnRequestItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reject a return request",
+        "tags": [
+          "Master Refund Requests"
         ]
       }
     },
@@ -34950,6 +35485,120 @@
           "billingAmountInCents"
         ]
       },
+      "WorkspaceBillingCancellableUserResponseDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "ADMIN",
+              "USER"
+            ],
+            "type": "string"
+          },
+          "cancelAtPeriodEnd": {
+            "type": "boolean",
+            "description": "Ends when the current billing cycle ends; not billed at renewal."
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "email",
+          "role",
+          "cancelAtPeriodEnd"
+        ]
+      },
+      "WorkspaceBillingCancellableUnitResponseDto": {
+        "type": "object",
+        "properties": {
+          "unitId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "HEAD_OFFICE",
+              "BRANCH",
+              "SATELLITE"
+            ],
+            "type": "string"
+          },
+          "cancelAtPeriodEnd": {
+            "type": "boolean",
+            "description": "Ends when the current billing cycle ends; not billed at renewal."
+          }
+        },
+        "required": [
+          "unitId",
+          "name",
+          "type",
+          "cancelAtPeriodEnd"
+        ]
+      },
+      "WorkspaceBillingCancellableModuleResponseDto": {
+        "type": "object",
+        "properties": {
+          "grantId": {
+            "type": "number",
+            "description": "CompanySubscriptionAddOn id."
+          },
+          "name": {
+            "type": "string"
+          },
+          "billingAmountInCents": {
+            "type": "number"
+          },
+          "cancelAtPeriodEnd": {
+            "type": "boolean",
+            "description": "Ends when the current billing cycle ends; not billed at renewal."
+          }
+        },
+        "required": [
+          "grantId",
+          "name",
+          "billingAmountInCents",
+          "cancelAtPeriodEnd"
+        ]
+      },
+      "WorkspaceBillingCancellableAddOnsResponseDto": {
+        "type": "object",
+        "properties": {
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceBillingCancellableUserResponseDto"
+            }
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceBillingCancellableUnitResponseDto"
+            }
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceBillingCancellableModuleResponseDto"
+            }
+          }
+        },
+        "required": [
+          "users",
+          "units",
+          "modules"
+        ]
+      },
       "WorkspaceBillingCompanyRenewalResponseDto": {
         "type": "object",
         "properties": {
@@ -35181,6 +35830,14 @@
           "providerReference": {
             "type": "string",
             "nullable": true
+          },
+          "refundedInCents": {
+            "type": "number",
+            "description": "Sum of SUCCEEDED and PENDING refunds on this payment."
+          },
+          "refundableInCents": {
+            "type": "number",
+            "description": "Amount still refundable. Always 0 for paid-invoice fallback rows (their id is an invoice id)."
           }
         },
         "required": [
@@ -35194,7 +35851,9 @@
           "currencyCode",
           "billingMode",
           "provider",
-          "providerReference"
+          "providerReference",
+          "refundedInCents",
+          "refundableInCents"
         ]
       },
       "WorkspaceBillingCompanySubscriptionItemResponseDto": {
@@ -35272,10 +35931,19 @@
             }
           },
           "moduleAddOns": {
+            "description": "Module add-ons billed at the next renewal (scheduled cancellations excluded).",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/WorkspaceBillingModuleAddOnResponseDto"
             }
+          },
+          "cancellableAddOns": {
+            "$ref": "#/components/schemas/WorkspaceBillingCancellableAddOnsResponseDto"
+          },
+          "addOnsEndAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "Date scheduled add-on cancellations take effect (the subscription next billing date)."
           },
           "renewal": {
             "$ref": "#/components/schemas/WorkspaceBillingCompanyRenewalResponseDto"
@@ -35330,6 +35998,8 @@
           "pricing",
           "addOns",
           "moduleAddOns",
+          "cancellableAddOns",
+          "addOnsEndAt",
           "renewal",
           "paymentMethod",
           "lastPaymentMethodDisplay",
@@ -35395,6 +36065,243 @@
         },
         "required": [
           "billingMode"
+        ]
+      },
+      "WorkspaceReturnRequestItemResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "companyId": {
+            "type": "number"
+          },
+          "companyName": {
+            "type": "string"
+          },
+          "targetType": {
+            "enum": [
+              "USER",
+              "BRANCH",
+              "SATELLITE",
+              "ADDITIONAL_COMPANY",
+              "SUBSCRIPTION"
+            ],
+            "type": "string"
+          },
+          "targetLabel": {
+            "type": "string"
+          },
+          "invoiceNo": {
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "DUPLICATE",
+              "FRAUDULENT",
+              "REQUESTED_BY_CUSTOMER",
+              "OTHERS"
+            ],
+            "type": "string"
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "suggestedAmountInCents": {
+            "type": "number"
+          },
+          "approvedAmountInCents": {
+            "type": "number",
+            "nullable": true
+          },
+          "status": {
+            "enum": [
+              "PENDING_REVIEW",
+              "APPROVED",
+              "REJECTED",
+              "CANCELED"
+            ],
+            "type": "string"
+          },
+          "reviewNotes": {
+            "type": "string",
+            "nullable": true
+          },
+          "refundStatus": {
+            "nullable": true,
+            "enum": [
+              "PENDING",
+              "SUCCEEDED",
+              "FAILED"
+            ],
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "ISO date-time"
+          },
+          "reviewedAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "ISO date-time"
+          }
+        },
+        "required": [
+          "id",
+          "companyId",
+          "companyName",
+          "targetType",
+          "targetLabel",
+          "invoiceNo",
+          "reason",
+          "notes",
+          "suggestedAmountInCents",
+          "approvedAmountInCents",
+          "status",
+          "reviewNotes",
+          "refundStatus",
+          "createdAt",
+          "reviewedAt"
+        ]
+      },
+      "WorkspaceReturnTargetResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ]
+      },
+      "WorkspaceReturnableItemResponseDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "number"
+          },
+          "companyName": {
+            "type": "string"
+          },
+          "paymentAttemptId": {
+            "type": "number"
+          },
+          "invoiceNo": {
+            "type": "string"
+          },
+          "paidAt": {
+            "type": "string",
+            "description": "ISO date-time"
+          },
+          "amountInCents": {
+            "type": "number"
+          },
+          "refundableInCents": {
+            "type": "number"
+          },
+          "suggestedAmountInCents": {
+            "type": "number"
+          },
+          "targetType": {
+            "enum": [
+              "USER",
+              "BRANCH",
+              "SATELLITE",
+              "ADDITIONAL_COMPANY",
+              "SUBSCRIPTION"
+            ],
+            "type": "string"
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceReturnTargetResponseDto"
+            }
+          }
+        },
+        "required": [
+          "companyId",
+          "companyName",
+          "paymentAttemptId",
+          "invoiceNo",
+          "paidAt",
+          "amountInCents",
+          "refundableInCents",
+          "suggestedAmountInCents",
+          "targetType",
+          "targets"
+        ]
+      },
+      "WorkspaceReturnAndRefundResponseDto": {
+        "type": "object",
+        "properties": {
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceReturnRequestItemResponseDto"
+            }
+          },
+          "returnableItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceReturnableItemResponseDto"
+            }
+          }
+        },
+        "required": [
+          "requests",
+          "returnableItems"
+        ]
+      },
+      "CreateBillingReturnRequestDto": {
+        "type": "object",
+        "properties": {
+          "paymentAttemptId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "targetType": {
+            "enum": [
+              "USER",
+              "BRANCH",
+              "SATELLITE",
+              "ADDITIONAL_COMPANY",
+              "SUBSCRIPTION"
+            ],
+            "type": "string"
+          },
+          "targetUserId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "targetUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "reason": {
+            "enum": [
+              "DUPLICATE",
+              "FRAUDULENT",
+              "REQUESTED_BY_CUSTOMER",
+              "OTHERS"
+            ],
+            "type": "string"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "paymentAttemptId",
+          "targetType",
+          "reason"
         ]
       },
       "WorkspaceAvailableEmployeePartyResponseDto": {
@@ -39480,6 +40387,35 @@
           "message",
           "companyId",
           "addOnId"
+        ]
+      },
+      "ApproveBillingReturnRequestDto": {
+        "type": "object",
+        "properties": {
+          "amountInCents": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Amount to refund, in centavos."
+          },
+          "reviewNotes": {
+            "type": "string",
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "amountInCents"
+        ]
+      },
+      "RejectBillingReturnRequestDto": {
+        "type": "object",
+        "properties": {
+          "reviewNotes": {
+            "type": "string",
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "reviewNotes"
         ]
       },
       "AnnouncementDerivedState": {
