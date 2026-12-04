@@ -2,6 +2,7 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { CashVoucherController } from './cash-voucher.controller';
 import { CashVoucherService } from './cash-voucher.service';
 import type { GetCashVoucherListQueryDto } from './dto/get-cash-voucher-list-query.dto';
+import type { CashVoucherCashReleaseService } from './services/cash-voucher-cash-release.service';
 
 describe('CashVoucherController', () => {
   const service = {
@@ -12,7 +13,7 @@ describe('CashVoucherController', () => {
     updateStatus: jest.fn(),
     remove: jest.fn(),
   };
-  const controller = new CashVoucherController(service as unknown as CashVoucherService);
+  const controller = new CashVoucherController(service as unknown as CashVoucherService, {} as unknown as CashVoucherCashReleaseService);
   const user = { id: 1, companyId: 2 } as AuthUser;
 
   beforeEach(() => jest.clearAllMocks());

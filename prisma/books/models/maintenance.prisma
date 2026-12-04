@@ -302,7 +302,8 @@ model ChartAccount {
   pettyCashReplenishmentExpenseDetails     PettyCashReplenishmentDetail[]     @relation("PettyCashReplenishmentDetailDisbursementAccount")
   revolvingFundReplenishmentExpenseDetails RevolvingFundReplenishmentDetail[] @relation("RevolvingFundReplenishmentDetailDisbursementAccount")
   funds                                    Fund[]                             @relation("FundAccount")
-  cashOverShortFunds                       Fund[]                             @relation("FundCashOverShortAccount")
+  cashShortFunds                          Fund[]                             @relation("FundCashShortAccount")
+  cashOverFunds                           Fund[]                             @relation("FundCashOverAccount")
 
   @@unique([companyId, accountCode], map: "chart_accounts_company_account_code_key")
   @@index([parentAccountId], map: "chart_accounts_parent_account_id_idx")
@@ -1003,8 +1004,10 @@ model Fund {
   projectId              BigInt? @map("project_id")
   currencyCode           String  @default("PHP") @map("currency_code") @db.VarChar(10)
   fundAccountId          BigInt  @map("fund_account_id")
-  // Decision 2026-12-02: a recognized count sheet overage credits this account (Dr Fund / Cr Cash Over and Short).
-  cashOverShortAccountId BigInt? @map("cash_over_short_account_id")
+  // Overage recognition credits Cash Over; shortage write-offs debit Cash Short.
+  // Physical column retained to preserve existing overage assignments.
+  cashOverAccountId  BigInt? @map("cash_over_short_account_id")
+  cashShortAccountId BigInt? @map("cash_short_account_id")
 
   remarks             String?    @db.VarChar(500)
   status              FundStatus @default(PENDING)
@@ -1031,7 +1034,8 @@ model Fund {
   responsibilityCenter ResponsibilityCenter @relation("FundResponsibilityCenter", fields: [responsibilityCenterId], references: [id], onDelete: Restrict)
   project              ProjectMaintenance?  @relation("FundProject", fields: [projectId], references: [id], onDelete: SetNull)
   fundAccount          ChartAccount         @relation("FundAccount", fields: [fundAccountId], references: [id], onDelete: Restrict)
-  cashOverShortAccount ChartAccount?        @relation("FundCashOverShortAccount", fields: [cashOverShortAccountId], references: [id], onDelete: Restrict)
+  cashShortAccount     ChartAccount?        @relation("FundCashShortAccount", fields: [cashShortAccountId], references: [id], onDelete: Restrict)
+  cashOverAccount      ChartAccount?        @relation("FundCashOverAccount", fields: [cashOverAccountId], references: [id], onDelete: Restrict)
   closureCountSheet    PcfRfCountSheet?     @relation("FundClosureCountSheet", fields: [closureCountSheetId], references: [id], onDelete: Restrict, map: "funds_closure_count_sheet_fkey")
 
   pettyCashVouchers           PettyCashVoucher[]           @relation("PettyCashVoucherFund")

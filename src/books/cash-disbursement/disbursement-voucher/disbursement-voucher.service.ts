@@ -1810,7 +1810,7 @@ export class DisbursementVoucherService {
 
   /**
    * A check payment (Payment Type classified CHECK) must name its check numbers before it is submitted, so the
-   * Cash Advance or reimbursement it pays waits for Payment / Check Release instead of counting as paid on posting.
+   * Cash Advance or reimbursement it pays waits for Cash and Check Release instead of counting as paid on posting.
    */
   private async assertCheckNumbersForSubmission(tx: Prisma.TransactionClient, voucherId: bigint, status: DisbursementVoucherStatus) {
     if (status !== DisbursementVoucherStatus.FOR_APPROVAL && status !== DisbursementVoucherStatus.POSTED) return;
@@ -1828,7 +1828,7 @@ export class DisbursementVoucherService {
     });
     if (voucher?.paymentType?.classification !== PaymentTypeClassification.CHECK) return;
     if (!listDisbursementVoucherChecks(voucher).length) {
-      throw new BadRequestException('Enter the Check No. before submitting a check payment. Its checks are released in Payment / Check Release.');
+      throw new BadRequestException('Enter the Check No. before submitting a check payment. Its checks are released in Cash and Check Release.');
     }
   }
 

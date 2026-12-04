@@ -9,6 +9,7 @@ import { FundVoucherJournalReferenceType, PostedJournalStatus } from './fund-ope
  * cash leaves the fund, and the fund account is credited with the cash paid out:
  *   Dr expense (net of VAT, or gross when there is no VAT)   Dr input VAT
  *   Cr expanded withholding tax payable                      Cr fund account (net payable)
+ * The fund account is credited once for the whole voucher (sum of the lines' net payable), on the header's center.
  * The replenishment later only restores the fund (Dr fund account, Cr cash/bank), so nothing is recognized twice.
  */
 
@@ -55,21 +56,30 @@ const toCents = (value: Prisma.Decimal | number) => Math.round(Number(value) * 1
 /** Pure: builds the balanced release journal lines of a voucher, or throws when an account is missing or a line does not balance. */
 export function buildFundVoucherJournalLines(
   label: string,
-  voucher: { transactionNo: string; remarks: string | null; custodianCode: string | null; custodianName: string | null },
+  voucher: {
+    transactionNo: string;
+    remarks: string | null;
+    custodianCode: string | null;
+    custodianName: string | null;
+    responsibilityCenterId: bigint | null;
+    responsibilityCenterSnapshot: string | null;
+  },
   details: FundVoucherJournalDetail[],
   accounts: FundVoucherJournalAccounts,
 ): FundVoucherJournalLine[] {
   const lines: FundVoucherJournalLine[] = [];
+  let fundCents = 0;
   for (const detail of details) {
     const where = `${label} ${voucher.transactionNo} line ${detail.lineNumber}`;
     const vatCents = toCents(detail.vatAmount);
     const atcCents = toCents(detail.atcAmount);
     const expenseCents = vatCents > 0 ? toCents(detail.netOfVatAmount) : toCents(detail.grossAmount);
-    const fundCents = toCents(detail.netPayableAmount);
-    if (expenseCents + vatCents !== atcCents + fundCents) {
+    const lineFundCents = toCents(detail.netPayableAmount);
+    if (expenseCents + vatCents !== atcCents + lineFundCents) {
       throw new BadRequestException(`${where} does not balance: expense and VAT must equal withholding plus the cash released.`);
     }
-    if (fundCents <= 0) continue;
+    if (lineFundCents <= 0) continue;
+    fundCents += lineFundCents;
 
     const particulars = detail.particulars?.trim() || voucher.remarks?.trim() || null;
     const supplier = { partyCode: detail.partyCodeSnapshot, partyName: detail.partyNameSnapshot };
@@ -90,17 +100,18 @@ export function buildFundVoucherJournalLines(
       if (!ewt) throw new BadRequestException(`${where} has withholding but its ATC has no default account in Tax Maintenance.`);
       lines.push({ account: ewt, debitCents: 0, creditCents: atcCents, particulars, ...supplier, ...rc });
     }
-    lines.push({
-      account: accounts.fundAccount,
-      debitCents: 0,
-      creditCents: fundCents,
-      particulars,
-      partyCode: voucher.custodianCode,
-      partyName: voucher.custodianName,
-      ...rc,
-    });
   }
   if (!lines.length) throw new BadRequestException(`${label} ${voucher.transactionNo} has no amount to post.`);
+  lines.push({
+    account: accounts.fundAccount,
+    debitCents: 0,
+    creditCents: fundCents,
+    particulars: voucher.remarks?.trim() || null,
+    partyCode: voucher.custodianCode,
+    partyName: voucher.custodianName,
+    responsibilityCenterId: voucher.responsibilityCenterId,
+    responsibilityCenterSnapshot: voucher.responsibilityCenterSnapshot,
+  });
   return lines;
 }
 
@@ -148,6 +159,8 @@ export type PostFundVoucherReleaseJournalInput = {
   remarks: string | null;
   custodianCode: string | null;
   custodianName: string | null;
+  responsibilityCenterId: bigint | null;
+  responsibilityCenterSnapshot: string | null;
   fundAccount: FundVoucherJournalAccount;
   details: FundVoucherJournalDetail[];
 };
