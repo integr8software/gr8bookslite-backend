@@ -137,9 +137,13 @@ export class RevolvingFundReplenishmentCopySourceService {
             amount: Number(detail.grossAmount),
             disbursementType:
               detail.disbursementTypeSnapshot ??
-              revolvingFundDisbursementTypeByDetail.get(
-                createRevolvingFundDisbursementTypeKey(detail.revolvingFundNo, detail.supplierCodeSnapshot, detail.supplierNameSnapshot),
-              ) ??
+              // A recognized line (expense already booked) carries only the fund account: never re-attach the
+              // source voucher's expense type, or the payment would book the expense twice (decision 2026-12-01).
+              (isRecognizedReplenishmentLine(detail)
+                ? null
+                : revolvingFundDisbursementTypeByDetail.get(
+                    createRevolvingFundDisbursementTypeKey(detail.revolvingFundNo, detail.supplierCodeSnapshot, detail.supplierNameSnapshot),
+                  )) ??
               null,
             disbursementTypeId: detail.disbursementTypeId?.toString() ?? null,
             disbursementTypeSnapshot: detail.disbursementTypeSnapshot,
@@ -364,6 +368,11 @@ function formatRevolvingFundReference(transactionNo: string) {
 function normalizeRevolvingFundReference(reference: string) {
   const trimmedReference = reference.trim();
   return trimmedReference.toUpperCase().startsWith('RF:') ? trimmedReference.slice(3).trim() : trimmedReference;
+}
+
+/** A replenishment line of an already-booked (recognized) voucher: no expense type, only the fund account. */
+export function isRecognizedReplenishmentLine(detail: { disbursementTypeId: bigint | null; disbursementAccountId: bigint | null }) {
+  return detail.disbursementTypeId === null && detail.disbursementAccountId !== null;
 }
 
 function createRevolvingFundDisbursementTypeKey(

@@ -104,6 +104,57 @@ const createDto = {
 };
 
 describe('FundMaintenanceService', () => {
+  it('saves and returns separate revenue and expense variance accounts', async () => {
+    const { service, prisma } = createService();
+    prisma.fund.findFirst.mockResolvedValue(null);
+    prisma.chartAccount.findFirst.mockImplementation(async ({ where }: { where: { id: bigint; companyId: number } }) => ({
+      status: ChartAccountStatus.ACTIVE,
+      isPostingAccount: true,
+      accountType: where.id === 51n ? ChartAccountType.REVENUE : where.id === 61n ? ChartAccountType.EXPENSE : ChartAccountType.ASSET,
+    }));
+    prisma.fund.create.mockResolvedValue(
+      fundRow({
+        cashOverAccountId: 51n,
+        cashShortAccountId: 61n,
+        cashOverAccount: { id: 51n, accountCode: '4010', accountTitle: 'Cash Over' },
+        cashShortAccount: { id: 61n, accountCode: '6010', accountTitle: 'Cash Short' },
+      }),
+    );
+    const result = await service.create(admin, { ...createDto, cashOverAccountId: '51', cashShortAccountId: '61' });
+    expect(prisma.fund.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ cashOverAccountId: 51n, cashShortAccountId: 61n }) }),
+    );
+    expect(result.fund).toMatchObject({ cashOverAccount: { id: '51', code: '4010' }, cashShortAccount: { id: '61', code: '6010' } });
+    expect(prisma.chartAccount.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 61n, companyId: 11, deletedAt: null } }));
+  });
+
+  it.each([
+    ['cashOverAccountId', ChartAccountType.EXPENSE, 'Cash Over account must be a revenue'],
+    ['cashShortAccountId', ChartAccountType.REVENUE, 'Cash Short account must be an expense'],
+  ])('rejects an incorrect type for %s', async (key, accountType, message) => {
+    const { service, prisma } = createService();
+    prisma.chartAccount.findFirst.mockImplementation(async ({ where }: { where: { id: bigint } }) => ({
+      status: ChartAccountStatus.ACTIVE,
+      isPostingAccount: true,
+      accountType: where.id === 41n ? ChartAccountType.ASSET : accountType,
+    }));
+    await expect(service.create(admin, { ...createDto, [key]: '51' })).rejects.toThrow(message);
+    expect(prisma.fund.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps an unchanged legacy overage account and clears each setting independently', async () => {
+    const { service, prisma } = createService();
+    prisma.fund.findFirst.mockResolvedValue(fundRow({ cashOverAccountId: 51n, cashShortAccountId: 61n }));
+    prisma.fund.update.mockResolvedValue(fundRow());
+    await service.update(admin, '1', { cashOverAccountId: '51', cashShortAccountId: null });
+    expect(prisma.chartAccount.findFirst).not.toHaveBeenCalled();
+    expect(prisma.fund.update).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({ cashShortAccountId: null }) }));
+    expect(prisma.fund.update.mock.calls[0][0].data).not.toHaveProperty('cashOverAccountId');
+    await service.update(admin, '1', { cashOverAccountId: null });
+    expect(prisma.fund.update.mock.calls[1][0].data).toMatchObject({ cashOverAccountId: null });
+    expect(prisma.fund.update.mock.calls[1][0].data).not.toHaveProperty('cashShortAccountId');
+  });
+
   it('retains the carried balance across history date filters and pages', async () => {
     const { service, prisma, balance } = createService();
     prisma.fund.findFirst.mockResolvedValue(fundRow());

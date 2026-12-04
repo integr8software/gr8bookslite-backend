@@ -17,6 +17,7 @@ import { TransactionNumberSequencesModule } from '../../../books/system-administ
 import { CashVoucherController } from './cash-voucher.controller';
 import { CashVoucherService } from './cash-voucher.service';
 import { CashVoucherAccountingService } from './services/cash-voucher-accounting.service';
+import { CashVoucherCashReleaseService } from './services/cash-voucher-cash-release.service';
 
 @Module({
   imports: [
@@ -37,7 +38,7 @@ import { CashVoucherAccountingService } from './services/cash-voucher-accounting
     TransactionNumberSequencesModule,
   ],
   controllers: [CashVoucherController],
-  providers: [CashVoucherService, CashVoucherAccountingService],
-  exports: [CashVoucherService, CashVoucherAccountingService],
+  providers: [CashVoucherService, CashVoucherAccountingService, CashVoucherCashReleaseService],
+  exports: [CashVoucherService, CashVoucherAccountingService, CashVoucherCashReleaseService],
 })
 export class CashVoucherModule {}

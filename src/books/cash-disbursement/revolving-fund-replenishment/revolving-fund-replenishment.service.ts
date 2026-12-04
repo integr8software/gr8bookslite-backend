@@ -338,6 +338,8 @@ export class RevolvingFundReplenishmentService {
         { status: reloaded.status },
         tx,
       );
+      // A save straight to Approved opens a pending replenishment: refresh the fund snapshot as updateStatus does.
+      if (reloaded.fundId) await this.fundLifecycle.syncFund(tx, user, companyId, reloaded.fundId, `RFR ${reloaded.transactionNo}`);
       return RevolvingFundReplenishmentMapper.toResponseDto(reloaded);
     });
     this.realtime.signalApprovalSubmitted(companyId, RevolvingFundReplenishmentModuleCode, result.status);
@@ -479,6 +481,9 @@ export class RevolvingFundReplenishmentService {
         { fromStatus: existing.status, status: reloaded.status },
         tx,
       );
+      // Refresh both funds when the replenishment moved to another fund.
+      for (const fundId of new Set([existing.fundId, reloaded.fundId].filter((value) => value !== null).map(String)))
+        await this.fundLifecycle.syncFund(tx, user, companyId, BigInt(fundId), `RFR ${reloaded.transactionNo}`);
       return RevolvingFundReplenishmentMapper.toResponseDto(reloaded);
     });
     this.realtime.signalApprovalSubmitted(companyId, RevolvingFundReplenishmentModuleCode, result.status);

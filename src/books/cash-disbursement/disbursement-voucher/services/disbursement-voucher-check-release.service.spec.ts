@@ -28,7 +28,7 @@ function setup(overrides: Record<string, unknown> = {}, releases: Array<Record<s
     $transaction: jest.fn((callback) => callback(tx)),
   };
   const core = { assertCompanyAccess: jest.fn(), users: jest.fn().mockResolvedValue([{ id: 5, name: 'Cashier' }]) };
-  const settlement = { assertDisbursementVoucherCheckRevertible: jest.fn(), onDisbursementVoucherChecksChanged: jest.fn() };
+  const settlement = { assertDisbursementVoucherCheckRevertible: jest.fn(), onVoucherReleaseChanged: jest.fn() };
   const requestForPayment = { syncForVoucher: jest.fn() };
   return {
     tx,
@@ -105,7 +105,7 @@ describe('DisbursementVoucherCheckReleaseService', () => {
   it('re-runs the Cash Advance release steps after every status change', async () => {
     const { service, settlement } = setup();
     await service.setRelease(user, '41', { checkNo: '000123', status: 'RELEASED', releasedAt: '2026-11-22', releasedTo: 'Ana' });
-    expect(settlement.onDisbursementVoucherChecksChanged).toHaveBeenCalledWith(expect.anything(), user, 41n);
+    expect(settlement.onVoucherReleaseChanged).toHaveBeenCalledWith(expect.anything(), user, 'DV', 41n);
     expect(settlement.assertDisbursementVoucherCheckRevertible).not.toHaveBeenCalled();
   });
 
@@ -129,6 +129,19 @@ describe('DisbursementVoucherCheckReleaseService', () => {
       where: { id: 1n },
       data: expect.objectContaining({ status: 'CLEARED', clearedAt: new Date('2026-11-25T00:00:00+08:00'), clearedByUserId: 5 }),
     });
+  });
+
+  it('rejects a release or clearing date in the future', async () => {
+    const future = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    await expect(setup().service.setRelease(user, '41', { checkNo: '000123', status: 'RELEASED', releasedAt: future, releasedTo: 'Ana' })).rejects.toThrow(
+      'release date cannot be in the future',
+    );
+    const released = [{ id: 1n, checkNo: '000123', status: 'RELEASED', releasedAt: new Date('2026-11-21'), releasedTo: 'Ana', lastCorrectionReason: null }];
+    const cleared = setup({}, released);
+    await expect(cleared.service.setRelease(user, '41', { checkNo: '000123', status: 'CLEARED', clearedAt: future })).rejects.toThrow(
+      'clearing date cannot be in the future',
+    );
+    expect(cleared.tx.disbursementVoucherCheckRelease.update).not.toHaveBeenCalled();
   });
 
   it('cancels a check only with a reason, guards a released check, and keeps cleared and cancelled checks final', async () => {
