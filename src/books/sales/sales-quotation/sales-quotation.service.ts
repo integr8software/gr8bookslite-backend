@@ -10,7 +10,7 @@ import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { ApprovalManagementService } from '../../../books/system-administration/approval-management/approval-management.service';
 import { generateTemporaryTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { SaveSalesQuotationDto } from './dto/save-sales-quotation.dto';
-import { assertQuotationOrderBalances } from '../sales-order/sales-order-quotation';
+import { reservedDeliveryQuantitiesBySalesOrderLine } from '../../inventory/delivery-receipt/delivery-receipt-sales-order-balance';
 
 const salesQuotationInclude = { entries: { orderBy: { lineNo: 'asc' as const } } } satisfies Prisma.SalesQuotationInclude;
 type SalesQuotationWithEntries = Prisma.SalesQuotationGetPayload<{ include: typeof salesQuotationInclude }>;
@@ -138,11 +138,17 @@ export class SalesQuotationService {
     const existing = await this.findRecord(companyId, quotationId);
     const branchUnitId = await this.resolveBranch(companyId, dto.branchUnitId);
     if (!hasSalesQuotationChanges(existing, dto, branchUnitId)) {
-      return { quotation: this.map(existing), message: 'Sales quotation has no changes.' };
+      // No quotation change, but a linked Sales Order may still be behind the saved lines (e.g. edited before the sync existed).
+      const synced = await this.prisma.$transaction((tx) => this.syncLinkedSalesOrder(tx, existing, user.id));
+      if (!synced) return { quotation: this.map(existing), message: 'Sales quotation has no changes.' };
+      await this.writeSyncedOrderAudit(user, companyId, synced, existing.transactionNo);
+      return { quotation: this.map(existing), message: `Sales Order ${synced.transactionNo} was updated from this quotation and sent back to approval.` };
     }
     let quotation: SalesQuotationWithEntries;
+    let syncedOrder = null as { id: bigint; transactionNo: string } | null;
     try {
       quotation = await this.prisma.$transaction(async (tx) => {
+        // Editing an approved quotation sends it back to approval; it keeps its official number.
         const isApproved = existing.status === 'Approved';
         const temporaryId = isApproved
           ? undefined
@@ -156,20 +162,22 @@ export class SalesQuotationService {
             formValues: this.toJson(dto.formValues),
             grossAmount: new Prisma.Decimal(dto.grossAmount),
             quotationDate: new Date(dto.quotationDate),
-            status: isApproved ? 'Approved' : 'DRAFT',
+            status: 'DRAFT',
+            ...(isApproved ? { approvedAt: null } : {}),
             ...(temporaryId === undefined ? { transactionNo: existing.transactionNo } : { temporaryId, transactionNo: temporaryId }),
             updatedByUserId: user.id,
           },
         });
-        const status = isApproved ? 'Approved' : await this.approvalManagement.resolveSalesQuotationSubmissionStatus(tx, updated);
+        const status = await this.approvalManagement.resolveSalesQuotationSubmissionStatus(tx, updated);
         const saved = status === updated.status ? updated : await tx.salesQuotation.update({ where: { id: updated.id }, data: { status } });
-        await assertQuotationOrderBalances(tx, existing, dto.formValues.items, branchUnitId);
         await this.replaceEntries(tx, companyId, branchUnitId, saved.id, dto.formValues.items);
+        syncedOrder = await this.syncLinkedSalesOrder(tx, saved, user.id);
         return tx.salesQuotation.findUniqueOrThrow({ where: { id: saved.id }, include: salesQuotationInclude });
       });
     } catch (error) {
       this.throwIfDuplicateTransactionNumber(error);
     }
+    if (syncedOrder) await this.writeSyncedOrderAudit(user, companyId, syncedOrder, quotation.transactionNo);
     await writeModuleAuditEvent(
       this.core,
       { module: 'Sales Quotation', entityType: 'SalesQuotation' },
@@ -183,7 +191,140 @@ export class SalesQuotationService {
         details: { fromStatus: existing.status, status: quotation.status },
       },
     );
-    return { quotation: this.map(quotation), message: 'Sales quotation updated.' };
+    return {
+      quotation: this.map(quotation),
+      message: syncedOrder
+        ? `Sales quotation updated. Sales Order ${syncedOrder.transactionNo} was updated and sent back to approval.`
+        : 'Sales quotation updated.',
+    };
+  }
+
+  private async writeSyncedOrderAudit(user: AuthUser, companyId: number, order: { id: bigint; transactionNo: string }, quotationNo: string) {
+    await writeModuleAuditEvent(
+      this.core,
+      { module: 'Sales Order', entityType: 'SalesOrder' },
+      {
+        user,
+        companyId,
+        recordId: order.id,
+        transNo: order.transactionNo,
+        action: 'UPDATE',
+        description: `Sales Order ${order.transactionNo} lines were updated from Sales Quotation ${quotationNo} and sent back to approval.`,
+        details: { salesQuotationNo: quotationNo },
+      },
+    );
+  }
+
+  /**
+   * The Sales Order copied from this quotation follows the edited quotation lines (full quoted quantities)
+   * and goes back to approval. Existing order lines keep their ids, so Delivery Receipts that use them stay
+   * linked. A line already on a Delivery Receipt cannot be removed or reduced below its delivered qty.
+   * Not possible when several orders split the quotation. Returns the synced Sales Order, or null when
+   * its lines already match.
+   */
+  private async syncLinkedSalesOrder(
+    tx: Prisma.TransactionClient,
+    quotation: { id: bigint; companyId: number; branchUnitId: number; transactionNo: string; customerName: string; grossAmount: Prisma.Decimal },
+    userId: number,
+  ) {
+    const orders = await tx.salesOrder.findMany({
+      where: {
+        companyId: quotation.companyId,
+        deletedAt: null,
+        status: { notIn: ['Cancelled', 'CANCELLED', 'Canceled', 'CANCELED', 'Disapproved', 'DISAPPROVED'] },
+        OR: [
+          { formValues: { path: ['sourceQuotationId'], equals: quotation.id.toString() } },
+          { formValues: { path: ['referenceNo'], equals: quotation.transactionNo } },
+        ],
+      },
+      include: { entries: { orderBy: { lineNo: 'asc' } } },
+    });
+    if (!orders.length) return null;
+    if (orders.length > 1) {
+      throw new BadRequestException(
+        `Sales Quotation ${quotation.transactionNo} is split across Sales Orders ${orders.map((order) => order.transactionNo).join(', ')}. Update those Sales Orders instead.`,
+      );
+    }
+    const [order] = orders;
+    if (order.branchUnitId !== quotation.branchUnitId) {
+      throw new BadRequestException('A Sales Quotation with a linked Sales Order cannot change branches.');
+    }
+    const quoteEntries = await tx.salesQuotationEntry.findMany({ where: { salesQuotationId: quotation.id }, orderBy: { lineNo: 'asc' } });
+    if (isDeepStrictEqual(order.entries.map(comparableEntryLine), quoteEntries.map(comparableEntryLine))) return null;
+
+    // Match each order line to its quotation line: stored source entry id first, else the single same item.
+    const values = order.formValues && typeof order.formValues === 'object' && !Array.isArray(order.formValues) ? order.formValues : {};
+    const sourceIds = Array.isArray(values.sourceQuotationEntryIds) ? values.sourceQuotationEntryIds : [];
+    const orderLineBySource = new Map<string, (typeof order.entries)[number]>();
+    const unmatched: (typeof order.entries)[number][] = [];
+    for (const [index, entry] of order.entries.entries()) {
+      const sourceId = sourceIds[index];
+      const source =
+        quoteEntries.find((quoteEntry) => typeof sourceId === 'string' && quoteEntry.id.toString() === sourceId) ??
+        (() => {
+          const candidates = quoteEntries.filter((quoteEntry) => !orderLineBySource.has(quoteEntry.id.toString()) && sameEntryItem(quoteEntry, entry));
+          return candidates.length === 1 ? candidates[0] : undefined;
+        })();
+      if (source && !orderLineBySource.has(source.id.toString())) orderLineBySource.set(source.id.toString(), entry);
+      else unmatched.push(entry);
+    }
+
+    const reserved = await reservedDeliveryQuantitiesBySalesOrderLine(tx, {
+      companyId: quotation.companyId,
+      salesOrderId: order.id,
+      orderLines: order.entries,
+    });
+    for (const entry of unmatched) {
+      if ((reserved.get(entry.id.toString()) ?? 0) > 0) {
+        throw new BadRequestException(
+          `${entry.itemName} is already on a Delivery Receipt for Sales Order ${order.transactionNo}, so it cannot be removed from this quotation.`,
+        );
+      }
+    }
+    for (const quoteEntry of quoteEntries) {
+      const orderLine = orderLineBySource.get(quoteEntry.id.toString());
+      const delivered = orderLine ? (reserved.get(orderLine.id.toString()) ?? 0) : 0;
+      if (orderLine && quoteEntry.quantity.lt(delivered)) {
+        throw new BadRequestException(
+          `${quoteEntry.itemName} qty cannot go below the ${delivered} already on Delivery Receipts for Sales Order ${order.transactionNo}.`,
+        );
+      }
+    }
+
+    if (unmatched.length) await tx.salesOrderEntry.deleteMany({ where: { id: { in: unmatched.map((entry) => entry.id) } } });
+    // Free the line numbers first: (sales_order_id, line_no) is unique.
+    for (const [index, entry] of [...orderLineBySource.values()].entries()) {
+      await tx.salesOrderEntry.update({ where: { id: entry.id }, data: { lineNo: -(index + 1) } });
+    }
+    for (const quoteEntry of quoteEntries) {
+      const orderLine = orderLineBySource.get(quoteEntry.id.toString());
+      if (orderLine) {
+        await tx.salesOrderEntry.update({ where: { id: orderLine.id }, data: entryLine(quoteEntry) });
+      } else {
+        await tx.salesOrderEntry.create({
+          data: { ...entryLine(quoteEntry), branchUnitId: quoteEntry.branchUnitId, companyId: quoteEntry.companyId, salesOrderId: order.id },
+        });
+      }
+    }
+    const updated = await tx.salesOrder.update({
+      where: { id: order.id },
+      data: {
+        approvedAt: null,
+        customerName: quotation.customerName,
+        formValues: {
+          ...values,
+          referenceNo: quotation.transactionNo,
+          sourceQuotationId: quotation.id.toString(),
+          sourceQuotationEntryIds: quoteEntries.map((entry) => entry.id.toString()),
+        },
+        grossAmount: quotation.grossAmount,
+        status: 'DRAFT',
+        updatedByUserId: userId,
+      },
+    });
+    const status = await this.approvalManagement.resolveSalesOrderSubmissionStatus(tx, updated);
+    if (status !== updated.status) await tx.salesOrder.update({ where: { id: order.id }, data: { status } });
+    return { id: order.id, transactionNo: order.transactionNo };
   }
 
   async remove(user: AuthUser, id: string) {
@@ -473,4 +614,49 @@ function mapSalesQuotationStatus(status: string) {
     default:
       return status;
   }
+}
+
+type SalesEntryLine = Prisma.SalesQuotationEntryGetPayload<object> | Prisma.SalesOrderEntryGetPayload<object>;
+
+/** Line values shared by quotation and order entries (both tables have the same line columns). */
+function entryLine(entry: SalesEntryLine) {
+  return {
+    barcode: entry.barcode,
+    discountAmount: entry.discountAmount,
+    discountMaintenanceId: entry.discountMaintenanceId,
+    discountRate: entry.discountRate,
+    discountValueType: entry.discountValueType,
+    ewtAmount: entry.ewtAmount,
+    ewtRate: entry.ewtRate,
+    grossAfterDiscount: entry.grossAfterDiscount,
+    grossAmount: entry.grossAmount,
+    itemCategory: entry.itemCategory,
+    itemCode: entry.itemCode,
+    itemId: entry.itemId,
+    itemName: entry.itemName,
+    itemPrice: entry.itemPrice,
+    lineNo: entry.lineNo,
+    netAmount: entry.netAmount,
+    netOfVatAmount: entry.netOfVatAmount,
+    quantity: entry.quantity,
+    responsibilityCenter: entry.responsibilityCenter,
+    uom: entry.uom,
+    vatAmount: entry.vatAmount,
+    vatInclusive: entry.vatInclusive,
+    vatType: entry.vatType,
+    vatable: entry.vatable,
+  };
+}
+
+function sameEntryItem(left: SalesEntryLine, right: SalesEntryLine) {
+  return (left.itemId ?? '') === (right.itemId ?? '') && (left.itemCode ?? '') === (right.itemCode ?? '') && (left.uom ?? '') === (right.uom ?? '');
+}
+
+function comparableEntryLine(entry: SalesEntryLine) {
+  return Object.fromEntries(
+    Object.entries(entryLine(entry)).map(([key, value]) => [
+      key,
+      value instanceof Prisma.Decimal ? value.toString() : typeof value === 'bigint' ? value.toString() : value,
+    ]),
+  );
 }

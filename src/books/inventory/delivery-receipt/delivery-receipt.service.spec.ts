@@ -29,7 +29,10 @@ describe('DeliveryReceiptService', () => {
 
   it('creates a draft receipt with a generated number and maps its persisted form values', async () => {
     const create = jest.fn().mockImplementation(({ data }) => Promise.resolve({ id: 31n, ...data }));
-    const tx = { deliveryReceipt: { create } };
+    const tx = {
+      deliveryReceipt: { create },
+      deliveryReceiptSalesOrder: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    };
     const prisma = {
       persistence: {
         $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
@@ -119,7 +122,10 @@ describe('DeliveryReceiptService', () => {
       transactionNo: 'DR-TMP-000001',
     };
     const update = jest.fn().mockImplementation(({ data }) => Promise.resolve({ ...existing, ...data }));
-    const tx = { deliveryReceipt: { update } };
+    const tx = {
+      deliveryReceipt: { update },
+      deliveryReceiptSalesOrder: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    };
     const prisma = {
       persistence: {
         deliveryReceipt: { findFirst: jest.fn().mockResolvedValue(existing) },
@@ -132,6 +138,55 @@ describe('DeliveryReceiptService', () => {
     expect(assertReceiptReadyForPosting).toHaveBeenCalledWith(tx, 12, 31n);
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'Posted' }) }));
     expect(result.receipt.status).toBe('Posted');
+  });
+
+  it('keeps an edited numbered DR between the dates of its neighbor DR numbers', async () => {
+    const existing = {
+      id: 31n,
+      branchUnitId: 4,
+      customerName: 'Acme Trading',
+      deliveryDate: new Date('2026-11-13'),
+      documentDate: new Date('2026-11-13'),
+      exchangeRate: new Prisma.Decimal(1),
+      formValues: { lineEntries: [] },
+      status: 'Posted',
+      temporaryId: null,
+      totalQuantity: new Prisma.Decimal(0),
+      transactionNo: 'DR-0002',
+    };
+    const update = jest.fn().mockImplementation(({ data }) => Promise.resolve({ ...existing, ...data }));
+    const tx = {
+      deliveryReceipt: {
+        update,
+        findMany: jest.fn().mockResolvedValue([
+          { id: 30n, transactionNo: 'DR-0001', temporaryId: null, documentDate: new Date('2026-11-10') },
+          { id: 32n, transactionNo: 'DR-0003', temporaryId: null, documentDate: new Date('2026-11-15') },
+        ]),
+      },
+      deliveryReceiptSalesOrder: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    };
+    const prisma = {
+      persistence: {
+        deliveryReceipt: { findFirst: jest.fn().mockResolvedValue(existing) },
+        $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
+      },
+    } as unknown as BooksPrismaService;
+    const core = {
+      assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+      findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 4 }),
+    } as unknown as CoreLookupService;
+    const approvalManagement = { resolveDeliveryReceiptSubmissionStatus: jest.fn().mockResolvedValue('Draft') } as unknown as ApprovalManagementService;
+    const service = new DeliveryReceiptService(prisma, core, approvalManagement);
+    const edit = (documentDate: string) =>
+      service.update(user, '31', { branchUnitId: 4, customerName: 'Acme Trading', documentDate, deliveryDate: documentDate, totalQuantity: 0, formValues: {} });
+
+    await expect(edit('2026-11-16')).rejects.toThrow('DR date must be on or before DR-0003 (2026-11-15).');
+    await expect(edit('2026-11-09')).rejects.toThrow('DR date must be on or after DR-0001 (2026-11-10).');
+    await expect(edit('2026-11-14')).resolves.toBeDefined();
+    // Unchanged date: no neighbor lookup.
+    tx.deliveryReceipt.findMany.mockClear();
+    await edit('2026-11-13');
+    expect(tx.deliveryReceipt.findMany).not.toHaveBeenCalled();
   });
 
   it('treats re-posting an already posted receipt as a no-op for stock (no second deduction)', async () => {
@@ -150,7 +205,10 @@ describe('DeliveryReceiptService', () => {
       transactionNo: 'DR-0001',
     };
     const update = jest.fn().mockImplementation(({ data }) => Promise.resolve({ ...existing, ...data }));
-    const tx = { deliveryReceipt: { update } };
+    const tx = {
+      deliveryReceipt: { update },
+      deliveryReceiptSalesOrder: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    };
     const prisma = {
       persistence: {
         deliveryReceipt: { findFirst: jest.fn().mockResolvedValue(existing) },
