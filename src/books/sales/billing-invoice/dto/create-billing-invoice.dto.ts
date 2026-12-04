@@ -1,10 +1,30 @@
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsDateString, IsInt, IsNumber, IsObject, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import {
+  ArrayMinSize,
+  IsArray,
+  IsBoolean,
+  IsDateString,
+  IsInt,
+  IsNumber,
+  IsObject,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { BillingInvoiceDetailDto } from './billing-invoice-detail.dto';
 import { BillingInvoiceJournalEntryDto } from './billing-invoice-journal-entry.dto';
 
 export class CreateBillingInvoiceDto {
+  @ApiPropertyOptional({
+    description: 'Save and submit: the invoice becomes FOR_APPROVAL and appears in Approval Management. Omitted or false keeps it DRAFT.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  submitForApproval?: boolean;
+
   @IsOptional()
   @Type(() => Number)
   @IsInt()

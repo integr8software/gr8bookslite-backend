@@ -2857,6 +2857,7 @@ export class ApprovalManagementService {
         SalesOrderReferenceType,
         'SALE',
         'DR',
+        'BI',
       ].includes(header.referenceType)
     ) {
       const branchUnitId = header.branchUnitId ?? (await findApprovalSourceBranchUnitId(db, header));
@@ -2916,7 +2917,9 @@ export class ApprovalManagementService {
                   })
                 : header.referenceType === 'SALE'
                   ? await db.salesInvoice.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { transactionNo: true } })
-                  : null;
+                  : header.referenceType === 'BI'
+                    ? await db.billingInvoice.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { transactionNo: true } })
+                    : null;
       // A PR/PO re-approved after an edit keeps its official number; only a temporary number is replaced.
       const sourcePurchaseTransaction =
         header.referenceType === 'PR'
@@ -2989,7 +2992,8 @@ export class ApprovalManagementService {
           : typeof sourceReceipt?.transactionNo === 'string' && sourceReceipt.transactionNo !== sourceReceipt.temporaryId
             ? sourceReceipt.transactionNo
             : typeof sourceSalesTransaction?.transactionNo === 'string' &&
-                (header.referenceType === 'SALE'
+                // SI and BI have no temporaryId column: a TMP- number is still temporary.
+                (['SALE', 'BI'].includes(header.referenceType)
                   ? !sourceSalesTransaction.transactionNo.includes('TMP-')
                   : 'temporaryId' in sourceSalesTransaction && sourceSalesTransaction.transactionNo !== sourceSalesTransaction.temporaryId)
               ? sourceSalesTransaction.transactionNo
@@ -3073,9 +3077,19 @@ export class ApprovalManagementService {
                 transactionNo: officialNumber,
                 ...(sourceReceipt?.receiptNo === sourceReceipt?.transactionNo ? { receiptNo: officialNumber } : {}),
               }
-            : [SalesQuotationReferenceType, ServiceQuotationReferenceType, SalesOrderReferenceType, 'DV', 'APV', 'PCV', 'PCR', 'JV', 'SALE', 'DR'].includes(
-                  header.referenceType,
-                )
+            : [
+                  SalesQuotationReferenceType,
+                  ServiceQuotationReferenceType,
+                  SalesOrderReferenceType,
+                  'DV',
+                  'APV',
+                  'PCV',
+                  'PCR',
+                  'JV',
+                  'SALE',
+                  'DR',
+                  'BI',
+                ].includes(header.referenceType)
               ? { transactionNo: officialNumber }
               : { transNo: officialNumber }),
         ...(['DV', 'PCV', 'PCR'].includes(header.referenceType) ? { temporaryTransactionNo: null } : {}),
@@ -3148,7 +3162,7 @@ export class ApprovalManagementService {
         },
         data: {
           status: JournalEntryStatusPosted,
-          ...(['JV', 'CR', 'OR', 'AR', 'PVR'].includes(header.referenceType) && typeof data.transactionNo === 'string'
+          ...(['JV', 'CR', 'OR', 'AR', 'PVR', 'BI'].includes(header.referenceType) && typeof data.transactionNo === 'string'
             ? { referenceNo: data.transactionNo }
             : {}),
         },
@@ -3579,7 +3593,7 @@ type ApprovalManagementPrismaClient = {
     updateMany: (args: Record<string, unknown>) => Promise<unknown>;
   };
   billing: QueryableSourceDelegate;
-  billingInvoice: SourceDelegate;
+  billingInvoice: QueryableSourceDelegate;
   billingStatement: SourceDelegate;
   cashAdvance: QueryableSourceDelegate & {
     findFirst: (args: Record<string, unknown>) => Promise<Record<string, unknown> | null>;
@@ -4523,12 +4537,17 @@ async function isApprovalSourceNumberIssued(
                                 where: { companyId, ...branchFilter, transactionNo: transactionNumber },
                                 select: { id: true },
                               })
-                            : moduleCode === 'SALE'
-                              ? await db.salesInvoice.findFirst({
+                            : moduleCode === 'BI'
+                              ? await db.billingInvoice.findFirst({
                                   where: { companyId, ...branchFilter, transactionNo: transactionNumber },
                                   select: { id: true },
                                 })
-                              : await db.disbursementVoucher.findFirst({ where: { companyId, transactionNo: transactionNumber }, select: { id: true } });
+                              : moduleCode === 'SALE'
+                                ? await db.salesInvoice.findFirst({
+                                    where: { companyId, ...branchFilter, transactionNo: transactionNumber },
+                                    select: { id: true },
+                                  })
+                                : await db.disbursementVoucher.findFirst({ where: { companyId, transactionNo: transactionNumber }, select: { id: true } });
 
   return Boolean(source);
 }

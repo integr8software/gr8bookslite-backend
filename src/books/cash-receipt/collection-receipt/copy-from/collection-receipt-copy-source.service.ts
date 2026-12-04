@@ -123,21 +123,49 @@ export class CollectionReceiptCopySourceService {
         companyId,
         branchUnitId,
         deletedAt: null,
-        status: { in: [BillingInvoiceStatus.DRAFT, BillingInvoiceStatus.FOR_APPROVAL, BillingInvoiceStatus.POSTED] },
+        // Only a posted invoice has a receivable to collect.
+        status: BillingInvoiceStatus.POSTED,
+        // The Billing Invoice workflow link opens the receipt for one invoice.
+        ...(query.sourceId ? { id: parsePositiveBigIntId(query.sourceId, 'sourceId') } : {}),
         ...(partyId ? { partyId } : partyCode ? { partyCodeSnapshot: { equals: partyCode, mode: 'insensitive' } } : {}),
         ...(search ? { OR: this.getSearchFilters(search) } : {}),
       };
-      const [records, total] = await Promise.all([
-        this.prisma.billingInvoice.findMany({
-          where,
-          include: { details: { orderBy: { lineNumber: 'asc' } } },
-          orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
-          skip,
-          take: limit,
+      const invoices = await this.prisma.billingInvoice.findMany({
+        where,
+        include: { details: { orderBy: { lineNumber: 'asc' } }, receivableAccount: true },
+        orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
+      });
+      const collected = await this.findPostedCollections(
+        companyId,
+        branchUnitId,
+        invoices.map((invoice) => invoice.transactionNo),
+      );
+      const openInvoices = invoices
+        .map((invoice) => ({
+          invoice,
+          available: Math.max(0, Math.round((Number(invoice.grossAmount) - (collected.get(invoice.transactionNo) ?? 0)) * 100) / 100),
+        }))
+        .filter(({ available }) => available > 0);
+      const mapped = this.mapCandidates(
+        query.source,
+        openInvoices.slice(skip, skip + limit).map(({ invoice }) => invoice),
+        openInvoices.length,
+        page,
+        limit,
+      );
+      return {
+        ...mapped,
+        records: mapped.records.map((record, index) => {
+          const { invoice, available } = openInvoices[skip + index];
+          return {
+            ...record,
+            amount: available,
+            grossAmount: available,
+            accountCode: invoice.receivableAccount?.accountCode ?? '',
+            accountTitle: invoice.receivableAccount?.accountTitle ?? '',
+          };
         }),
-        this.prisma.billingInvoice.count({ where }),
-      ]);
-      return this.mapCandidates(query.source, records, total, page, limit);
+      };
     }
 
     if (query.source === 'service-invoice') {
@@ -482,6 +510,27 @@ export class CollectionReceiptCopySourceService {
     }
 
     return referencesByInvoiceId;
+  }
+
+  /** Gross amount already collected per source number, from posted Collection Receipt details. */
+  private async findPostedCollections(companyId: number, branchUnitId: number, sourceNos: string[]) {
+    const collected = new Map<string, number>();
+    if (!sourceNos.length) return collected;
+    const receipts = await this.prisma.collectionReceipt.findMany({
+      where: {
+        companyId,
+        branchUnitId,
+        deletedAt: null,
+        status: CollectionReceiptStatus.POSTED,
+        details: { some: { referenceNo: { in: sourceNos } } },
+      },
+      select: { details: { select: { referenceNo: true, grossAmount: true } } },
+    });
+    for (const receipt of receipts)
+      for (const detail of receipt.details) {
+        if (detail.referenceNo) collected.set(detail.referenceNo, (collected.get(detail.referenceNo) ?? 0) + Number(detail.grossAmount));
+      }
+    return collected;
   }
 
   private getJsonText(value: Prisma.JsonValue | undefined, key: string) {
