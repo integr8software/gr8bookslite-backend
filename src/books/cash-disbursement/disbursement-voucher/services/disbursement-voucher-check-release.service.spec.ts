@@ -131,6 +131,19 @@ describe('DisbursementVoucherCheckReleaseService', () => {
     });
   });
 
+  it('rejects a release or clearing date in the future', async () => {
+    const future = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    await expect(setup().service.setRelease(user, '41', { checkNo: '000123', status: 'RELEASED', releasedAt: future, releasedTo: 'Ana' })).rejects.toThrow(
+      'release date cannot be in the future',
+    );
+    const released = [{ id: 1n, checkNo: '000123', status: 'RELEASED', releasedAt: new Date('2026-11-21'), releasedTo: 'Ana', lastCorrectionReason: null }];
+    const cleared = setup({}, released);
+    await expect(cleared.service.setRelease(user, '41', { checkNo: '000123', status: 'CLEARED', clearedAt: future })).rejects.toThrow(
+      'clearing date cannot be in the future',
+    );
+    expect(cleared.tx.disbursementVoucherCheckRelease.update).not.toHaveBeenCalled();
+  });
+
   it('cancels a check only with a reason, guards a released check, and keeps cleared and cancelled checks final', async () => {
     await expect(setup().service.setRelease(user, '41', { checkNo: '000123', status: 'CANCELLED' })).rejects.toThrow('reason to cancel');
 

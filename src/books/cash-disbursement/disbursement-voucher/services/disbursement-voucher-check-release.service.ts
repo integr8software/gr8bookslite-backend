@@ -27,12 +27,16 @@ export const CheckReleasableStatuses: DisbursementVoucherStatus[] = [Disbursemen
 /** Release and clearing keep their time (decision 2026-11-28); responses return the full ISO date-time. */
 const toDateTimeText = (value: Date | null | undefined) => (value ? value.toISOString() : null);
 
+/** Allows for clock drift between the browser and the server. */
+const FutureDateToleranceMs = 60_000;
+
 /**
  * Records the status of Disbursement Voucher checks: Unreleased, Released, Cleared or Cancelled.
  * No journal entry is written: the DV already posted the disbursement; releasing only hands over the check.
  * Every change re-runs the Cash Advance release and settlement steps, because a Cash Advance released or
  * reimbursed by check moves forward only when all its checks are released.
  */
+
 @Injectable()
 export class DisbursementVoucherCheckReleaseService {
   private get prisma() {
@@ -111,6 +115,14 @@ export class DisbursementVoucherCheckReleaseService {
     }
     const releasedAt = status === 'RELEASED' ? parseManilaDateTime(dto.releasedAt!, 'releasedAt') : null;
     const clearedAt = status === 'CLEARED' ? parseManilaDateTime(dto.clearedAt!, 'clearedAt') : null;
+    // A check cannot be released or cleared ahead of time: fund balances treat it as cash only from that moment.
+    const latestAllowed = Date.now() + FutureDateToleranceMs;
+    if (releasedAt && releasedAt.getTime() > latestAllowed) {
+      throw new BadRequestException('The release date cannot be in the future.');
+    }
+    if (clearedAt && clearedAt.getTime() > latestAllowed) {
+      throw new BadRequestException('The clearing date cannot be in the future.');
+    }
     if (clearedAt && existing?.releasedAt && clearedAt < existing.releasedAt) {
       throw new BadRequestException('The clearing date cannot be before the release date.');
     }

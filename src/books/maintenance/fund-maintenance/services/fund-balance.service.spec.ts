@@ -106,6 +106,17 @@ describe('summarizeFundBalance', () => {
     expect(encashed).toMatchObject({ unencashedCheckAmount: 0, availableAmount: 10000 });
   });
 
+  it('treats a check as cleared for the whole Manila day it cleared, even before the recorded clearing time', () => {
+    const base = { funding, spend: [], replenishmentReceipts: [], replenishments: [] };
+    // Cleared 04 Dec 2026 11:59 PM Manila; checked at 9:00 AM Manila the same day.
+    const check = { amount: 10000, receivedAt: at('2026-12-04T01:00:00Z'), encashedAt: at('2026-12-04T15:59:00Z') };
+    const sameDay = summarizeFundBalance({ ...base, funding: [check], asOf: at('2026-12-04T01:00:00Z') });
+    expect(sameDay).toMatchObject({ unencashedCheckAmount: 0, availableAmount: 10000 });
+    // Cleared 05 Dec 2026 12:30 AM Manila is the next Manila day, so the check is still held on the 4th.
+    const nextDay = summarizeFundBalance({ ...base, funding: [{ ...check, encashedAt: at('2026-12-04T16:30:00Z') }], asOf: at('2026-12-04T15:00:00Z') });
+    expect(nextDay).toMatchObject({ unencashedCheckAmount: 10000, availableAmount: 0 });
+  });
+
   it('raises the allocation by a retention without counting the excess cash twice', () => {
     const base = { funding, spend: [], replenishmentReceipts: [], replenishments: [], asOf: at('2026-11-20T00:00:00Z') };
     const recognized = { amount: 500, receivedAt: at('2026-11-15T01:00:00Z') };

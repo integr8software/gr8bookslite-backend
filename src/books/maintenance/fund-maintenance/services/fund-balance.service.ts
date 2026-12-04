@@ -15,6 +15,7 @@ import {
   RevolvingFundStatus,
 } from '#gr8neo/prisma/books';
 import { getCopiedDetailPayableAmount } from '../../../../common/utils/copy-from.util';
+import { endOfManilaDay } from '../../../../common/utils/date.util';
 import { roundMoney } from '../../../../common/utils/money.util';
 import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 import {
@@ -121,9 +122,11 @@ export function summarizeFundBalance(input: FundBalanceInput): FundBalance {
   const pendingReturnAmount = sum(returns.filter((item) => !isReceivedBy(item.receivedAt, asOf)).map((item) => item.amount));
   const adjustmentAmount = sum((input.adjustments ?? []).filter((item) => isReceivedBy(item.receivedAt, asOf)).map((item) => item.amount));
   const retainedAmount = sum((input.retentions ?? []).filter((item) => isReceivedBy(item.receivedAt, asOf)).map((item) => item.amount));
+  // A check counts as cash for the whole Manila day it cleared, so a clearing time later that day still frees it.
+  const clearedBy = endOfManilaDay(asOf);
   const unencashedCheckAmount = sum(
     [...input.funding, ...input.replenishmentReceipts]
-      .filter((item) => isReceivedBy(item.receivedAt, asOf) && item.encashedAt !== undefined && !isReceivedBy(item.encashedAt, asOf))
+      .filter((item) => isReceivedBy(item.receivedAt, asOf) && item.encashedAt !== undefined && !isReceivedBy(item.encashedAt, clearedBy))
       .map((item) => item.amount),
   );
   const releasedSpend = sum(input.spend.filter((item) => isReceivedBy(item.releasedAt, asOf)).map((item) => item.amount));
