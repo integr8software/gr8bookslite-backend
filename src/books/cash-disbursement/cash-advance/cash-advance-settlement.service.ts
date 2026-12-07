@@ -29,9 +29,13 @@ import {
   DisbursementVoucherCheckReleaseSelect,
   getDisbursementVoucherCheckReleaseState,
 } from '../disbursement-voucher/utils/disbursement-voucher-check-status.util';
+import { isCashVoucherReleased } from '../cash-voucher/utils/cash-voucher-cash-release.util';
 
 const money = (value: Prisma.Decimal.Value) => new Prisma.Decimal(value).toDecimalPlaces(2);
 const zero = () => money(0);
+/** Cash Advance Type name captured on the CA, used when the Type record was deleted. */
+const snapshotTypeName = (snapshot: Prisma.JsonValue | null) =>
+  snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot) && typeof snapshot.name === 'string' ? snapshot.name : undefined;
 const reimbursementPostingMessage = (partyName: string) =>
   `The posted Journal Voucher credits less than the reimbursement due to ${partyName}. Reconcile the employee payable before reimbursing.`;
 const labelRequestStatus = (status: string) =>
@@ -104,8 +108,19 @@ export class CashAdvanceSettlementService {
           },
         },
         disbursementType: { select: { name: true } },
+        cashAdvanceType: { select: { name: true, advanceAccountId: true } },
       },
     });
+  }
+
+  /** Refunds credit the Cash Advance Type's current Advance Account, falling back to the account saved on the CA. */
+  private refundAccountId(advance: { disbursementAccountId: bigint | null; cashAdvanceType?: { advanceAccountId: bigint | null } | null }) {
+    return advance.cashAdvanceType?.advanceAccountId ?? advance.disbursementAccountId;
+  }
+
+  /** Accounts a refund may credit: the Type's current account, or the CA's saved account (refunds posted before the switch). */
+  private refundAccountIds(advance: { disbursementAccountId: bigint | null; cashAdvanceType?: { advanceAccountId: bigint | null } | null }) {
+    return [this.refundAccountId(advance), advance.disbursementAccountId].filter((id, index, ids): id is bigint => id !== null && ids.indexOf(id) === index);
   }
 
   private async advance(tx: Tx, companyId: number, id: string, user: AuthUser) {
@@ -168,7 +183,7 @@ export class CashAdvanceSettlementService {
           link.documentType === 'CV'
             ? await tx.cashVoucher.findFirst({
                 where: { id: link.documentId, companyId, deletedAt: null },
-                select: { transactionNo: true, documentDate: true, status: true, amount: true, partyId: true, branchUnitId: true },
+                select: { transactionNo: true, documentDate: true, status: true, amount: true, partyId: true, branchUnitId: true, releasedAt: true },
               })
             : link.documentType === 'DV'
               ? disbursementVoucher
@@ -191,9 +206,11 @@ export class CashAdvanceSettlementService {
           include: { details: true },
         });
         const amount = doc ? ('amount' in doc ? doc.amount : doc.grossAmount) : zero();
-        // A DV that issued checks moves the Cash Advance only after every check is released (RELEASED or CLEARED).
+        // A DV that issued checks moves the Cash Advance only after every check is released (RELEASED or CLEARED);
+        // a CV only after its cash is released (decision 2026-12-02).
         const checkState = disbursementVoucher ? getDisbursementVoucherCheckReleaseState(disbursementVoucher) : null;
-        const awaitingCheckRelease = Boolean(doc?.status === 'POSTED' && checkState && !checkState.allReleased);
+        const cashUnreleased = Boolean(doc && 'releasedAt' in doc && !isCashVoucherReleased(doc));
+        const awaitingCheckRelease = Boolean(doc?.status === 'POSTED' && ((checkState && !checkState.allReleased) || cashUnreleased));
         const effective = Boolean(
           doc &&
           doc.status === 'POSTED' &&
@@ -269,10 +286,11 @@ export class CashAdvanceSettlementService {
         include: { details: true, checkReleases: true },
       }),
     ]);
-    // Posted release DVs whose checks are not all released yet: not a release, and not an unlinked source either.
-    // Amount is this CA's share, so the release tracker can show the DV and hold its amount back.
+    // Posted release DVs whose checks are not all released yet, and posted release CVs whose cash is not released:
+    // not a release, and not an unlinked source either.
+    // Amount is this CA's share, so the release tracker can show the voucher and hold its amount back.
     const awaitingCheckReleaseDocuments: {
-      type: 'DV';
+      type: 'CV' | 'DV';
       documentId: string;
       number: string | null;
       documentDate: Date | null;
@@ -298,9 +316,9 @@ export class CashAdvanceSettlementService {
     ]) {
       const key = `${type}:${voucher.id}`;
       if (linkedDocumentKeys.has(key)) continue;
-      if ('checkReleases' in voucher && !getDisbursementVoucherCheckReleaseState(voucher).allReleased) {
+      if ('checkReleases' in voucher ? !getDisbursementVoucherCheckReleaseState(voucher).allReleased : !isCashVoucherReleased(voucher)) {
         awaitingCheckReleaseDocuments.push({
-          type: 'DV',
+          type,
           documentId: voucher.id.toString(),
           number: voucher.transactionNo,
           documentDate: voucher.documentDate,
@@ -489,7 +507,7 @@ export class CashAdvanceSettlementService {
     for (const document of documents) {
       if (document.awaitingCheckRelease && document.purpose === Purpose.ADVANCE_RELEASE)
         awaitingCheckReleaseDocuments.push({
-          type: 'DV',
+          type: document.type === 'CV' ? 'CV' : 'DV',
           documentId: document.documentId,
           number: document.number,
           documentDate: document.documentDate,
@@ -583,6 +601,7 @@ export class CashAdvanceSettlementService {
           },
         },
         disbursementType: { select: { name: true } },
+        cashAdvanceType: { select: { name: true, advanceAccountId: true } },
       },
       take: 2,
     });
@@ -605,8 +624,10 @@ export class CashAdvanceSettlementService {
       (document) => document.type === type && document.documentId === sourceId.toString() && document.purpose === Purpose.ADVANCE_RELEASE && document.effective,
     );
     if (!release) {
-      // Posted release DV whose checks are not all released: known source, nothing to liquidate yet.
-      const awaitingCheckRelease = type === 'DV' && state.awaitingCheckReleaseDocuments.some((document) => document.documentId === sourceId.toString());
+      // Posted release voucher whose cash or checks are not all released: known source, nothing to liquidate yet.
+      const awaitingCheckRelease = state.awaitingCheckReleaseDocuments.some(
+        (document) => document.type === type && document.documentId === sourceId.toString(),
+      );
       if (!awaitingCheckRelease) return null;
       return {
         cashAdvanceId: advance.id.toString(),
@@ -831,6 +852,7 @@ export class CashAdvanceSettlementService {
       employeePayableAmount?: number;
       disbursementTypeId?: string;
       disbursementTypeName?: string;
+      cashAdvanceTypeName?: string;
       purpose: 'REFUND' | 'REIMBURSEMENT';
     }> = [];
     for (const row of advances) {
@@ -859,7 +881,7 @@ export class CashAdvanceSettlementService {
         continue;
       const payable = query.purpose === 'REIMBURSEMENT' ? await this.employeePayableAccount(this.prisma, advance) : null;
       const payableType = payable?.disbursementType ?? null;
-      const accountId = query.purpose === 'REFUND' ? advance.disbursementAccountId : payable?.accountId;
+      const accountId = query.purpose === 'REFUND' ? this.refundAccountId(advance) : payable?.accountId;
       const account = accountId
         ? await this.prisma.chartAccount.findFirst({
             where: { id: accountId, companyId, deletedAt: null },
@@ -898,12 +920,8 @@ export class CashAdvanceSettlementService {
               projectCode: advance.projectCodeSnapshot ?? null,
               projectName: advance.projectNameSnapshot ?? null,
             }),
-        ...(query.purpose === 'REFUND'
-          ? {
-              disbursementTypeId: advance.disbursementTypeId?.toString(),
-              disbursementTypeName: advance.disbursementType?.name ?? advance.disbursementTypeSnapshot ?? undefined,
-            }
-          : {}),
+        // Refund lines are labelled with the Cash Advance Type, whose account they credit.
+        ...(query.purpose === 'REFUND' ? { cashAdvanceTypeName: advance.cashAdvanceType?.name ?? snapshotTypeName(advance.cashAdvanceTypeSnapshot) } : {}),
         ...(checkSource
           ? {
               journalVoucherNo: checkSource.number,
@@ -1026,10 +1044,11 @@ export class CashAdvanceSettlementService {
       });
       const payableAccountId = input.purpose === Purpose.REIMBURSEMENT ? (await this.employeePayableAccount(tx, advance)).accountId : null;
       if (input.purpose === Purpose.REIMBURSEMENT && !payableAccountId) throw new BadRequestException(MissingEmployeePayableAccountMessage);
-      const accountId = input.purpose === Purpose.REFUND ? advance.disbursementAccountId : payableAccountId;
+      const accountIds = input.purpose === Purpose.REFUND ? this.refundAccountIds(advance) : payableAccountId ? [payableAccountId] : [];
+      const accountId = accountIds[0] ?? null;
       const accountTotal =
         journal?.details
-          .filter((line) => line.accountId === accountId)
+          .filter((line) => line.accountId !== null && accountIds.includes(line.accountId))
           .reduce((sum, line) => sum.plus(input.purpose === Purpose.REFUND ? line.credit : line.debit), zero()) ?? zero();
       if (!accountId || !journal || !accountTotal.eq(amount) || !money(journal.totalDebit).eq(amount) || !money(journal.totalCredit).eq(amount))
         throw new BadRequestException('Settlement journal must post the full amount to the employee advance or payable account.');
@@ -1119,7 +1138,7 @@ export class CashAdvanceSettlementService {
         : null;
     const voucher =
       documentType === 'CV'
-        ? await tx.cashVoucher.findUnique({ where: { id: documentId }, select: { status: true, postedAt: true, updatedAt: true } })
+        ? await tx.cashVoucher.findUnique({ where: { id: documentId }, select: { status: true, postedAt: true, updatedAt: true, releasedAt: true } })
         : disbursementVoucher;
     if (!voucher) return;
     const allocations =
@@ -1128,12 +1147,13 @@ export class CashAdvanceSettlementService {
         : await tx.disbursementVoucherDetail.findMany({ where: { cashAdvanceId: { not: null }, dvId: documentId }, select: { cashAdvanceId: true } });
     const advanceIds = [...new Set(allocations.flatMap((allocation) => (allocation.cashAdvanceId ? [allocation.cashAdvanceId] : [])))];
     const checkState = disbursementVoucher ? getDisbursementVoucherCheckReleaseState(disbursementVoucher) : null;
-    if (voucher.status !== 'POSTED' || (checkState && !checkState.allReleased)) {
-      // This voucher no longer releases cash (cancelled, or a check release was undone).
+    const cashReleasedAt = 'releasedAt' in voucher ? voucher.releasedAt : undefined;
+    if (voucher.status !== 'POSTED' || (checkState && !checkState.allReleased) || cashReleasedAt === null) {
+      // This voucher no longer releases cash (cancelled, or a cash or check release was undone).
       await this.clearReleaseStampsWithoutRelease(tx, advanceIds);
       return;
     }
-    const releasedAt = checkState?.lastReleasedAt ?? voucher.postedAt ?? voucher.updatedAt ?? new Date();
+    const releasedAt = checkState?.lastReleasedAt ?? cashReleasedAt ?? voucher.postedAt ?? voucher.updatedAt ?? new Date();
     for (const advanceId of advanceIds) {
       const advance = await tx.cashAdvance.findFirst({
         where: { id: advanceId, releasedAt: null },
@@ -1181,17 +1201,20 @@ export class CashAdvanceSettlementService {
   }
 
   /**
-   * Re-runs the Cash Advance release and settlement steps after a check on a DV changes status.
-   * Releasing the last check of a release DV stamps the release date; releasing the last check of a
-   * reimbursement or refund DV can complete the settlement (auto close).
+   * Re-runs the Cash Advance release and settlement steps after the cash of a CV or a check of a DV changes status.
+   * Releasing the cash or the last check of a release voucher stamps the release date; releasing it on a
+   * reimbursement or refund voucher can complete the settlement (auto close).
    */
-  async onDisbursementVoucherChecksChanged(tx: Prisma.TransactionClient, user: AuthUser, dvId: bigint) {
-    const voucher = await tx.disbursementVoucher.findUnique({ where: { id: dvId }, select: { companyId: true, status: true } });
-    if (!voucher || voucher.status !== DisbursementVoucherStatus.POSTED) return;
-    const link = await tx.cashAdvanceSettlementDocument.findUnique({ where: { disbursementVoucherId: dvId } });
+  async onVoucherReleaseChanged(tx: Prisma.TransactionClient, user: AuthUser, type: 'CV' | 'DV', id: bigint) {
+    const voucher =
+      type === 'CV'
+        ? await tx.cashVoucher.findUnique({ where: { id }, select: { companyId: true, status: true } })
+        : await tx.disbursementVoucher.findUnique({ where: { id }, select: { companyId: true, status: true } });
+    if (!voucher || voucher.status !== 'POSTED') return;
+    const link = await tx.cashAdvanceSettlementDocument.findUnique({ where: type === 'CV' ? { cashVoucherId: id } : { disbursementVoucherId: id } });
     const isSettlementPayment = link?.purpose === Purpose.REIMBURSEMENT || link?.purpose === Purpose.REFUND;
-    if (!isSettlementPayment) await this.stampReleaseDueDates(tx, 'DV', dvId);
-    const advanceIds = link ? [link.cashAdvanceId] : (await this.findReleaseAdvances(tx, voucher.companyId, 'DV', dvId)).map((advance) => advance.id);
+    if (!isSettlementPayment) await this.stampReleaseDueDates(tx, type, id);
+    const advanceIds = link ? [link.cashAdvanceId] : (await this.findReleaseAdvances(tx, voucher.companyId, type, id)).map((advance) => advance.id);
     for (const advanceId of advanceIds) {
       await this.lockAdvanceForSettlement(tx, advanceId);
       const advance = await this.findAdvance(tx, voucher.companyId, advanceId);
@@ -1650,12 +1673,22 @@ export class CashAdvanceSettlementService {
       const advanceAccount = advance.disbursementAccountId;
       const payableAccount = dto.purpose === Purpose.REIMBURSEMENT ? (await this.employeePayableAccount(tx, advance)).accountId : null;
       if (dto.purpose === Purpose.REIMBURSEMENT && !payableAccount) throw new BadRequestException(MissingEmployeePayableAccountMessage);
-      const requiredAccount = dto.purpose === Purpose.REIMBURSEMENT ? payableAccount : advanceAccount;
+      const requiredAccounts =
+        dto.purpose === Purpose.REIMBURSEMENT
+          ? payableAccount
+            ? [payableAccount]
+            : []
+          : dto.purpose === Purpose.REFUND
+            ? this.refundAccountIds(advance)
+            : advanceAccount
+              ? [advanceAccount]
+              : [];
+      const requiredAccount = requiredAccounts[0] ?? null;
       const requiredSide = dto.purpose === Purpose.ADVANCE_RELEASE ? 'debit' : 'credit';
       const actualSide = dto.purpose === Purpose.REIMBURSEMENT ? 'debit' : requiredSide;
       const accountTotal =
         journal?.details
-          .filter((line) => line.accountId === requiredAccount)
+          .filter((line) => line.accountId !== null && requiredAccounts.includes(line.accountId))
           .reduce((sum, line) => sum.plus(actualSide === 'debit' ? line.debit : line.credit), zero()) ?? zero();
       if (
         !requiredAccount ||

@@ -475,6 +475,9 @@ export class RevolvingFundService {
 
           exchangeRate: Number(record.exchangeRate),
 
+          // Lets the replenishment take its fund from the copied voucher (as PCV candidates do).
+          fundId: record.fundId?.toString() ?? null,
+
           id: sourceId,
 
           partyCode: record.party?.partyCodeNo ?? record.partyCodeSnapshot,
@@ -1038,6 +1041,8 @@ export class RevolvingFundService {
         remarks: true,
         custodianCodeSnapshot: true,
         custodianNameSnapshot: true,
+        responsibilityCenterId: true,
+        responsibilityCenterSnapshot: true,
         fund: { select: { accountingMethod: true, fundAccount: { select: { id: true, accountCode: true, accountTitle: true } } } },
         details: {
           orderBy: { lineNumber: 'asc' },
@@ -1074,6 +1079,8 @@ export class RevolvingFundService {
       remarks: voucher.remarks,
       custodianCode: voucher.custodianCodeSnapshot,
       custodianName: voucher.custodianNameSnapshot,
+      responsibilityCenterId: voucher.responsibilityCenterId,
+      responsibilityCenterSnapshot: voucher.responsibilityCenterSnapshot,
       fundAccount: voucher.fund.fundAccount,
       details: voucher.details,
     });

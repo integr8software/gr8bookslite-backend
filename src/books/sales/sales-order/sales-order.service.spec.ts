@@ -24,7 +24,7 @@ describe('SalesOrderService', () => {
     generateTemporaryNumber.mockReset().mockResolvedValue('SO-TMP-000001');
   });
 
-  it('keeps an approved order number and status when edited', async () => {
+  function approvedOrderSetup(deliveryReceipts: unknown[] = []) {
     const existing = {
       id: 31n,
       branchUnitId: 4,
@@ -37,10 +37,11 @@ describe('SalesOrderService', () => {
       temporaryId: 'SO-TMP-000001',
       transactionNo: 'SO000001',
       entries: [],
+      deliveryReceiptLinks: deliveryReceipts.map((deliveryReceipt) => ({ deliveryReceipt: { salesOrderId: 31n, ...(deliveryReceipt as object) } })),
     };
     const update = jest.fn().mockImplementation(({ data }) => Promise.resolve({ ...existing, ...data }));
     const tx = {
-      salesOrder: { update, findUniqueOrThrow: jest.fn().mockResolvedValue(existing) },
+      salesOrder: { update, findUniqueOrThrow: jest.fn().mockResolvedValue({ ...existing, status: 'FOR_APPROVAL' }) },
       salesOrderEntry: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
     };
     const findFirst = jest.fn().mockResolvedValue(existing);
@@ -54,25 +55,40 @@ describe('SalesOrderService', () => {
       assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
       findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 4 }),
     } as unknown as CoreLookupService;
-    const resolveSubmissionStatus = jest.fn();
+    const resolveSubmissionStatus = jest.fn().mockResolvedValue('FOR_APPROVAL');
     const service = new SalesOrderService(prisma, core, { resolveSalesOrderSubmissionStatus: resolveSubmissionStatus } as unknown as ApprovalManagementService);
-
-    const result = await service.update(user, '31', {
+    const dto = {
       branchUnitId: 4,
       customerName: 'Acme Trading',
       orderDate: '2026-10-09',
       grossAmount: 100,
       formValues: { items: [] },
-    });
+    };
+    return { dto, resolveSubmissionStatus, service, update };
+  }
+
+  it('sends an edited approved order back to approval and keeps its number', async () => {
+    const { dto, resolveSubmissionStatus, service, update } = approvedOrderSetup();
+
+    const result = await service.update(user, '31', dto);
 
     expect(update).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ status: 'Approved', transactionNo: 'SO000001' }),
+        data: expect.objectContaining({ approvedAt: null, status: 'DRAFT', transactionNo: 'SO000001' }),
       }),
     );
-    expect(resolveSubmissionStatus).not.toHaveBeenCalled();
+    expect(resolveSubmissionStatus).toHaveBeenCalled();
     expect(generateTemporaryNumber).not.toHaveBeenCalled();
-    expect(result.order).toMatchObject({ status: 'Approved', transNo: 'SO000001' });
+    expect(result.order).toMatchObject({ status: 'For Approval', transNo: 'SO000001' });
+  });
+
+  it('still sends an approved order with a linked Delivery Receipt back to approval', async () => {
+    const { dto, service, update } = approvedOrderSetup([{ id: 3n, transactionNo: 'DR000003', status: 'Posted' }]);
+
+    const result = await service.update(user, '31', dto);
+
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'DRAFT', transactionNo: 'SO000001' }) }));
+    expect(result.order).toMatchObject({ status: 'For Approval' });
   });
 
   it('creates the order in the resolved approval state and maps it to the client contract', async () => {
@@ -274,7 +290,7 @@ describe('SalesOrderService', () => {
       temporaryId: 'SO-TMP-000001',
       transactionNo: 'SO-000001',
       entries: [savedEntry],
-      deliveryReceipts,
+      deliveryReceiptLinks: deliveryReceipts.map((deliveryReceipt) => ({ deliveryReceipt: { salesOrderId: 31n, ...(deliveryReceipt as object) } })),
     };
     let saved = existing;
     const update = jest.fn().mockImplementation(({ data }) => {
@@ -356,7 +372,12 @@ describe('SalesOrderService', () => {
     await service.findOne(user, '31');
     expect(findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        include: expect.objectContaining({ deliveryReceipts: { where: { status: 'Posted', deletedAt: null }, select: { formValues: true } } }),
+        include: expect.objectContaining({
+          deliveryReceiptLinks: {
+            where: { deliveryReceipt: { status: 'Posted', deletedAt: null } },
+            select: { deliveryReceipt: { select: { salesOrderId: true, formValues: true } } },
+          },
+        }),
       }),
     );
   });

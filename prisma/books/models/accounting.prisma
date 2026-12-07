@@ -45,6 +45,13 @@ model CashVoucher {
   postedAt            DateTime? @map("posted_at")
   deletedAt           DateTime? @map("deleted_at")
 
+  /// Cash Release (decision 2026-12-02): set when the posted cash is handed over; no journal entry.
+  releasedAt              DateTime? @map("released_at")
+  releasedTo              String?   @map("released_to") @db.VarChar(255)
+  releasedByUserId        Int?      @map("released_by_user_id")
+  releaseRemarks          String?   @map("release_remarks") @db.VarChar(500)
+  releaseCorrectionReason String?   @map("release_correction_reason") @db.VarChar(500)
+
   accountsPayableVoucherId     BigInt?            @map("accounts_payable_voucher_id")
   advancesToSupplierId         BigInt?            @map("advances_to_supplier_id")
   cashAdvanceId                BigInt?            @map("cash_advance_id")

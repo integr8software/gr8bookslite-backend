@@ -285,7 +285,7 @@ describe('SalesInvoiceService', () => {
     it('rejects VAT lines when the company is Non-VAT', async () => {
       const { service } = setup();
       const moduleSettings = (service as unknown as { moduleSettings: { getSalesInvoiceSettings: jest.Mock } }).moduleSettings;
-      moduleSettings.getSalesInvoiceSettings.mockResolvedValue({ allowTermsOverride: false, vatRegistered: false, pricesVatInclusive: false });
+      moduleSettings.getSalesInvoiceSettings.mockResolvedValue({ allowTermsOverride: false, vatRegistered: false });
       await expect(save(service, { terms: '30 Days', lineItems: [{ itemCode: 'A', quantity: '1', vatType: 'VATable', vatAmount: '12.00' }] })).rejects.toThrow(
         'This company is set as Non-VAT in Module Settings; remove VAT from the invoice lines.',
       );
@@ -299,7 +299,6 @@ describe('SalesInvoiceService', () => {
         moduleSettings.getSalesInvoiceSettings.mockResolvedValue({
           allowTermsOverride: false,
           vatRegistered: true,
-          pricesVatInclusive: false,
           allowManualDiscounts: false,
           maxLineDiscountPercent: 0,
           ...overrides,
@@ -430,7 +429,18 @@ describe('SalesInvoiceService', () => {
       updatedAt: now,
     };
 
-    function setup({ inputMode = 'AUTO', numberTaken = false }: { inputMode?: 'AUTO' | 'MANUAL'; numberTaken?: boolean } = {}) {
+    function setup({
+      inputMode = 'AUTO',
+      numberTaken = false,
+      numbered = [],
+      existing = {},
+    }: {
+      inputMode?: 'AUTO' | 'MANUAL';
+      numberTaken?: boolean;
+      /** Numbered SIs of the series, read by the no-backdate and neighbor-date checks. */
+      numbered?: { id: bigint; transactionNo: string; invoiceDate: Date }[];
+      existing?: Partial<typeof baseRecord>;
+    } = {}) {
       jest.mocked(resolveTransactionNumberSequenceForCompanyBranch).mockResolvedValue({
         inputMode,
         prefix: 'SI',
@@ -452,16 +462,16 @@ describe('SalesInvoiceService', () => {
           findFirst: jest.fn(async ({ where }: { where: { transactionNo?: string } }) =>
             where.transactionNo ? (numberTaken ? { id: 99n } : null) : { branchUnitId: 7, formValues: {} },
           ),
-          findMany: jest.fn().mockResolvedValue([]),
+          findMany: jest.fn().mockResolvedValue(numbered),
           update: persistenceUpdate,
         },
-        salesInvoiceDeliveryReceipt: { createMany: jest.fn() },
+        salesInvoiceDeliveryReceipt: { createMany: jest.fn(), deleteMany: jest.fn() },
       };
       const prisma = {
         persistence: {
           $transaction: jest.fn(async (callback: (tx: typeof transactionClient) => Promise<unknown>) => callback(transactionClient)),
           salesInvoice: {
-            findFirst: jest.fn().mockResolvedValue(baseRecord),
+            findFirst: jest.fn().mockResolvedValue({ ...baseRecord, ...existing }),
             update: persistenceUpdate,
             findMany: jest.fn().mockResolvedValue([
               { ...baseRecord, id: 1n, transactionNo: 'SI000001', formValues: {} },
@@ -488,12 +498,17 @@ describe('SalesInvoiceService', () => {
         getSalesInvoiceSettings: jest.fn().mockResolvedValue({
           allowTermsOverride: true,
           vatRegistered: true,
-          pricesVatInclusive: false,
           allowManualDiscounts: true,
           maxLineDiscountPercent: 0,
         }),
       } as unknown as SalesInvoiceSettingsService;
-      return { service: new SalesInvoiceService(prisma, core, moduleSettings), salesInvoiceCreate, persistenceUpdate, createAuditLog };
+      return {
+        service: new SalesInvoiceService(prisma, core, moduleSettings),
+        salesInvoiceCreate,
+        persistenceUpdate,
+        createAuditLog,
+        numberedLookup: transactionClient.salesInvoice.findMany,
+      };
     }
 
     const save = (service: SalesInvoiceService, status: string, transNo = '') =>
@@ -526,6 +541,59 @@ describe('SalesInvoiceService', () => {
       await save(service, 'Posted');
       expect(salesInvoiceCreate).toHaveBeenCalledWith({ data: expect.objectContaining({ transactionNo: 'SI000001' }) });
       expect(createAuditLog).toHaveBeenCalledWith({ data: expect.objectContaining({ action: 'NUMBER_ISSUED' }) });
+    });
+
+    describe('SI number order = date order', () => {
+      const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
+
+      it('blocks direct posting dated before the last numbered SI', async () => {
+        const { service, salesInvoiceCreate } = setup({ numbered: [{ id: 4n, transactionNo: 'SI000004', invoiceDate: day('2026-11-24') }] });
+        await expect(save(service, 'Posted')).rejects.toThrow('SI date cannot be earlier than the last posted Sales Invoice SI000004 (2026-11-24).');
+        expect(salesInvoiceCreate).not.toHaveBeenCalled();
+      });
+
+      it('blocks approving (status Posted) a backdated temporary-number SI', async () => {
+        const { service, persistenceUpdate } = setup({
+          existing: { transactionNo: 'SI-TMP-000003', status: 'Draft', approvedAt: null as unknown as Date },
+          numbered: [{ id: 4n, transactionNo: 'SI000004', invoiceDate: day('2026-11-24') }],
+        });
+        await expect(service.updateStatus(user, '21', 'Posted')).rejects.toThrow(
+          'SI date cannot be earlier than the last posted Sales Invoice SI000004 (2026-11-24).',
+        );
+        expect(persistenceUpdate).not.toHaveBeenCalled();
+      });
+
+      it('allows posting on the same date as the last numbered SI', async () => {
+        const { service, salesInvoiceCreate } = setup({ numbered: [{ id: 4n, transactionNo: 'SI000004', invoiceDate: day('2026-11-23') }] });
+        await save(service, 'Posted');
+        expect(salesInvoiceCreate).toHaveBeenCalled();
+      });
+
+      const edit = (service: SalesInvoiceService, invoiceDate: string) =>
+        service.update(user, '21', {
+          branchUnitId: 7,
+          transactionNo: 'SI000001',
+          customerName: 'Acme Ltd.',
+          invoiceDate,
+          dueDate: invoiceDate,
+          grossAmount: 0,
+          status: 'Posted',
+          formValues: { vceCode: 'C-001', transNo: 'SI000001' },
+        });
+
+      it('keeps an edited numbered SI between the dates of its neighbor numbers', async () => {
+        const { service } = setup({ numbered: [{ id: 2n, transactionNo: 'SI000002', invoiceDate: day('2026-11-25') }] });
+        await expect(edit(service, '2026-11-26')).rejects.toThrow('SI date must be on or before SI000002 (2026-11-25).');
+      });
+
+      it('does not re-check the date of an edited numbered SI when the date is unchanged', async () => {
+        // The next number SI000002 is dated before this SI (a neighbor check would fail), but the date did not change.
+        const { service, numberedLookup } = setup({ numbered: [{ id: 2n, transactionNo: 'SI000002', invoiceDate: day('2026-11-20') }] });
+        await expect(edit(service, '2026-11-23')).resolves.toBeDefined();
+        expect(numberedLookup).not.toHaveBeenCalledWith(
+          expect.objectContaining({ where: expect.objectContaining({ status: { notIn: ['Draft', 'Active'] } }) }),
+        );
+      });
     });
 
     it('voids with a reason and blocks plain cancellation of an issued number', async () => {

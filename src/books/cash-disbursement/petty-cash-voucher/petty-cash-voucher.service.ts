@@ -922,6 +922,8 @@ export class PettyCashVoucherService {
         remarks: true,
         custodianCodeSnapshot: true,
         custodianNameSnapshot: true,
+        responsibilityCenterId: true,
+        responsibilityCenterSnapshot: true,
         fund: { select: { accountingMethod: true, fundAccount: { select: { id: true, accountCode: true, accountTitle: true } } } },
         details: {
           orderBy: { lineNumber: 'asc' },
@@ -958,6 +960,8 @@ export class PettyCashVoucherService {
       remarks: voucher.remarks,
       custodianCode: voucher.custodianCodeSnapshot,
       custodianName: voucher.custodianNameSnapshot,
+      responsibilityCenterId: voucher.responsibilityCenterId,
+      responsibilityCenterSnapshot: voucher.responsibilityCenterSnapshot,
       fundAccount: voucher.fund.fundAccount,
       details: voucher.details,
     });

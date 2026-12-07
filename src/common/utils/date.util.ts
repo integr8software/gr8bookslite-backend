@@ -38,6 +38,12 @@ export function parseManilaDateTime(value: string, fieldName = 'date') {
   return date;
 }
 
+/** The last millisecond (23:59:59.999 Manila time) of the Manila calendar day that contains the given moment. */
+export function endOfManilaDay(date: Date) {
+  const manilaDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+  return new Date(`${manilaDay}T23:59:59.999${ManilaOffset}`);
+}
+
 /** "Nov 27, 2026 2:00 PM" in Manila time, for audit descriptions. */
 export function formatManilaDateTime(date: Date) {
   return new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }).format(date);

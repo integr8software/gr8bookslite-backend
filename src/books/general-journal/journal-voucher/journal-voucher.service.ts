@@ -1038,7 +1038,9 @@ export class JournalVoucherService {
     }
     const available = await this.cashAdvanceSettlement.getLiquidationSourceBalance(tx, companyId, source, sourceId, true);
     if (!available.gt(0) && (await this.cashAdvanceSettlement.getLiquidationSourceAvailability(tx, companyId, source, sourceId))?.awaitingCheckRelease) {
-      throw new BadRequestException(`Cannot liquidate yet: ${source} ${voucherNo} is not released. Release its checks in Payment / Check Release first.`);
+      throw new BadRequestException(
+        `Cannot liquidate yet: ${source} ${voucherNo} is not released. Release its cash or checks in Cash and Check Release first.`,
+      );
     }
     if (!available.gt(0)) throw new BadRequestException(`${source} ${voucherNo} has no remaining Cash Advance balance available for liquidation.`);
     return available;

@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { BillingInvoiceStatus, BillingStatus, BillingStatementStatus, CollectionReceiptStatus, Prisma, ServiceInvoiceStatus } from '#gr8neo/prisma/books';
+import { compareNumberedDocuments } from '../../../sales/sales-document-number-order';
 import { DefaultLimit, DefaultPage } from '../../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
@@ -122,21 +123,49 @@ export class CollectionReceiptCopySourceService {
         companyId,
         branchUnitId,
         deletedAt: null,
-        status: { in: [BillingInvoiceStatus.DRAFT, BillingInvoiceStatus.FOR_APPROVAL, BillingInvoiceStatus.POSTED] },
+        // Only a posted invoice has a receivable to collect.
+        status: BillingInvoiceStatus.POSTED,
+        // The Billing Invoice workflow link opens the receipt for one invoice.
+        ...(query.sourceId ? { id: parsePositiveBigIntId(query.sourceId, 'sourceId') } : {}),
         ...(partyId ? { partyId } : partyCode ? { partyCodeSnapshot: { equals: partyCode, mode: 'insensitive' } } : {}),
         ...(search ? { OR: this.getSearchFilters(search) } : {}),
       };
-      const [records, total] = await Promise.all([
-        this.prisma.billingInvoice.findMany({
-          where,
-          include: { details: { orderBy: { lineNumber: 'asc' } } },
-          orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
-          skip,
-          take: limit,
+      const invoices = await this.prisma.billingInvoice.findMany({
+        where,
+        include: { details: { orderBy: { lineNumber: 'asc' } }, receivableAccount: true },
+        orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
+      });
+      const collected = await this.findPostedCollections(
+        companyId,
+        branchUnitId,
+        invoices.map((invoice) => invoice.transactionNo),
+      );
+      const openInvoices = invoices
+        .map((invoice) => ({
+          invoice,
+          available: Math.max(0, Math.round((Number(invoice.grossAmount) - (collected.get(invoice.transactionNo) ?? 0)) * 100) / 100),
+        }))
+        .filter(({ available }) => available > 0);
+      const mapped = this.mapCandidates(
+        query.source,
+        openInvoices.slice(skip, skip + limit).map(({ invoice }) => invoice),
+        openInvoices.length,
+        page,
+        limit,
+      );
+      return {
+        ...mapped,
+        records: mapped.records.map((record, index) => {
+          const { invoice, available } = openInvoices[skip + index];
+          return {
+            ...record,
+            amount: available,
+            grossAmount: available,
+            accountCode: invoice.receivableAccount?.accountCode ?? '',
+            accountTitle: invoice.receivableAccount?.accountTitle ?? '',
+          };
         }),
-        this.prisma.billingInvoice.count({ where }),
-      ]);
-      return this.mapCandidates(query.source, records, total, page, limit);
+      };
     }
 
     if (query.source === 'service-invoice') {
@@ -298,11 +327,13 @@ export class CollectionReceiptCopySourceService {
         const rightCode = invoicePartyCode(right).trim().toLowerCase();
         return leftCode && rightCode ? leftCode === rightCode : left.customerName.trim().toLowerCase() === right.customerName.trim().toLowerCase();
       };
-      const earlier = (left: (typeof records)[number], right: (typeof records)[number]) => {
-        const leftTime = left.approvedAt ?? left.updatedAt ?? left.invoiceDate;
-        const rightTime = right.approvedAt ?? right.updatedAt ?? right.invoiceDate;
-        return leftTime < rightTime || (leftTime.getTime() === rightTime.getTime() && left.id < right.id);
-      };
+      // Same FIFO order as assertFirstInvoiceForCollection: invoice date, then official SI number (natural), then id.
+      const compareFifo = (left: (typeof records)[number], right: (typeof records)[number]) =>
+        compareNumberedDocuments(
+          { id: left.id, documentDate: left.invoiceDate, transactionNo: left.transactionNo },
+          { id: right.id, documentDate: right.invoiceDate, transactionNo: right.transactionNo },
+        );
+      const earlier = (left: (typeof records)[number], right: (typeof records)[number]) => compareFifo(left, right) < 0;
       const sourceId = query.sourceId ? parsePositiveBigIntId(query.sourceId, 'sourceId') : null;
       const candidates = openCandidates
         .filter(
@@ -313,11 +344,7 @@ export class CollectionReceiptCopySourceService {
             (!partyCode || invoicePartyCode(record).toLowerCase() === partyCode.toLowerCase()) &&
             (!search || record.transactionNo.toLowerCase().includes(search.toLowerCase()) || record.customerName.toLowerCase().includes(search.toLowerCase())),
         )
-        .sort((left, right) => {
-          const leftTime = left.record.approvedAt ?? left.record.updatedAt ?? left.record.invoiceDate;
-          const rightTime = right.record.approvedAt ?? right.record.updatedAt ?? right.record.invoiceDate;
-          return leftTime.getTime() - rightTime.getTime() || Number(left.record.id - right.record.id);
-        });
+        .sort((left, right) => compareFifo(left.record, right.record));
       const pageCandidates = candidates.slice(skip, skip + limit);
       const sourceReferencesByInvoiceId = await this.resolveSalesInvoiceSourceReferences(
         companyId,
@@ -483,6 +510,27 @@ export class CollectionReceiptCopySourceService {
     }
 
     return referencesByInvoiceId;
+  }
+
+  /** Gross amount already collected per source number, from posted Collection Receipt details. */
+  private async findPostedCollections(companyId: number, branchUnitId: number, sourceNos: string[]) {
+    const collected = new Map<string, number>();
+    if (!sourceNos.length) return collected;
+    const receipts = await this.prisma.collectionReceipt.findMany({
+      where: {
+        companyId,
+        branchUnitId,
+        deletedAt: null,
+        status: CollectionReceiptStatus.POSTED,
+        details: { some: { referenceNo: { in: sourceNos } } },
+      },
+      select: { details: { select: { referenceNo: true, grossAmount: true } } },
+    });
+    for (const receipt of receipts)
+      for (const detail of receipt.details) {
+        if (detail.referenceNo) collected.set(detail.referenceNo, (collected.get(detail.referenceNo) ?? 0) + Number(detail.grossAmount));
+      }
+    return collected;
   }
 
   private getJsonText(value: Prisma.JsonValue | undefined, key: string) {

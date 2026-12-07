@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { CollectionReceiptStatus, Prisma } from '#gr8neo/prisma/books';
+import { BillingInvoiceStatus, CollectionReceiptStatus, Prisma } from '#gr8neo/prisma/books';
 
 function receivableAmount(invoice: { formValues: Prisma.JsonValue; grossAmount: Prisma.Decimal }) {
   const values = invoice.formValues;
@@ -48,6 +48,7 @@ export async function findSalesInvoicesWithCwt(
   return invoices.filter((invoice) => salesInvoiceCwtAmount(invoice.formValues) > 0).map((invoice) => invoice.transactionNo);
 }
 
+/** Rejects a Collection Receipt that would collect more than the unpaid balance of a referenced Sales Invoice or Billing Invoice. */
 export async function assertCollectionReceiptInvoiceBalance(db: Prisma.TransactionClient, companyId: number, receiptId: bigint) {
   const receipt = await db.collectionReceipt.findFirst({
     where: { companyId, id: receiptId, deletedAt: null },
@@ -62,7 +63,12 @@ export async function assertCollectionReceiptInvoiceBalance(db: Prisma.Transacti
     select: { id: true, transactionNo: true, formValues: true, grossAmount: true },
     orderBy: { id: 'asc' },
   });
-  if (!invoices.length) return;
+  const billingInvoices = await db.billingInvoice.findMany({
+    where: { companyId, branchUnitId: receipt.branchUnitId, deletedAt: null, status: BillingInvoiceStatus.POSTED, transactionNo: { in: references } },
+    select: { id: true, transactionNo: true, grossAmount: true },
+    orderBy: { id: 'asc' },
+  });
+  if (!invoices.length && !billingInvoices.length) return;
   // The SI already deducted CWT (AR is net of it), so the collection must not withhold it again.
   for (const invoice of invoices) {
     if (salesInvoiceCwtAmount(invoice.formValues) <= 0) continue;
@@ -78,6 +84,9 @@ export async function assertCollectionReceiptInvoiceBalance(db: Prisma.Transacti
   for (const invoice of invoices) {
     await db.$queryRaw(Prisma.sql`SELECT "id" FROM "sales_invoices" WHERE "id" = ${invoice.id} FOR UPDATE`);
   }
+  for (const invoice of billingInvoices) {
+    await db.$queryRaw(Prisma.sql`SELECT "id" FROM "billing_invoices" WHERE "id" = ${invoice.id} FOR UPDATE`);
+  }
   const posted = await db.collectionReceipt.findMany({
     where: {
       companyId,
@@ -85,16 +94,22 @@ export async function assertCollectionReceiptInvoiceBalance(db: Prisma.Transacti
       deletedAt: null,
       status: CollectionReceiptStatus.POSTED,
       id: { not: receiptId },
-      details: { some: { referenceNo: { in: invoices.map((invoice) => invoice.transactionNo) } } },
+      details: { some: { referenceNo: { in: [...invoices, ...billingInvoices].map((invoice) => invoice.transactionNo) } } },
     },
     select: { details: { select: { referenceNo: true, grossAmount: true } } },
   });
-  for (const invoice of invoices) {
-    const total = [...posted.flatMap((other) => other.details), ...currentDetails]
-      .filter((detail) => detail.referenceNo === invoice.transactionNo)
+  const collectedFor = (transactionNo: string) =>
+    [...posted.flatMap((other) => other.details), ...currentDetails]
+      .filter((detail) => detail.referenceNo === transactionNo)
       .reduce((sum, detail) => sum.plus(detail.grossAmount), new Prisma.Decimal(0));
-    if (total.gt(receivableAmount(invoice))) {
+  for (const invoice of invoices) {
+    if (collectedFor(invoice.transactionNo).gt(receivableAmount(invoice))) {
       throw new BadRequestException(`Collection exceeds the unpaid balance of Sales Invoice ${invoice.transactionNo}.`);
+    }
+  }
+  for (const invoice of billingInvoices) {
+    if (collectedFor(invoice.transactionNo).gt(invoice.grossAmount)) {
+      throw new BadRequestException(`Collection exceeds the unpaid balance of Billing Invoice ${invoice.transactionNo}.`);
     }
   }
 }

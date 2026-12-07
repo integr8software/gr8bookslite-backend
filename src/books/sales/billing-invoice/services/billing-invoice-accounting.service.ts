@@ -56,7 +56,7 @@ export class BillingInvoiceAccountingService {
 
     for (const entry of journalEntries) {
       if (entry.referenceType !== BillingInvoiceReferenceType) {
-        throw new BadRequestException('Billing invoice journal rows must use referenceType SI.');
+        throw new BadRequestException('Billing invoice journal rows must use referenceType BI.');
       }
 
       const debit = Number(entry.debit);
@@ -99,7 +99,7 @@ export class BillingInvoiceAccountingService {
 
     for (const entry of journalEntries) {
       if (entry.referenceType && entry.referenceType !== BillingInvoiceReferenceType) {
-        throw new BadRequestException('Billing invoice journal rows must use referenceType SI.');
+        throw new BadRequestException('Billing invoice journal rows must use referenceType BI.');
       }
 
       const debit = Number(entry.debit || 0);
