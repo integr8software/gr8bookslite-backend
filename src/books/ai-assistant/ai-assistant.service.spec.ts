@@ -74,6 +74,18 @@ describe('AiAssistantService', () => {
     });
   });
 
+  it('links the voucher a replenishment names with "for" instead of using it as the purpose', async () => {
+    const response = await createService().chat(
+      { ...user, enabledModules: ['RFR'], permissions: ['RFR:create'] },
+      { message: 'prepare revolving fund replenishment for RF000001' },
+    );
+    expect(response.message).toBe('I prepared a Revolving Fund Replenishment draft from RF000001. Review the fields and source before saving.');
+    expect(response.action).toMatchObject({
+      moduleCode: 'RFR',
+      prefill: { purpose: undefined, sourceModuleCode: 'RF', sourceReferenceNo: 'RF000001' },
+    });
+  });
+
   it.each([
     ['Petty Cash Voucher', 'PCV'],
     ['Petty Cash Replenishment', 'PCR'],

@@ -788,10 +788,14 @@ export class AiAssistantService implements OnModuleInit, OnModuleDestroy {
 
     const amountMatch = message.match(/(?:₱|\bPHP\s*|\bamount\s*(?:of|:)?\s*)(\d+(?:\.\d{1,2})?)/i);
     const amount = amountMatch ? Number(amountMatch[1]) : undefined;
-    const purposeMatch = message.match(/\b(?:for|purpose:?)\s+(.+?)(?=\s+\b(?:from|using|based on|amount)\b|\s*(?:₱|PHP\s*\d)|$)/i);
-    const sourceMatch = message.match(
-      /\b(?:from|using|based on)\s+(?:(petty cash voucher|petty cash replenishment|revolving fund replenishment|revolving fund|cash advance|cash voucher|disbursement voucher)\s+)?([A-Z][A-Z0-9-]{2,})\b/i,
-    );
+    const sourceNamePattern =
+      'petty cash voucher|petty cash replenishment|revolving fund replenishment|revolving fund|cash advance|cash voucher|disbursement voucher';
+    // "replenishment for RF000001" names its source with "for": only a document number counts, so "for taxi fare" stays the purpose.
+    const sourceMatch =
+      message.match(new RegExp(`\\b(?:from|using|based on)\\s+(?:(${sourceNamePattern})\\s+)?([A-Z][A-Z0-9-]{2,})\\b`, 'i')) ??
+      message.match(new RegExp(`\\bfor\\s+(?:(${sourceNamePattern})\\s+)?((?:PCV|PCR|RFR|RF|CA|CV|DV)-?\\d{3,})\\b`, 'i'));
+    const purposeText = sourceMatch?.[0].toLowerCase().startsWith('for') ? message.replace(sourceMatch[0], '') : message;
+    const purposeMatch = purposeText.match(/\b(?:for|purpose:?)\s+(.+?)(?=\s+\b(?:from|using|based on|amount)\b|\s*(?:₱|PHP\s*\d)|$)/i);
     const sourceNames: Record<string, string> = {
       'petty cash voucher': 'PCV',
       'petty cash replenishment': 'PCR',
