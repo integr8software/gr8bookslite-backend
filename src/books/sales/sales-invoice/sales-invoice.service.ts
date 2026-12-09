@@ -18,6 +18,9 @@ import { assertFirstReceiptForInvoice } from '../sales-flow-fifo';
 import { assertDateWithinNumberNeighbors, assertNotBackdated } from '../sales-document-number-order';
 import { SalesInvoiceSettingsService } from './settings/sales-invoice-settings.service';
 import { calculateTermDueDate } from '../../maintenance/terms-maintenance/terms-due-date.util';
+import { receivableAmount, salesInvoiceReceivableEntry } from '../../cash-receipt/collection-receipt/collection-receipt-invoice-balance';
+import { findSalesInvoiceOtherReceiptCollections } from '../../cash-receipt/sales-invoice-other-receipts';
+import { findSalesInvoicePostedCollections } from '../../cash-receipt/sales-invoice-receipt-guard';
 
 const SalesInvoiceStatuses = new Set(['Active', 'Posted', 'Cancelled', 'Closed', 'Disapproved', 'Draft', 'Pending']);
 
@@ -45,6 +48,39 @@ export class SalesInvoiceService {
   async findOne(user: AuthUser, id: string) {
     const companyId = await this.getCompanyId(user);
     return { invoice: this.map(await this.findRecord(companyId, parsePositiveBigIntId(id))) };
+  }
+
+  /** Unpaid balance an Official, Acknowledgement or Provisional Receipt can still collect, shared with Collection Receipts. */
+  async getReceiptBalance(user: AuthUser, id: string) {
+    const companyId = await this.getCompanyId(user);
+    const invoice = await this.findRecord(companyId, parsePositiveBigIntId(id));
+    const [collectionReceipts, otherReceipts] = await Promise.all([
+      findSalesInvoicePostedCollections(this.prisma, companyId, invoice.branchUnitId, [invoice.transactionNo]),
+      findSalesInvoiceOtherReceiptCollections(this.prisma, companyId, invoice.branchUnitId, [invoice.transactionNo]),
+    ]);
+    const values =
+      invoice.formValues && typeof invoice.formValues === 'object' && !Array.isArray(invoice.formValues) ? (invoice.formValues as Record<string, unknown>) : {};
+    const text = (key: string) => (typeof values[key] === 'string' ? values[key].trim() : '');
+    const receivable = salesInvoiceReceivableEntry(invoice.formValues);
+    const totalAmount = Number(receivableAmount(invoice));
+    const collectedAmount = Math.round(((collectionReceipts.get(invoice.transactionNo) ?? 0) + (otherReceipts.get(invoice.transactionNo) ?? 0)) * 100) / 100;
+    return {
+      id: invoice.id.toString(),
+      transactionNo: invoice.transactionNo,
+      status: invoice.status,
+      branchUnitId: invoice.branchUnitId,
+      invoiceDate: invoice.invoiceDate.toISOString().slice(0, 10),
+      partyCode: text('vceCode') || text('billToCode'),
+      partyName: invoice.customerName,
+      currency: invoice.currencyCode || text('currency') || 'PHP',
+      exchangeRate: Number(invoice.exchangeRate) || 1,
+      remarks: text('remarks'),
+      accountCode: typeof receivable?.accountCode === 'string' ? receivable.accountCode.trim() : '',
+      accountTitle: typeof receivable?.accountTitle === 'string' ? receivable.accountTitle.trim() : '',
+      totalAmount,
+      collectedAmount,
+      remainingAmount: Math.max(0, Math.round((totalAmount - collectedAmount) * 100) / 100),
+    };
   }
 
   async create(user: AuthUser, dto: SaveSalesInvoiceDto) {

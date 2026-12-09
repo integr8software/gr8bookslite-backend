@@ -201,7 +201,7 @@ export class VehicleTypeService {
 
   private normalizeCode(value: string) {
     const code = value.trim().toUpperCase();
-    if (!code) throw new BadRequestException('Vehicle type code is required.');
+    if (!code) throw new BadRequestException('Plate No. is required.');
     return code;
   }
 
@@ -230,7 +230,7 @@ export class VehicleTypeService {
 
     if (!duplicate) return;
     if (duplicate.code.toLowerCase() === code.toLowerCase()) {
-      throw new ConflictException(`Vehicle type code ${code} already exists.`);
+      throw new ConflictException(`Plate No. ${code} already exists.`);
     }
     throw new ConflictException(`Vehicle type name ${name} already exists.`);
   }

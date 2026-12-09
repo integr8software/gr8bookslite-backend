@@ -1,6 +1,13 @@
 import { BillingInvoiceStatus, CollectionReceiptStatus, Prisma } from '#gr8neo/prisma/books';
 import { assertCollectionReceiptInvoiceBalance, findSalesInvoicesWithCwt, salesInvoiceCwtAmount } from './collection-receipt-invoice-balance';
 
+/** Official, Acknowledgement and Provisional Receipts that collected nothing from the invoice. */
+const noOtherReceipts = () => ({
+  officialReceipt: { findMany: jest.fn().mockResolvedValue([]) },
+  acknowledgementReceipt: { findMany: jest.fn().mockResolvedValue([]) },
+  provisionalReceipt: { findMany: jest.fn().mockResolvedValue([]) },
+});
+
 describe('Collection Receipt Sales Invoice balance', () => {
   const createDb = (currentAmount: number) => ({
     collectionReceipt: {
@@ -10,6 +17,7 @@ describe('Collection Receipt Sales Invoice balance', () => {
       }),
       findMany: jest.fn().mockResolvedValue([{ details: [{ referenceNo: 'SI-1', grossAmount: new Prisma.Decimal(60) }] }]),
     },
+    ...noOtherReceipts(),
     salesInvoice: {
       findMany: jest.fn().mockResolvedValue([{ id: 8n, transactionNo: 'SI-1', formValues: {}, grossAmount: new Prisma.Decimal(100) }]),
     },
@@ -26,6 +34,7 @@ describe('Collection Receipt Sales Invoice balance', () => {
         }),
         findMany: jest.fn().mockResolvedValue([{ details: [{ referenceNo: 'BI-1', grossAmount: new Prisma.Decimal(5000) }] }]),
       },
+      ...noOtherReceipts(),
       salesInvoice: { findMany: jest.fn().mockResolvedValue([]) },
       billingInvoice: { findMany: jest.fn().mockResolvedValue([{ id: 4n, transactionNo: 'BI-1', grossAmount: new Prisma.Decimal(11200) }]) },
       $queryRaw: jest.fn().mockResolvedValue([{ id: 4n }]),
@@ -72,6 +81,7 @@ describe('Collection Receipt Sales Invoice balance', () => {
         }),
         findMany: jest.fn().mockResolvedValue([]),
       },
+      ...noOtherReceipts(),
       salesInvoice: {
         findMany: jest.fn().mockResolvedValue([{ id: 8n, transactionNo: 'SI-1', formValues: { ewtAmount: '20.00' }, grossAmount: new Prisma.Decimal(1100) }]),
       },
@@ -92,6 +102,7 @@ describe('Collection Receipt Sales Invoice balance', () => {
       expect(salesInvoiceCwtAmount({ ewtAmount: '1,020.50' })).toBe(1020.5);
       expect(salesInvoiceCwtAmount({})).toBe(0);
       const db = {
+        ...noOtherReceipts(),
         salesInvoice: {
           findMany: jest.fn().mockResolvedValue([
             { transactionNo: 'SI-1', formValues: { ewtAmount: '20.00' } },
