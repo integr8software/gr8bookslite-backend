@@ -10,7 +10,14 @@ const fundAccount = { id: 100n, accountCode: '1010103', accountTitle: 'Petty Cas
 const expense = { id: 200n, accountCode: '5010201', accountTitle: 'Office Supplies' };
 const inputVat = { id: 300n, accountCode: '1060101', accountTitle: 'Input VAT' };
 const ewt = { id: 400n, accountCode: '2010202', accountTitle: 'EWT Payable' };
-const voucher = { transactionNo: 'PCV-1', remarks: 'Supplies', custodianCode: 'EMP-1', custodianName: 'Custodian' };
+const voucher = {
+  transactionNo: 'PCV-1',
+  remarks: 'Supplies',
+  custodianCode: 'EMP-1',
+  custodianName: 'Custodian',
+  responsibilityCenterId: 9n,
+  responsibilityCenterSnapshot: 'Fund Center',
+};
 const accounts = {
   fundAccount,
   expenseAccounts: new Map([['200', expense]]),
@@ -67,6 +74,17 @@ describe('buildFundVoucherJournalLines (fluctuating Release Cash, decision 2026-
     expect(lines[1]).toEqual(expect.objectContaining({ partyCode: 'EMP-1', partyName: 'Custodian' }));
   });
 
+  it('credits the fund account once for the whole voucher, on the header center', () => {
+    const second = detail({ lineNumber: 2, grossAmount: 3000, netOfVatAmount: 3000, netPayableAmount: 3000, responsibilityCenterId: 6n });
+    const lines = buildFundVoucherJournalLines('PCV', voucher, [detail(), second], accounts);
+    expect(summarize(lines)).toEqual([
+      ['5010201', 2000, 0],
+      ['5010201', 3000, 0],
+      ['1010103', 0, 5000],
+    ]);
+    expect(lines[2]).toEqual(expect.objectContaining({ particulars: 'Supplies', responsibilityCenterId: 9n, responsibilityCenterSnapshot: 'Fund Center' }));
+  });
+
   it('rejects a line that does not balance instead of posting a guessed amount', () => {
     expect(() => buildFundVoucherJournalLines('PCV', voucher, [detail({ netPayableAmount: 1990 })], accounts)).toThrow('does not balance');
   });
@@ -111,6 +129,8 @@ describe('postFundVoucherReleaseJournal / cancelFundVoucherReleaseJournal', () =
     remarks: 'Supplies',
     custodianCode: 'EMP-1',
     custodianName: 'Custodian',
+    responsibilityCenterId: 9n,
+    responsibilityCenterSnapshot: 'Fund Center',
     fundAccount,
     details: [detail()],
   };

@@ -11,7 +11,6 @@ export const SalesInvoiceSettingsModuleCode = 'SI';
 export const DefaultSalesInvoiceSettings = {
   allowTermsOverride: false,
   vatRegistered: true,
-  pricesVatInclusive: false,
   allowManualDiscounts: false,
   maxLineDiscountPercent: 0,
 };
@@ -21,8 +20,6 @@ export type SalesInvoiceSettings = {
   allowTermsOverride: boolean;
   // Non-VAT companies charge no output VAT on any Sales Invoice line.
   vatRegistered: boolean;
-  // Default VAT treatment of selling prices when the customer has no 'Inclusive' tax treatment.
-  pricesVatInclusive: boolean;
   // Off: a line discount must come from Discount Maintenance (or the Sales Order line copied through a DR).
   allowManualDiscounts: boolean;
   // Highest line discount as % of the line gross; 0 means no limit.
@@ -48,7 +45,6 @@ export class SalesInvoiceSettingsService implements OnModuleInit {
     return {
       allowTermsOverride: typeof settings.allowTermsOverride === 'boolean' ? settings.allowTermsOverride : DefaultSalesInvoiceSettings.allowTermsOverride,
       vatRegistered: typeof settings.vatRegistered === 'boolean' ? settings.vatRegistered : DefaultSalesInvoiceSettings.vatRegistered,
-      pricesVatInclusive: typeof settings.pricesVatInclusive === 'boolean' ? settings.pricesVatInclusive : DefaultSalesInvoiceSettings.pricesVatInclusive,
       allowManualDiscounts:
         typeof settings.allowManualDiscounts === 'boolean' ? settings.allowManualDiscounts : DefaultSalesInvoiceSettings.allowManualDiscounts,
       maxLineDiscountPercent:
@@ -69,7 +65,6 @@ export class SalesInvoiceSettingsService implements OnModuleInit {
     const settings: SalesInvoiceSettings = {
       allowTermsOverride: dto.allowTermsOverride ?? current.allowTermsOverride,
       vatRegistered: dto.vatRegistered ?? current.vatRegistered,
-      pricesVatInclusive: dto.pricesVatInclusive ?? current.pricesVatInclusive,
       allowManualDiscounts: dto.allowManualDiscounts ?? current.allowManualDiscounts,
       maxLineDiscountPercent: dto.maxLineDiscountPercent ?? current.maxLineDiscountPercent,
     };

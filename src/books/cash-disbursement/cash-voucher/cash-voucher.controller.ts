@@ -4,12 +4,14 @@ import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import { CashVoucherService } from './cash-voucher.service';
+import { CashVoucherCashReleaseDto, SetCashVoucherCashReleaseDto } from './dto/cash-voucher-cash-release.dto';
 import { CashVoucherDefaultAccountsResponseDto } from './dto/cash-voucher-default-accounts-response.dto';
 import { CashVoucherListResponseDto, CashVoucherSingleResponseDto } from './dto/cash-voucher-response.dto';
 import { CreateCashVoucherDto } from './dto/create-cash-voucher.dto';
 import { GetCashVoucherListQueryDto } from './dto/get-cash-voucher-list-query.dto';
 import { UpdateCashVoucherStatusDto } from './dto/update-cash-voucher-status.dto';
 import { UpdateCashVoucherDto } from './dto/update-cash-voucher.dto';
+import { CashVoucherCashReleaseService } from './services/cash-voucher-cash-release.service';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -19,7 +21,10 @@ import { UpdateCashVoucherDto } from './dto/update-cash-voucher.dto';
   version: '1',
 })
 export class CashVoucherController {
-  constructor(private readonly cashVoucherService: CashVoucherService) {}
+  constructor(
+    private readonly cashVoucherService: CashVoucherService,
+    private readonly cashRelease: CashVoucherCashReleaseService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: 'Get paginated list of cash voucher records' })
@@ -47,6 +52,20 @@ export class CashVoucherController {
   @ApiOkResponse({ description: 'Cash voucher audit trail retrieved.' })
   getAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('all') all?: string) {
     return this.cashVoucherService.getAuditTrail(user, id, all === 'true');
+  }
+
+  @Get(':id/cash-release')
+  @ApiOperation({ summary: 'Get the cash release of a cash voucher' })
+  @ApiOkResponse({ type: CashVoucherCashReleaseDto })
+  getCashRelease(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.cashRelease.get(user, id);
+  }
+
+  @Patch(':id/cash-release')
+  @ApiOperation({ summary: 'Release, correct or undo the cash release of a posted cash voucher. No journal entry is created.' })
+  @ApiOkResponse({ type: CashVoucherCashReleaseDto })
+  setCashRelease(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: SetCashVoucherCashReleaseDto) {
+    return this.cashRelease.setRelease(user, id, dto);
   }
 
   @Post(':id/view')

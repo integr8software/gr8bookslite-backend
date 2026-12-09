@@ -43,6 +43,13 @@ export class SalesInvoiceController {
     return this.salesInvoiceService.findOne(user, id);
   }
 
+  @Get(':id/receipt-balance')
+  @ApiOperation({ summary: 'Get the unpaid balance Official, Acknowledgement and Provisional Receipts can still collect on a sales invoice' })
+  @ApiOkResponse({ description: 'Sales invoice receipt balance retrieved.' })
+  getReceiptBalance(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.salesInvoiceService.getReceiptBalance(user, id);
+  }
+
   @Get(':id/approval-history')
   @ApiOperation({ summary: 'Get sales invoice approval history' })
   @ApiOkResponse({ description: 'Sales invoice approval history retrieved.', type: SalesInvoiceHistoryResponseDto })

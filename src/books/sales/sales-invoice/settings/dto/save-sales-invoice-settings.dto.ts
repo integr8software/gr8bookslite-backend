@@ -21,11 +21,6 @@ export class SaveSalesInvoiceSettingsDto {
   @IsBoolean()
   vatRegistered?: boolean;
 
-  @ApiPropertyOptional({ default: false, description: 'Selling prices are VAT inclusive unless the customer tax treatment says otherwise.' })
-  @IsOptional()
-  @IsBoolean()
-  pricesVatInclusive?: boolean;
-
   @ApiPropertyOptional({ default: false, description: 'Allow typing line discounts; when off, discounts come from Discount Maintenance only.' })
   @IsOptional()
   @IsBoolean()

@@ -20,7 +20,19 @@ export class CreateFundMaintenanceDto {
   @ApiPropertyOptional() @IsOptional() @IsString() projectId?: string;
   @ApiPropertyOptional({ description: 'Defaults to the company base currency' }) @IsOptional() @IsString() @MaxLength(10) currencyCode?: string;
   @ApiProperty({ description: 'Posting chart account debited when the fund is established' }) @IsString() @IsNotEmpty() fundAccountId!: string;
-  @ApiPropertyOptional({ nullable: true, description: 'Revenue or expense posting account credited when a count sheet overage is recognized; empty clears it' })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Revenue posting account credited when a count sheet overage is recognized; empty clears it',
+  })
+  @IsOptional()
+  @IsString()
+  cashOverAccountId?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Expense posting account used for shortage write-offs; empty clears it' })
+  @IsOptional()
+  @IsString()
+  cashShortAccountId?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true, deprecated: true, description: 'Legacy alias for cashOverAccountId' })
   @IsOptional()
   @IsString()
   cashOverShortAccountId?: string | null;

@@ -1,6 +1,11 @@
 import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '#gr8neo/prisma/books';
-import { assertReceiptReadyForPosting, assertSalesOrderDeliveryBalance } from './delivery-receipt-sales-order-balance';
+import {
+  assertOnlyNewestSalesOrderPartial,
+  assertReceiptLinesTagged,
+  assertReceiptReadyForPosting,
+  assertSalesOrderDeliveryBalance,
+} from './delivery-receipt-sales-order-balance';
 
 describe('assertSalesOrderDeliveryBalance', () => {
   const order = {
@@ -9,7 +14,8 @@ describe('assertSalesOrderDeliveryBalance', () => {
   };
 
   function createDb(otherReceipts: { formValues: unknown }[]) {
-    const findMany = jest.fn().mockResolvedValue(otherReceipts);
+    // Other DRs found for SO 7 carry it as their header SO (legacy single-SO DRs with untagged lines).
+    const findMany = jest.fn().mockResolvedValue(otherReceipts.map((receipt) => ({ salesOrderId: 7n, ...receipt })));
     const db = {
       salesOrder: { findFirst: jest.fn().mockResolvedValue(order) },
       deliveryReceipt: { findMany },
@@ -55,7 +61,7 @@ describe('assertSalesOrderDeliveryBalance', () => {
     expect(findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          salesOrderId: 7n,
+          OR: [{ salesOrderId: 7n }, { salesOrderLinks: { some: { salesOrderId: 7n } } }],
           deletedAt: null,
           status: { in: ['Draft', 'For Approval', 'Posted'] },
           id: { not: 31n },
@@ -80,7 +86,7 @@ describe('assertReceiptReadyForPosting', () => {
   function createDb(options: { receiptQuantity?: string; postedQuantity?: string; salesOrderId?: bigint | null; approved?: boolean; itemCode?: string } = {}) {
     const line = { itemId: '7', itemCode: options.itemCode ?? 'ITEM-A', uom: 'PC', quantity: options.receiptQuantity ?? '2', sourceSalesOrderEntryId: '' };
     const posted = options.postedQuantity
-      ? [{ formValues: { lineEntries: [{ itemId: '7', itemCode: 'ITEM-A', uom: 'PC', quantity: options.postedQuantity }] } }]
+      ? [{ salesOrderId: 7n, formValues: { lineEntries: [{ itemId: '7', itemCode: 'ITEM-A', uom: 'PC', quantity: options.postedQuantity }] } }]
       : [];
     const db = {
       deliveryReceipt: {
@@ -126,3 +132,79 @@ describe('assertReceiptReadyForPosting', () => {
     await expect(assertReceiptReadyForPosting(createDb({ salesOrderId: null }), 12, 31n)).resolves.toBeUndefined();
   });
 });
+
+// Multi-SO DR (2026-11-26): one DR can deliver many SOs; lines carry sourceSalesOrderId and balances are per SO.
+describe('multi-SO Delivery Receipt', () => {
+  const soOne = {
+    id: 7n,
+    transactionNo: 'SO-0001',
+    orderDate: new Date('2026-11-01T00:00:00Z'),
+    entries: [{ id: 501n, itemCode: 'ITEM-A', uom: 'PC', quantity: new Prisma.Decimal(4) }],
+  };
+  const soTwo = {
+    id: 8n,
+    transactionNo: 'SO-0002',
+    orderDate: new Date('2026-11-02T00:00:00Z'),
+    entries: [{ id: 601n, itemCode: 'ITEM-A', uom: 'PC', quantity: new Prisma.Decimal(5) }],
+  };
+  const formValues = (soOneQty: string, soTwoQty: string) => ({
+    lineEntries: [
+      { itemCode: 'ITEM-A', uom: 'PC', quantity: soOneQty, sourceSalesOrderId: '7', sourceSalesOrderEntryId: '501' },
+      { itemCode: 'ITEM-A', uom: 'PC', quantity: soTwoQty, sourceSalesOrderId: '8', sourceSalesOrderEntryId: '601' },
+    ],
+  });
+
+  function createDb(otherReceipts: { salesOrderId: bigint | null; formValues: unknown }[] = []) {
+    const orders = [soOne, soTwo];
+    return {
+      salesOrder: {
+        findFirst: jest.fn().mockImplementation(({ where }) => Promise.resolve(orders.find((order) => order.id === where.id) ?? null)),
+        findMany: jest.fn().mockResolvedValue([soTwo, soOne]),
+      },
+      deliveryReceipt: { findMany: jest.fn().mockResolvedValue(otherReceipts) },
+    } as unknown as Prisma.TransactionClient;
+  }
+
+  it('checks the balance per SO, so the same item on two SOs does not mix', async () => {
+    // SO-0001 has 4, SO-0002 has 5. 4 + 5 on one DR is fine.
+    await expect(assertSalesOrderDeliveryBalance(createDb(), { companyId: 12, salesOrderId: 8n, formValues: formValues('4', '5') })).resolves.toBeUndefined();
+    await expect(assertSalesOrderDeliveryBalance(createDb(), { companyId: 12, salesOrderId: 8n, formValues: formValues('5', '4') })).rejects.toThrow(
+      'exceeds the remaining Sales Order SO-0001 qty (4)',
+    );
+  });
+
+  it('lets only the newest SO on the DR stay partial', async () => {
+    // Newest SO-0002 partial (2 of 5): allowed.
+    await expect(assertOnlyNewestSalesOrderPartial(createDb(), { companyId: 12, salesOrderId: 8n, formValues: formValues('4', '2') })).resolves.toBeUndefined();
+    // Older SO-0001 partial (3 of 4): blocked.
+    await expect(assertOnlyNewestSalesOrderPartial(createDb(), { companyId: 12, salesOrderId: 8n, formValues: formValues('3', '5') })).rejects.toThrow(
+      'Only the newest Sales Order on this Delivery Receipt (SO-0002) can be partial.',
+    );
+  });
+
+  it('counts earlier DRs toward completing the older SO', async () => {
+    // An earlier DR already delivered 1 of SO-0001; this DR delivers the remaining 3 plus part of SO-0002.
+    const db = createDb([
+      { salesOrderId: 7n, formValues: { lineEntries: [{ itemCode: 'ITEM-A', uom: 'PC', quantity: '1', sourceSalesOrderEntryId: '501' }] } },
+    ]);
+    await expect(assertOnlyNewestSalesOrderPartial(db, { companyId: 12, salesOrderId: 8n, formValues: formValues('3', '1') })).resolves.toBeUndefined();
+  });
+
+  it('ignores a single-SO DR', async () => {
+    const db = createDb();
+    await expect(assertOnlyNewestSalesOrderPartial(db, { companyId: 12, salesOrderId: 7n, formValues: lines('1') })).resolves.toBeUndefined();
+    expect(db.salesOrder.findMany).not.toHaveBeenCalled();
+  });
+
+  it('requires every line to name its SO when the DR has several SOs', () => {
+    expect(() => assertReceiptLinesTagged({ lineEntries: [{ itemCode: 'ITEM-A', quantity: '1' }] }, [7n, 8n])).toThrow('linked to its Sales Order');
+    expect(() => assertReceiptLinesTagged({ lineEntries: [{ itemCode: 'ITEM-A', quantity: '1', sourceSalesOrderId: '9' }] }, [7n, 8n])).toThrow(
+      'not on this Delivery Receipt',
+    );
+    expect(() => assertReceiptLinesTagged({ lineEntries: [{ itemCode: 'ITEM-A', quantity: '1' }] }, [7n])).not.toThrow();
+  });
+});
+
+function lines(quantity: string) {
+  return { lineEntries: [{ itemCode: 'ITEM-A', uom: 'PC', quantity, sourceSalesOrderEntryId: '501' }] };
+}

@@ -321,6 +321,32 @@ describe('BillingService', () => {
       });
     });
 
+    it('leaves add-ons scheduled for cancellation out of the renewal amount but keeps them in purchase proration counts', async () => {
+      const prisma = {
+        ...addOnPrisma(subscription(), 4),
+        subscriptionPlan: {
+          findUnique: jest.fn().mockResolvedValue({ usageRules: [{ metric: 'USER', freeCount: 3, unitPriceInCents: 31000 }], discountTiers: [] }),
+        },
+        companySubscriptionAddOn: { findMany: jest.fn().mockResolvedValue([]) },
+      };
+      const { service } = createService(prisma);
+      const calculate = (service as unknown as { calculateRenewalAddOnsInCents: (input: unknown) => Promise<number> }).calculateRenewalAddOnsInCents.bind(
+        service,
+      );
+
+      await expect(calculate({ companyId: 20, subscriptionId: 9, planId: 1, billingCycle: BillingCycle.MONTHLY })).resolves.toBe(31000);
+
+      expect(prisma.membership.count).toHaveBeenCalledWith({ where: { companyId: 20, status: { not: 'REMOVED' }, cancelAtPeriodEnd: false } });
+      expect(prisma.companyUnit.count).toHaveBeenCalledWith({ where: expect.objectContaining({ companyId: 20, isActive: true, cancelAtPeriodEnd: false }) });
+      expect(prisma.companySubscriptionAddOn.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { companySubscriptionId: 9, status: 'ACTIVE', cancelAtPeriodEnd: false } }),
+      );
+
+      prisma.membership.count.mockClear();
+      await service.resolveAddOnQuote(20, BillingPaymentPurpose.ADDITIONAL_USER, now);
+      expect(prisma.membership.count).toHaveBeenCalledWith({ where: { companyId: 20, status: { not: 'REMOVED' } } });
+    });
+
     it('pays the open renewal add-on invoice through checkout without creating a new invoice', async () => {
       const openInvoice = {
         id: 31,

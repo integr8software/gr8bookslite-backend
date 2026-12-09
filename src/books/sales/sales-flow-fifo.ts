@@ -1,5 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { CollectionReceiptStatus, Prisma } from '#gr8neo/prisma/books';
+import { receiptLinesForSalesOrder, receiptSalesOrderIds } from '../inventory/delivery-receipt/delivery-receipt-sales-order-balance';
+import { compareNumberedDocuments } from './sales-document-number-order';
 
 function obj(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -19,13 +21,14 @@ function sameCustomer(left: string, right: string, leftCode = '', rightCode = ''
   return left.trim().toLocaleLowerCase() === right.trim().toLocaleLowerCase();
 }
 
-function older(
-  source: { id: bigint; approvedAt?: Date | null; postedAt?: Date | null; updatedAt: Date },
-  selected: { id: bigint; approvedAt?: Date | null; postedAt?: Date | null; updatedAt: Date },
-): boolean {
-  const sourceTime = source.approvedAt ?? source.postedAt ?? source.updatedAt;
-  const selectedTime = selected.approvedAt ?? selected.postedAt ?? selected.updatedAt;
-  return sourceTime < selectedTime || (sourceTime.getTime() === selectedTime.getTime() && source.id < selected.id);
+/**
+ * FIFO order: document date (calendar day), then record id (creation order). Approval time is not used,
+ * so editing and re-approving a document does not move it behind newer documents.
+ */
+function older(source: { id: bigint; documentDate: Date }, selected: { id: bigint; documentDate: Date }): boolean {
+  const sourceDay = source.documentDate.toISOString().slice(0, 10);
+  const selectedDay = selected.documentDate.toISOString().slice(0, 10);
+  return sourceDay < selectedDay || (sourceDay === selectedDay && source.id < selected.id);
 }
 
 function number(value: unknown): number {
@@ -52,7 +55,7 @@ export async function assertFirstQuotationForOrder(db: Prisma.TransactionClient,
   const earlier = quotations.filter(
     (quote) =>
       sameCustomer(quote.customerName, selected.customerName, str(obj(quote.formValues).partyCode), str(obj(selected.formValues).partyCode)) &&
-      older(quote, selected),
+      older({ id: quote.id, documentDate: quote.quotationDate }, { id: selected.id, documentDate: selected.quotationDate }),
   );
   if (!earlier.length) return;
   const orders = await db.salesOrder.findMany({
@@ -82,35 +85,54 @@ export async function assertFirstQuotationForOrder(db: Prisma.TransactionClient,
   }
 }
 
+/**
+ * FIFO for DR posting. A DR can deliver many SOs of one customer (only the newest SO on it may stay partial,
+ * checked in delivery-receipt-sales-order-balance.ts). Every other approved SO of the same customer that is
+ * older than the newest SO on this DR, and not on this DR, must already be fully delivered by posted DRs.
+ */
 export async function assertFirstOrderForReceipt(db: Prisma.TransactionClient, companyId: number, receiptId: bigint) {
   const receipt = await db.deliveryReceipt.findFirst({
     where: { companyId, id: receiptId, deletedAt: null },
-    select: { salesOrderId: true, branchUnitId: true },
+    select: { salesOrderId: true, branchUnitId: true, formValues: true, salesOrderLinks: { select: { salesOrderId: true } } },
   });
-  if (!receipt?.salesOrderId) return;
+  if (!receipt) return;
+  const receiptOrderIds = new Set([
+    ...receiptSalesOrderIds(receipt.formValues, receipt.salesOrderId).map((id) => id.toString()),
+    ...receipt.salesOrderLinks.map((link) => link.salesOrderId.toString()),
+  ]);
+  if (!receiptOrderIds.size) return;
   const orders = await db.salesOrder.findMany({
     where: { companyId, branchUnitId: receipt.branchUnitId, deletedAt: null, status: 'Approved' },
     include: { entries: true },
   });
-  const selected = orders.find((order) => order.id === receipt.salesOrderId);
-  if (!selected) return;
+  const selectedOrders = orders.filter((order) => receiptOrderIds.has(order.id.toString()));
+  if (!selectedOrders.length) return;
+  const selected = selectedOrders.reduce((newest, order) =>
+    older({ id: newest.id, documentDate: newest.orderDate }, { id: order.id, documentDate: order.orderDate }) ? order : newest,
+  );
   const earlier = orders.filter(
     (order) =>
+      !receiptOrderIds.has(order.id.toString()) &&
       sameCustomer(order.customerName, selected.customerName, str(obj(order.formValues).partyCode), str(obj(selected.formValues).partyCode)) &&
-      older(order, selected),
+      older({ id: order.id, documentDate: order.orderDate }, { id: selected.id, documentDate: selected.orderDate }),
   );
   if (!earlier.length) return;
   const posted = await db.deliveryReceipt.findMany({
     where: { companyId, branchUnitId: receipt.branchUnitId, deletedAt: null, status: 'Posted' },
-    select: { salesOrderId: true, salesOrderNoSnapshot: true, formValues: true },
+    select: { salesOrderId: true, salesOrderNoSnapshot: true, formValues: true, salesOrderLinks: { select: { salesOrderId: true } } },
   });
   for (const order of earlier) {
     const remaining = new Map(order.entries.map((line) => [line.id.toString(), Number(line.quantity)]));
-    for (const delivered of posted.filter(
-      (record) =>
-        record.salesOrderId === order.id || record.salesOrderNoSnapshot === order.transactionNo || str(obj(record.formValues).soNo) === order.transactionNo,
-    )) {
-      for (const line of rows(delivered.formValues, 'lineEntries')) {
+    for (const delivered of posted) {
+      const linked = delivered.salesOrderId === order.id || delivered.salesOrderLinks.some((link) => link.salesOrderId === order.id);
+      // Legacy DRs without a header SO id: match by SO number.
+      const legacyHeader =
+        !delivered.salesOrderId && (delivered.salesOrderNoSnapshot === order.transactionNo || str(obj(delivered.formValues).soNo) === order.transactionNo);
+      if (!linked && !legacyHeader) continue;
+      const lines = legacyHeader
+        ? rows(delivered.formValues, 'lineEntries')
+        : receiptLinesForSalesOrder(delivered.formValues, order.id, delivered.salesOrderId);
+      for (const line of lines) {
         const direct = order.entries.find((candidate) => candidate.id.toString() === str(line.sourceSalesOrderEntryId));
         const matches = order.entries.filter((candidate) => candidate.itemCode === str(line.itemCode) && candidate.uom === str(line.uom));
         const source = direct ?? (matches.length === 1 ? matches[0] : null);
@@ -133,7 +155,7 @@ export async function assertFirstReceiptForInvoice(db: Prisma.TransactionClient,
   if (!selectedNos.length) return;
   const receipts = await db.deliveryReceipt.findMany({
     where: { companyId, branchUnitId: invoice.branchUnitId, deletedAt: null, status: 'Posted' },
-    select: { id: true, transactionNo: true, customerName: true, partyCodeSnapshot: true, formValues: true, postedAt: true, updatedAt: true },
+    select: { id: true, transactionNo: true, temporaryId: true, customerName: true, partyCodeSnapshot: true, formValues: true, documentDate: true },
   });
   const selected = receipts.filter((receipt) => selectedNos.includes(receipt.transactionNo));
   if (!selected.length) return;
@@ -145,7 +167,8 @@ export async function assertFirstReceiptForInvoice(db: Prisma.TransactionClient,
     for (const olderReceipt of receipts.filter(
       (candidate) =>
         sameCustomer(candidate.customerName, source.customerName, candidate.partyCodeSnapshot ?? '', source.partyCodeSnapshot ?? '') &&
-        older(candidate, source),
+        // DR order: document date, then official DR number (natural), then id.
+        compareNumberedDocuments(candidate, source) < 0,
     )) {
       const sourceLines = rows(olderReceipt.formValues, 'lineEntries');
       const remaining = new Map(sourceLines.map((line, index) => [str(line.id) || `legacy-dr-line-${index}`, number(line.quantity)]));
@@ -172,7 +195,7 @@ export async function assertFirstInvoiceForCollection(db: Prisma.TransactionClie
   const selectedNos = new Set(receipt.details.map((line) => line.referenceNo).filter((value): value is string => !!value));
   const invoices = await db.salesInvoice.findMany({
     where: { companyId, branchUnitId: receipt.branchUnitId, deletedAt: null, status: { in: ['Approved', 'Posted'] } },
-    select: { id: true, transactionNo: true, customerName: true, grossAmount: true, formValues: true, approvedAt: true, updatedAt: true },
+    select: { id: true, transactionNo: true, customerName: true, grossAmount: true, formValues: true, invoiceDate: true },
   });
   const selected = invoices.filter((invoice) => selectedNos.has(invoice.transactionNo));
   if (!selected.length) return;
@@ -188,7 +211,12 @@ export async function assertFirstInvoiceForCollection(db: Prisma.TransactionClie
           source.customerName,
           str(obj(candidate.formValues).vceCode) || str(obj(candidate.formValues).billToCode),
           str(obj(source.formValues).vceCode) || str(obj(source.formValues).billToCode),
-        ) && older(candidate, source),
+        ) &&
+        // SI order: invoice date, then official SI number (natural), then id.
+        compareNumberedDocuments(
+          { id: candidate.id, documentDate: candidate.invoiceDate, transactionNo: candidate.transactionNo },
+          { id: source.id, documentDate: source.invoiceDate, transactionNo: source.transactionNo },
+        ) < 0,
     )) {
       const values = obj(olderInvoice.formValues);
       const accountEntries = rows({ entries: values.accountEntries }, 'entries');

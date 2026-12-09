@@ -11,11 +11,13 @@ import {
 } from '#gr8neo/prisma/core';
 import * as crypto from 'crypto';
 import { CorePrismaService } from '../../../prisma/core-prisma.service';
+import { applyScheduledAddOnCancellations } from '../utils/ScheduledAddOnCancellation.util';
 import { PaymongoWebhookEventEnvelope } from '../types/paymongo-webhook-event.type';
 import { readFirstProviderArrayObject, readProviderNumber, readProviderObject, readProviderString, readProviderUnixDate } from '../utils/ProviderPayload.util';
 import { deriveSubscriptionStatusFromWebhookEvent, mapProviderSubscriptionStatus } from '../utils/SubscriptionStatus.util';
 import { BillingService } from '../billing.service';
 import { BillingPaymentApplicationService } from './billing-payment-application.service';
+import { BillingRefundService } from './billing-refund.service';
 import { PaymongoService } from './paymongo.service';
 
 @Injectable()
@@ -30,6 +32,7 @@ export class PaymongoWebhookService {
     private readonly prismaProvider: CorePrismaService,
     private readonly paymongoService: PaymongoService,
     private readonly paymentApplicationService: BillingPaymentApplicationService,
+    private readonly billingRefundService: BillingRefundService,
     private readonly billingService?: BillingService,
   ) {}
 
@@ -130,6 +133,10 @@ export class PaymongoWebhookService {
       case 'payment.failed':
         await this.processPaymentEvent(event);
         break;
+      case 'payment.refunded':
+      case 'payment.refund.updated':
+        ignored = !(await this.processRefundEvent(event));
+        break;
       case 'checkout_session.payment.paid':
         await this.processManualCheckoutPaidEvent(event);
         break;
@@ -154,6 +161,26 @@ export class PaymongoWebhookService {
         lastError: null,
       },
     });
+  }
+
+  // Runs only after handleWebhook verified the signature, so the refund metadata fallback can trust the payload.
+  // Event names are unverified against live PayMongo docs: payment.refunded may carry a payment with refunds[]; refund.updated carries the refund.
+  private async processRefundEvent(event: ReturnType<PaymongoWebhookService['extractEvent']>) {
+    const nested = event.resourceAttributes.refunds;
+    const refunds = Array.isArray(nested) ? nested : [event.payload.data?.attributes?.data];
+    let matched = false;
+
+    for (const entry of refunds) {
+      const refund = readProviderObject(entry);
+      const id = readProviderString(refund?.id);
+      const status = readProviderString(readProviderObject(refund?.attributes)?.status);
+
+      if (refund && id && status && (await this.billingRefundService.applyProviderRefundUpdate({ id, status, payload: refund }))) {
+        matched = true;
+      }
+    }
+
+    return matched;
   }
 
   private async processSubscriptionEvent(event: ReturnType<PaymongoWebhookService['extractEvent']>) {
@@ -228,14 +255,23 @@ export class PaymongoWebhookService {
     const paymentIntent = readProviderObject(attributes.payment_intent);
     const invoiceStatus = this.mapProviderInvoiceStatus(readProviderString(attributes.status), event.eventType);
 
+    const invoicePeriodStart = readProviderUnixDate(attributes.period_start_at);
+    const isStaleInvoice = Boolean(invoicePeriodStart && subscription.currentPeriodStartAt && invoicePeriodStart < subscription.currentPeriodStartAt);
+
     await this.prisma.$transaction(async (tx) => {
+      // Serializes events for one invoice so exactly one of them sees the not-PAID -> PAID transition.
+      await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtext(${`paymongo-invoice:${invoiceId}`}))`);
+      const previous = await tx.subscriptionInvoice.findUnique({ where: { externalInvoiceId: invoiceId }, select: { status: true } });
+      const wasPaid = previous?.status === SubscriptionInvoiceStatus.PAID;
+
       await tx.subscriptionInvoice.upsert({
         where: {
           externalInvoiceId: invoiceId,
         },
         update: {
           externalPaymentIntentId: readProviderString(paymentIntent?.id) ?? readProviderString(attributes.payment_intent_id),
-          status: this.mapProviderInvoiceStatus(readProviderString(attributes.status), event.eventType),
+          // PAID is final: a late created/finalized event must not reopen it (that would re-enable the transition below).
+          status: wasPaid ? SubscriptionInvoiceStatus.PAID : invoiceStatus,
           billingReason: readProviderString(attributes.billing_reason),
           currency: readProviderString(attributes.currency) ?? 'PHP',
           amountDueInCents: readProviderNumber(attributes.amount_due),
@@ -275,6 +311,12 @@ export class PaymongoWebhookService {
           rawProviderPayload: event.payload as Prisma.InputJsonValue,
         },
       });
+
+      // The paid PayMongo renewal starts a new period: end the add-ons scheduled for the previous one, committed together
+      // with PAID so a failure later in this event cannot lose them. Repeat PAID events and older-period invoices skip this.
+      if (invoiceStatus === SubscriptionInvoiceStatus.PAID && !wasPaid && !isStaleInvoice) {
+        await applyScheduledAddOnCancellations(tx, subscription.companyId, null);
+      }
     });
 
     // PayMongo charged only the plan amount; collect add-ons and extra units separately (once per period).

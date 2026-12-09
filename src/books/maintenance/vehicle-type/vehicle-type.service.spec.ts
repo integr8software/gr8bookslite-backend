@@ -64,7 +64,7 @@ describe('VehicleTypeService', () => {
     const { prisma, service } = createService();
     prisma.vehicleType.findFirst.mockResolvedValue({ code: 'VAN', name: 'Other Van' });
 
-    await expect(service.create(admin, { code: 'van', name: 'New Van' })).rejects.toThrow(new ConflictException('Vehicle type code VAN already exists.'));
+    await expect(service.create(admin, { code: 'van', name: 'New Van' })).rejects.toThrow(new ConflictException('Plate No. VAN already exists.'));
     expect(prisma.vehicleType.create).not.toHaveBeenCalled();
   });
 

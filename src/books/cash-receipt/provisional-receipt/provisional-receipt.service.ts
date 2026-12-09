@@ -28,6 +28,7 @@ import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { writeAuditEvent } from '../../../common/utils/audit-trail.util';
 import { resolveReceiptNo } from '../official-receipt/receipt-number.util';
 import { resolveReceiptServiceInvoiceId } from '../official-receipt/receipt-source-link.util';
+import { assertSalesInvoiceReceiptCollection } from '../sales-invoice-receipt-guard';
 import {
   findTransactionNumberForCompanyBranch,
   lockNumberSequence,
@@ -273,6 +274,13 @@ export class ProvisionalReceiptService {
         await this.replaceJournalEntries(tx, created.id, companyId, branchUnitId, normalized.currencyCode, normalized.exchangeRate, references.journalEntries);
 
         const saved = await tx.provisionalReceipt.findUniqueOrThrow({ where: { id: created.id }, include: ProvisionalReceiptInclude });
+        await assertSalesInvoiceReceiptCollection(tx, {
+          companyId,
+          branchUnitId: saved.branchUnitId,
+          kind: 'PVR',
+          receiptId: saved.id,
+          details: saved.details,
+        });
         await this.recordReceiptAudit(user, companyId, saved, 'CREATE');
         return (await this.attachJournalEntries([saved], tx))[0];
       });
@@ -378,6 +386,13 @@ export class ProvisionalReceiptService {
         );
 
         const saved = await tx.provisionalReceipt.findUniqueOrThrow({ where: { id: provisionalReceiptId }, include: ProvisionalReceiptInclude });
+        await assertSalesInvoiceReceiptCollection(tx, {
+          companyId,
+          branchUnitId: saved.branchUnitId,
+          kind: 'PVR',
+          receiptId: saved.id,
+          details: saved.details,
+        });
         await this.recordReceiptAudit(user, companyId, saved, 'UPDATE');
         return (await this.attachJournalEntries([saved], tx))[0];
       });
@@ -1103,8 +1118,14 @@ export class ProvisionalReceiptService {
   /** Submitting For Approval follows the approval rule matching the receipt journal total (direct posts have their own guard). */
   private async resolveSubmissionStatus(companyId: number, requestedStatus: ProvisionalReceiptStatus, amount: Prisma.Decimal.Value) {
     if (requestedStatus !== ProvisionalReceiptStatus.FOR_APPROVAL) return requestedStatus;
+    // Every submitted receipt needs approval: it never posts on save. Without an approver it would sit unapprovable, so block it.
     const { path } = await resolveSubmissionApproval(this.prisma, companyId, ProvisionalReceiptModuleCode, amount);
-    return path.length ? ProvisionalReceiptStatus.FOR_APPROVAL : ProvisionalReceiptStatus.POSTED;
+    if (!path.length) {
+      throw new BadRequestException(
+        'Set up an approval rule or approver for Provisional Receipt (PVR) in Approval Management before submitting it. Save it as a draft for now.',
+      );
+    }
+    return ProvisionalReceiptStatus.FOR_APPROVAL;
   }
 
   private recordReceiptAudit(user: AuthUser, companyId: number, record: { id: bigint; transactionNo: string; status: string }, action: string) {

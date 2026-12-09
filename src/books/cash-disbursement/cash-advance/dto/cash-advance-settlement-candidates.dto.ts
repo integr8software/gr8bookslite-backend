@@ -137,6 +137,9 @@ export class CashAdvanceSettlementCandidateDto {
   @ApiPropertyOptional()
   disbursementTypeName?: string;
 
+  @ApiPropertyOptional({ description: 'Refund candidates: Cash Advance Type name, used as the receipt Collection Type.' })
+  cashAdvanceTypeName?: string;
+
   @ApiProperty({ enum: ['REFUND', 'REIMBURSEMENT'] })
   purpose!: 'REFUND' | 'REIMBURSEMENT';
 }

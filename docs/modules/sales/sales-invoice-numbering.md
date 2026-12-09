@@ -6,7 +6,7 @@ Implemented 2026-11-23.
 
 - The SI series is the `SI` row in `transaction_number_sequences` (Transaction Number Setup), per branch.
 - **AUTO:** a new SI gets a temporary number (`SI-TMP-…`). The official number is issued from the series when the SI is approved (`approval-management.service.ts`) or posted directly (`SalesInvoiceService.issueOfficialNumber` on create, update or status `Posted`).
-- **MANUAL:** the SI No typed on the form is required on create and used as `transaction_no`. A MANUAL draft may change its number until approval. Numbers never change after approval.
+- **MANUAL:** the SI No typed on the form is required on create and used as `transaction_no`. A MANUAL draft may change its number until approval. Numbers never change after approval, including when an approved SI is edited and sent back to approval.
 
 ## Duplicates
 

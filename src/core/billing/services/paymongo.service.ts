@@ -223,6 +223,26 @@ export class PaymongoService {
     });
   }
 
+  async createRefund(input: {
+    paymentId: string;
+    amountInCents: number;
+    reason: 'duplicate' | 'fraudulent' | 'requested_by_customer' | 'others';
+    notes?: string;
+    metadata?: PaymongoMetadata;
+  }) {
+    return this.request('POST', '/refunds', {
+      data: {
+        attributes: {
+          amount: input.amountInCents,
+          payment_id: input.paymentId,
+          reason: input.reason,
+          notes: input.notes,
+          metadata: toPaymentIntentMetadata(input.metadata),
+        },
+      },
+    });
+  }
+
   getWebhookSecret(): string {
     const secret = this.configService.get<string>('PAYMONGO_WEBHOOK_SECRET');
 

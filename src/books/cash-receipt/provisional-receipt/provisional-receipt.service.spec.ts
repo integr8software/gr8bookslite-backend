@@ -182,3 +182,35 @@ describe('ProvisionalReceiptService write permissions', () => {
     await expect(service.updateStatus(user, '1', { status: 'FOR_APPROVAL' })).rejects.toBeInstanceOf(ForbiddenException);
   });
 });
+
+describe('ProvisionalReceiptService submission approval', () => {
+  const approver = { userId: 1, sequence: 1 };
+  const serviceWithRules = (rules: unknown[]) => {
+    const prisma = {
+      approvalRule: { findMany: jest.fn().mockResolvedValue(rules), findFirst: jest.fn().mockResolvedValue(null) },
+      approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    const service = new ProvisionalReceiptService(
+      { persistence: prisma } as unknown as BooksPrismaService,
+      {} as CoreLookupService,
+      {} as ProvisionalReceiptAccountingService,
+    );
+    return service as unknown as { resolveSubmissionStatus: (companyId: number, status: string, amount: number) => Promise<string> };
+  };
+
+  it('sends a submitted receipt to approval when an approver is set up', async () => {
+    const service = serviceWithRules([
+      { ruleType: 'default', routeName: 'Default', amount: '', amountRule: 'greaterThan', approverSetup: { type: 'Approver-based', approvers: [approver] } },
+    ]);
+    await expect(service.resolveSubmissionStatus(12, 'FOR_APPROVAL', 500)).resolves.toBe('FOR_APPROVAL');
+  });
+
+  it('blocks the submission instead of posting when no approver is set up', async () => {
+    const service = serviceWithRules([]);
+    await expect(service.resolveSubmissionStatus(12, 'FOR_APPROVAL', 500)).rejects.toThrow(
+      new BadRequestException(
+        'Set up an approval rule or approver for Provisional Receipt (PVR) in Approval Management before submitting it. Save it as a draft for now.',
+      ),
+    );
+  });
+});

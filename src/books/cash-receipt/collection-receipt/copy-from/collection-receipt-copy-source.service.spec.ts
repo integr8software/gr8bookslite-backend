@@ -5,6 +5,13 @@ import type { BooksPrismaService } from '../../../../prisma/books-prisma.service
 import type { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import { CollectionReceiptCopySourceService } from './collection-receipt-copy-source.service';
 
+/** Official, Acknowledgement and Provisional Receipts that collected nothing from the invoice. */
+const noOtherReceipts = () => ({
+  officialReceipt: { findMany: jest.fn().mockResolvedValue([]) },
+  acknowledgementReceipt: { findMany: jest.fn().mockResolvedValue([]) },
+  provisionalReceipt: { findMany: jest.fn().mockResolvedValue([]) },
+});
+
 describe('CollectionReceiptCopySourceService', () => {
   const createMockCore = () =>
     ({
@@ -14,7 +21,6 @@ describe('CollectionReceiptCopySourceService', () => {
 
   it.each([
     ['billing', [BillingStatus.DRAFT, BillingStatus.FOR_APPROVAL, BillingStatus.POSTED]],
-    ['billing-invoice', [BillingInvoiceStatus.DRAFT, BillingInvoiceStatus.FOR_APPROVAL, BillingInvoiceStatus.POSTED]],
     ['billing-statement', [BillingStatementStatus.DRAFT, BillingStatementStatus.FOR_APPROVAL, BillingStatementStatus.POSTED]],
   ] as const)('includes draft, for-approval, and posted %s records as copy candidates', async (source, expectedStatuses) => {
     const findMany = jest.fn().mockResolvedValue([]);
@@ -43,9 +49,57 @@ describe('CollectionReceiptCopySourceService', () => {
     );
   });
 
+  it('offers only the unpaid balance of posted Billing Invoices with their receivable account', async () => {
+    const billingInvoice = (id: bigint, transactionNo: string, grossAmount: number) => ({
+      id,
+      branchUnitId: 7,
+      transactionNo,
+      invoiceNo: null,
+      documentDate: new Date('2026-11-01T00:00:00.000Z'),
+      partyId: 3n,
+      partyCodeSnapshot: 'CUST-3',
+      partyNameSnapshot: 'Acme',
+      currencyCode: 'PHP',
+      exchangeRate: new Prisma.Decimal(1),
+      grossAmount: new Prisma.Decimal(grossAmount),
+      receivableAccount: { accountCode: 'AR-TRADE', accountTitle: 'Accounts Receivable - Trade' },
+      remarks: null,
+      details: [],
+    });
+    const findMany = jest.fn().mockResolvedValue([billingInvoice(2n, 'BI-2', 11200), billingInvoice(1n, 'BI-1', 500)]);
+    const collectionFindMany = jest
+      .fn()
+      .mockResolvedValue([
+        { details: [{ referenceNo: 'BI-2', grossAmount: new Prisma.Decimal(5000) }] },
+        { details: [{ referenceNo: 'BI-1', grossAmount: new Prisma.Decimal(500) }] },
+      ]);
+    const prisma = { billingInvoice: { findMany }, collectionReceipt: { findMany: collectionFindMany } };
+    const service = new CollectionReceiptCopySourceService({ persistence: prisma } as unknown as BooksPrismaService, createMockCore());
+    const user = { companyId: 1, id: 1, role: AppRole.SUPER_ADMIN, permissions: [] } as unknown as AuthUser;
+
+    const result = await service.findCandidates(user, { source: 'billing-invoice', branchUnitId: 7 });
+
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ status: BillingInvoiceStatus.POSTED }) }));
+    expect(collectionFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ status: CollectionReceiptStatus.POSTED }) }));
+    expect(result.records).toHaveLength(1);
+    expect(result.records[0]).toMatchObject({
+      source: 'Billing Invoice',
+      sourceNo: 'BI-2',
+      amount: 6200,
+      grossAmount: 6200,
+      accountCode: 'AR-TRADE',
+      accountTitle: 'Accounts Receivable - Trade',
+    });
+    expect(result.pagination.total).toBe(1);
+
+    await service.findCandidates(user, { source: 'billing-invoice', branchUnitId: 7, sourceId: '2' });
+    expect(findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: 2n, status: BillingInvoiceStatus.POSTED }) }));
+  });
+
   it('includes approved and posted sales invoices as collection receipt copy candidates', async () => {
     const findMany = jest.fn().mockResolvedValue([]);
     const prisma = {
+      ...noOtherReceipts(),
       salesInvoice: { count: jest.fn().mockResolvedValue(0), findMany },
     };
     const prismaProvider = { persistence: prisma } as unknown as BooksPrismaService;
@@ -129,7 +183,7 @@ describe('CollectionReceiptCopySourceService', () => {
         transactionNo: 'SI000001',
       },
     ]);
-    const prisma = { salesInvoice: { count: jest.fn().mockResolvedValue(1), findMany } };
+    const prisma = { ...noOtherReceipts(), salesInvoice: { count: jest.fn().mockResolvedValue(1), findMany } };
     const service = new CollectionReceiptCopySourceService({ persistence: prisma } as unknown as BooksPrismaService, createMockCore());
     const user = { companyId: 1, id: 1, role: AppRole.SUPER_ADMIN, permissions: [] } as unknown as AuthUser;
 
@@ -162,6 +216,7 @@ describe('CollectionReceiptCopySourceService', () => {
     };
     const collectionReceiptFindMany = jest.fn().mockResolvedValue([{ details: [{ referenceNo: 'SI-40', grossAmount: new Prisma.Decimal(60) }] }]);
     const prisma = {
+      ...noOtherReceipts(),
       salesInvoice: { findMany: jest.fn().mockResolvedValue([invoice]) },
       collectionReceipt: { findMany: collectionReceiptFindMany },
     };
@@ -194,6 +249,7 @@ describe('CollectionReceiptCopySourceService', () => {
     });
     const findCollections = jest.fn().mockResolvedValue([]);
     const prisma = {
+      ...noOtherReceipts(),
       salesInvoice: { findMany: jest.fn().mockResolvedValue([invoice(2n, new Date('2026-10-12T10:00:00Z')), invoice(1n, new Date('2026-10-12T09:00:00Z'))]) },
       collectionReceipt: { findMany: findCollections },
     };
@@ -226,6 +282,7 @@ describe('CollectionReceiptCopySourceService', () => {
           .fn()
           .mockResolvedValue([{ documentDate: new Date('2026-10-11T00:00:00.000Z'), id: 30n, salesOrderNoSnapshot: 'SO-00001', transactionNo: 'DR-00001' }]),
       },
+      ...noOtherReceipts(),
       salesInvoice: { count: jest.fn().mockResolvedValue(1), findMany: salesInvoiceFindMany },
       salesOrder: {
         findMany: jest

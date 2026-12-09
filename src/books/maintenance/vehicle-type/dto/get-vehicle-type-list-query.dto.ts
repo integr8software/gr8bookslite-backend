@@ -8,7 +8,7 @@ export const VehicleTypeSortFields = ['code', 'name', 'status', 'createdAt', 'up
 export type VehicleTypeSortField = (typeof VehicleTypeSortFields)[number];
 
 export class GetVehicleTypeListQueryDto {
-  @ApiPropertyOptional({ description: 'Search vehicle type code, name, or description', maxLength: 120, example: 'van' })
+  @ApiPropertyOptional({ description: 'Search vehicle plate no., type name, or description', maxLength: 120, example: 'van' })
   @IsOptional()
   @IsString()
   @MaxLength(120)
