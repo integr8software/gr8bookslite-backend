@@ -5,6 +5,13 @@ import type { BooksPrismaService } from '../../../../prisma/books-prisma.service
 import type { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import { CollectionReceiptCopySourceService } from './collection-receipt-copy-source.service';
 
+/** Official, Acknowledgement and Provisional Receipts that collected nothing from the invoice. */
+const noOtherReceipts = () => ({
+  officialReceipt: { findMany: jest.fn().mockResolvedValue([]) },
+  acknowledgementReceipt: { findMany: jest.fn().mockResolvedValue([]) },
+  provisionalReceipt: { findMany: jest.fn().mockResolvedValue([]) },
+});
+
 describe('CollectionReceiptCopySourceService', () => {
   const createMockCore = () =>
     ({
@@ -92,6 +99,7 @@ describe('CollectionReceiptCopySourceService', () => {
   it('includes approved and posted sales invoices as collection receipt copy candidates', async () => {
     const findMany = jest.fn().mockResolvedValue([]);
     const prisma = {
+      ...noOtherReceipts(),
       salesInvoice: { count: jest.fn().mockResolvedValue(0), findMany },
     };
     const prismaProvider = { persistence: prisma } as unknown as BooksPrismaService;
@@ -175,7 +183,7 @@ describe('CollectionReceiptCopySourceService', () => {
         transactionNo: 'SI000001',
       },
     ]);
-    const prisma = { salesInvoice: { count: jest.fn().mockResolvedValue(1), findMany } };
+    const prisma = { ...noOtherReceipts(), salesInvoice: { count: jest.fn().mockResolvedValue(1), findMany } };
     const service = new CollectionReceiptCopySourceService({ persistence: prisma } as unknown as BooksPrismaService, createMockCore());
     const user = { companyId: 1, id: 1, role: AppRole.SUPER_ADMIN, permissions: [] } as unknown as AuthUser;
 
@@ -208,6 +216,7 @@ describe('CollectionReceiptCopySourceService', () => {
     };
     const collectionReceiptFindMany = jest.fn().mockResolvedValue([{ details: [{ referenceNo: 'SI-40', grossAmount: new Prisma.Decimal(60) }] }]);
     const prisma = {
+      ...noOtherReceipts(),
       salesInvoice: { findMany: jest.fn().mockResolvedValue([invoice]) },
       collectionReceipt: { findMany: collectionReceiptFindMany },
     };
@@ -240,6 +249,7 @@ describe('CollectionReceiptCopySourceService', () => {
     });
     const findCollections = jest.fn().mockResolvedValue([]);
     const prisma = {
+      ...noOtherReceipts(),
       salesInvoice: { findMany: jest.fn().mockResolvedValue([invoice(2n, new Date('2026-10-12T10:00:00Z')), invoice(1n, new Date('2026-10-12T09:00:00Z'))]) },
       collectionReceipt: { findMany: findCollections },
     };
@@ -272,6 +282,7 @@ describe('CollectionReceiptCopySourceService', () => {
           .fn()
           .mockResolvedValue([{ documentDate: new Date('2026-10-11T00:00:00.000Z'), id: 30n, salesOrderNoSnapshot: 'SO-00001', transactionNo: 'DR-00001' }]),
       },
+      ...noOtherReceipts(),
       salesInvoice: { count: jest.fn().mockResolvedValue(1), findMany: salesInvoiceFindMany },
       salesOrder: {
         findMany: jest
