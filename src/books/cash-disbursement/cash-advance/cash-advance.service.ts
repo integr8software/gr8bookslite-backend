@@ -465,6 +465,8 @@ export class CashAdvanceService {
         actualEventAt: eventDate.includes('T') ? parsed : null,
         liquidationDueAt: dueAt,
         liquidationDueDate: toDueDateOnly(dueAt),
+        liquidationReminderSentAt: null,
+        overdueAlertSentAt: null,
       },
     });
     return this.findOne(user, id);
@@ -828,6 +830,8 @@ export class CashAdvanceService {
       documentDate: new Date(dto.documentDate),
       liquidationDueDate,
       liquidationDueAt,
+      liquidationReminderSentAt: null,
+      overdueAlertSentAt: null,
       liquidationTermId: selectedTerm?.id ?? null,
       liquidationTermNameSnapshot: selectedTerm?.name ?? null,
       liquidationTermPeriodSnapshot: selectedTerm?.period ?? null,

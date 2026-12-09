@@ -97,6 +97,7 @@ describe('AiAssistantService', () => {
     ['Official Receipt', 'OR'],
     ['Collection Receipt', 'CR'],
     ['Acknowledgement Receipt', 'AR'],
+    ['Provisional Receipt', 'PVR'],
   ])('prepares a %s draft locally', async (name, moduleCode) => {
     const response = await createService().chat(
       { ...user, enabledModules: [moduleCode], permissions: [`${moduleCode}:create`] },

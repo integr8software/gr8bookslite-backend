@@ -364,6 +364,9 @@ model CashAdvance {
 
   liquidationDueDate            DateTime?     @map("liquidation_due_date") @db.Date
   liquidationDueAt              DateTime?     @map("liquidation_due_at") @db.Timestamptz(3)
+  // Daily reminder job: one notification per kind per due date; cleared whenever the due date changes.
+  liquidationReminderSentAt     DateTime?     @map("liquidation_reminder_sent_at") @db.Timestamptz(3)
+  overdueAlertSentAt            DateTime?     @map("overdue_alert_sent_at") @db.Timestamptz(3)
   releasedAt                    DateTime?     @map("released_at") @db.Timestamptz(3)
   liquidationTermId             BigInt?       @map("liquidation_term_id")
   liquidationTermNameSnapshot   String?       @map("liquidation_term_snapshot") @db.VarChar(150)

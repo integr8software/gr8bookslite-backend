@@ -115,6 +115,8 @@ describe('Cash Advance hour-based liquidation', () => {
           actualEventDate: new Date('2026-11-21T00:00:00.000Z'),
           liquidationDueAt: new Date('2026-11-22T16:30:00.000Z'),
           liquidationDueDate: new Date('2026-11-23T00:00:00.000Z'),
+          liquidationReminderSentAt: null,
+          overdueAlertSentAt: null,
         },
       });
     });
@@ -148,6 +150,8 @@ describe('Cash Advance hour-based liquidation', () => {
           releasedAt: new Date('2026-11-20T09:00:00.000Z'),
           liquidationDueAt: new Date('2026-11-22T09:00:00.000Z'),
           liquidationDueDate: new Date('2026-11-22T00:00:00.000Z'),
+          liquidationReminderSentAt: null,
+          overdueAlertSentAt: null,
         },
       });
     });

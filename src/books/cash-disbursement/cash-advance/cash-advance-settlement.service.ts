@@ -20,6 +20,7 @@ import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { CancelCashAdvanceReleaseDto, LinkCashAdvanceDocumentDto } from './dto/cash-advance-liquidation.dto';
 import { calculateCashAdvanceSettlement } from './cash-advance-settlement.util';
+import { resolveCashAdvanceSettlementPolicy } from './cash-advance-settlement-policy.util';
 import { GetCashAdvanceSettlementCandidatesQueryDto, type CashAdvanceProcessSourceDto } from './dto/cash-advance-settlement-candidates.dto';
 import { getJournalVoucherTotals } from '../../general-journal/journal-voucher/utils/journal-voucher-totals.util';
 import { CashAdvanceSettingsService } from './settings/cash-advance-settings.service';
@@ -859,6 +860,11 @@ export class CashAdvanceSettlementService {
       const advance = await this.advance(this.prisma, companyId, row.id.toString(), user);
       if (!advance.partyId || !advance.party?.partyTypes.includes(PartyType.EMPLOYEE)) continue;
       const state = await this.state(this.prisma, advance);
+      if (query.purpose === 'REIMBURSEMENT') {
+        // Offer no reimbursement the save would reject.
+        const settings = await this.moduleSettings.getCashAdvanceSettings(companyId, advance.branchUnitId);
+        if (!resolveCashAdvanceSettlementPolicy(advance.cashAdvanceTypeSnapshot, settings).allowExcessReimbursement) continue;
+      }
       if (query.purpose === 'REFUND' && query.documentType && query.documentType !== 'CV' && query.documentType !== 'DV') {
         const settings = await this.moduleSettings.getCashAdvanceSettings(companyId, advance.branchUnitId);
         if (!settings.allowedRefundDocumentTypes.includes(query.documentType)) continue;
@@ -1021,15 +1027,7 @@ export class CashAdvanceSettlementService {
     const alreadyCounted = state.documents.some((row) => row.type === input.documentType && row.documentId === input.documentId.toString() && row.effective);
     const outstanding = input.purpose === Purpose.REFUND ? state.advanceBalance : state.payableBalance;
     const settlementSettings = await this.moduleSettings.getCashAdvanceSettings(companyId, advance.branchUnitId);
-    const policySnapshot = advance.cashAdvanceTypeSnapshot;
-    const allowPartialReturns =
-      policySnapshot && typeof policySnapshot === 'object' && !Array.isArray(policySnapshot) && typeof policySnapshot.allowPartialReturns === 'boolean'
-        ? policySnapshot.allowPartialReturns
-        : settlementSettings.allowPartialReturns;
-    const allowExcessReimbursement =
-      policySnapshot && typeof policySnapshot === 'object' && !Array.isArray(policySnapshot) && typeof policySnapshot.allowExcessReimbursement === 'boolean'
-        ? policySnapshot.allowExcessReimbursement
-        : settlementSettings.allowExcessReimbursement;
+    const { allowPartialReturns, allowExcessReimbursement } = resolveCashAdvanceSettlementPolicy(advance.cashAdvanceTypeSnapshot, settlementSettings);
     if (input.purpose === Purpose.REFUND && !allowPartialReturns && !alreadyCounted && !amount.eq(outstanding))
       throw new BadRequestException('Partial Cash Advance returns are disabled in Module Settings.');
     if (input.purpose === Purpose.REIMBURSEMENT && !allowExcessReimbursement)
@@ -1174,7 +1172,10 @@ export class CashAdvanceSettlementService {
       }
       await tx.cashAdvance.updateMany({
         where: { id: advance.id, releasedAt: null },
-        data: { releasedAt, ...(dueAt ? { liquidationDueAt: dueAt, liquidationDueDate: toDueDateOnly(dueAt) } : {}) },
+        data: {
+          releasedAt,
+          ...(dueAt ? { liquidationDueAt: dueAt, liquidationDueDate: toDueDateOnly(dueAt), liquidationReminderSentAt: null, overdueAlertSentAt: null } : {}),
+        },
       });
     }
   }
@@ -1195,7 +1196,12 @@ export class CashAdvanceSettlementService {
           : null;
       await tx.cashAdvance.update({
         where: { id: advanceId },
-        data: { releasedAt: null, ...(snapshot?.dueDateBasis === 'CASH_RELEASE' ? { liquidationDueAt: null, liquidationDueDate: null } : {}) },
+        data: {
+          releasedAt: null,
+          ...(snapshot?.dueDateBasis === 'CASH_RELEASE'
+            ? { liquidationDueAt: null, liquidationDueDate: null, liquidationReminderSentAt: null, overdueAlertSentAt: null }
+            : {}),
+        },
       });
     }
   }
@@ -1482,6 +1488,7 @@ export class CashAdvanceSettlementService {
               : state.releaseStatus;
     const can = (action: PermissionAction) => canAccessModuleAction(user, companyId, 'CA', action);
     const settings = await this.moduleSettings.getCashAdvanceSettings(companyId, advance.branchUnitId);
+    const settlementPolicy = resolveCashAdvanceSettlementPolicy(advance.cashAdvanceTypeSnapshot, settings);
     const refundDocumentType =
       state.documents.find((document) => document.purpose === Purpose.REFUND && !['CANCELLED', 'DISAPPROVED'].includes(document.status))?.type ?? null;
     const releaseConfirmations = await this.prisma.cashAdvanceReleaseConfirmation.findMany({
@@ -1505,6 +1512,8 @@ export class CashAdvanceSettlementService {
       allowMultipleRefundDestinations: settings.allowMultipleRefundDestinations,
       allowedRefundDocumentTypes: settings.allowedRefundDocumentTypes,
       approvalAmountEnabled: settings.approvalAmountEnabled,
+      allowPartialReturns: settlementPolicy.allowPartialReturns ?? true,
+      allowExcessReimbursement: settlementPolicy.allowExcessReimbursement ?? true,
       refundDocumentType,
       classificationWarning:
         state.released.gt(0) && (!advance.partyId || !advance.party?.partyTypes.includes(PartyType.EMPLOYEE))
@@ -1730,15 +1739,7 @@ export class CashAdvanceSettlementService {
       if (amount.gt(limit)) throw new BadRequestException('Document exceeds the remaining Cash Advance balance.');
       const settlementSettings =
         dto.purpose === Purpose.ADVANCE_RELEASE ? null : await this.moduleSettings.getCashAdvanceSettings(companyId, advance.branchUnitId);
-      const policySnapshot = advance.cashAdvanceTypeSnapshot;
-      const allowPartialReturns =
-        policySnapshot && typeof policySnapshot === 'object' && !Array.isArray(policySnapshot) && typeof policySnapshot.allowPartialReturns === 'boolean'
-          ? policySnapshot.allowPartialReturns
-          : settlementSettings?.allowPartialReturns;
-      const allowExcessReimbursement =
-        policySnapshot && typeof policySnapshot === 'object' && !Array.isArray(policySnapshot) && typeof policySnapshot.allowExcessReimbursement === 'boolean'
-          ? policySnapshot.allowExcessReimbursement
-          : settlementSettings?.allowExcessReimbursement;
+      const { allowPartialReturns, allowExcessReimbursement } = resolveCashAdvanceSettlementPolicy(advance.cashAdvanceTypeSnapshot, settlementSettings);
       if (dto.purpose === Purpose.REFUND && !allowPartialReturns && !amount.eq(limit))
         throw new BadRequestException('Partial Cash Advance returns are disabled in Module Settings.');
       if (dto.purpose === Purpose.REIMBURSEMENT && !allowExcessReimbursement)

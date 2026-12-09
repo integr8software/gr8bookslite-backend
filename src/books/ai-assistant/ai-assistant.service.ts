@@ -44,6 +44,7 @@ const TRANSACTION_ADD_ROUTES: Record<string, string> = {
   OR: '/books/cash-receipt/official-receipt/add',
   CR: '/books/cash-receipt/collection-receipt/add',
   AR: '/books/cash-receipt/acknowledgement-receipt/add',
+  PVR: '/books/cash-receipt/provisional-receipt/add',
 };
 const TRANSACTION_SOURCES: Record<string, readonly string[]> = {
   PCR: ['PCV'],
@@ -54,6 +55,7 @@ const TRANSACTION_SOURCES: Record<string, readonly string[]> = {
   OR: ['CA'],
   CR: ['CA'],
   AR: ['CA'],
+  // PVR has no entry: it is prepared from its own details only, never copied from another module.
 };
 export const MAX_TRANSCRIPTION_AUDIO_SIZE_BYTES = 4 * 1024 * 1024;
 const GEMINI_TRANSCRIPTION_TIMEOUT_MS = 90_000;

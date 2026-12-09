@@ -30,6 +30,7 @@ export const CashReceiptProfiles = defineAiModuleProfiles([
   },
   {
     moduleCode: 'PVR',
+    tools: draftTools,
     name: 'Provisional Receipt',
     area: 'Cash Receipt',
     aliases: ['provisional receipts', 'temporary receipt'],
