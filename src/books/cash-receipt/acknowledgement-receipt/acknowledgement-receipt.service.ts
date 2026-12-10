@@ -1311,14 +1311,8 @@ export class AcknowledgementReceiptService {
   /** Submitting For Approval follows the approval rule matching the receipt journal total (direct posts have their own guard). */
   private async resolveSubmissionStatus(companyId: number, requestedStatus: AcknowledgementReceiptStatus, amount: Prisma.Decimal.Value) {
     if (requestedStatus !== AcknowledgementReceiptStatus.FOR_APPROVAL) return requestedStatus;
-    // Every submitted receipt needs approval: it never posts on save. Without an approver it would sit unapprovable, so block it.
     const { path } = await resolveSubmissionApproval(this.prisma, companyId, AcknowledgementReceiptModuleCode, amount);
-    if (!path.length) {
-      throw new BadRequestException(
-        'Set up an approval rule or approver for Acknowledgement Receipt (AR) in Approval Management before submitting it. Save it as a draft for now.',
-      );
-    }
-    return AcknowledgementReceiptStatus.FOR_APPROVAL;
+    return path.length ? AcknowledgementReceiptStatus.FOR_APPROVAL : AcknowledgementReceiptStatus.POSTED;
   }
 
   private recordReceiptAudit(user: AuthUser, companyId: number, record: { id: bigint; transactionNo: string; status: string }, action: string) {
