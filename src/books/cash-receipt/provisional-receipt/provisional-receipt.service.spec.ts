@@ -205,12 +205,8 @@ describe('ProvisionalReceiptService submission approval', () => {
     await expect(service.resolveSubmissionStatus(12, 'FOR_APPROVAL', 500)).resolves.toBe('FOR_APPROVAL');
   });
 
-  it('blocks the submission instead of posting when no approver is set up', async () => {
+  it('posts a submitted receipt directly when no approver is set up', async () => {
     const service = serviceWithRules([]);
-    await expect(service.resolveSubmissionStatus(12, 'FOR_APPROVAL', 500)).rejects.toThrow(
-      new BadRequestException(
-        'Set up an approval rule or approver for Provisional Receipt (PVR) in Approval Management before submitting it. Save it as a draft for now.',
-      ),
-    );
+    await expect(service.resolveSubmissionStatus(12, 'FOR_APPROVAL', 500)).resolves.toBe('POSTED');
   });
 });
