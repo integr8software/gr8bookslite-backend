@@ -5,7 +5,7 @@ import { DefaultCashAdvanceSettings } from './settings/cash-advance-settings.ser
 import { CashAdvanceLimitService } from './services/cash-advance-limit.service';
 import { CashAdvanceService } from './cash-advance.service';
 import { CashAdvanceSettlementService } from './cash-advance-settlement.service';
-import { calculateCashAdvanceDueAt, normalizeCashAdvanceTermUnit, resolveCashAdvanceDueDateBasis, toDueDateOnly } from './cash-advance-due-date.util';
+import { calculateCashAdvanceDueAt, normalizeCashAdvanceTermUnit, resolveCashAdvanceDueDateBasis, toDueDateOnly } from './utils/cash-advance-due-date.util';
 
 const dummyCore = { assertCompanyAccess: jest.fn() } as unknown as CoreLookupService;
 

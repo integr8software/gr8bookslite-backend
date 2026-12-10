@@ -1,5 +1,5 @@
 import { selectCashReceiptDebit } from './bank-deposit-eligibility';
-import { BankDepositService } from './bank-deposit.service';
+import { BankDepositService } from '../bank-deposit.service';
 import { ChartAccountStatus } from '#gr8neo/prisma/books';
 
 describe('bank deposit receipt eligibility', () => {

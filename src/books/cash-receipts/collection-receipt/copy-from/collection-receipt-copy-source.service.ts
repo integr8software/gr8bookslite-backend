@@ -11,8 +11,8 @@ import { getActiveCompanyId } from '../../../../common/utils/module-access.util'
 import { canAccessModuleAction } from '../../../../common/utils/module-permissions.util';
 import { cleanOptional } from '../../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
-import { salesInvoiceCwtAmount } from '../collection-receipt-invoice-balance';
-import { findSalesInvoiceOtherReceiptCollections } from '../../sales-invoice-other-receipts';
+import { salesInvoiceCwtAmount } from '../utils/collection-receipt-invoice-balance';
+import { findSalesInvoiceOtherReceiptCollections } from '../../utils/sales-invoice-other-receipts';
 import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import type { CollectionReceiptCopyFromCandidatesResponseDto } from './dto/collection-receipt-copy-from-candidate.dto';
 import type { CollectionReceiptBillingSource } from './dto/get-collection-receipt-copy-from-candidates-query.dto';

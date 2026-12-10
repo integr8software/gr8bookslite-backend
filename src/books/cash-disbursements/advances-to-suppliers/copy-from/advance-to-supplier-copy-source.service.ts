@@ -9,7 +9,7 @@ import { cleanOptional } from '../../../../common/utils/string-normalization.uti
 import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import { AdvanceToSupplierInclude } from '../prisma/advance-to-supplier.include';
-import { getVoucherLineConsumption, groupCopiedLinesBySource, type CopiedVoucherLineInput } from '../../cash-voucher/voucher-line-consumption.util';
+import { getVoucherLineConsumption, groupCopiedLinesBySource, type CopiedVoucherLineInput } from '../../cash-voucher/utils/voucher-line-consumption.util';
 import type { AdvanceToSupplierCopyFromTarget } from './dto/get-advance-to-supplier-copy-from-candidates-query.dto';
 import { GetAdvanceToSupplierCopyFromCandidatesQueryDto } from './dto/get-advance-to-supplier-copy-from-candidates-query.dto';
 

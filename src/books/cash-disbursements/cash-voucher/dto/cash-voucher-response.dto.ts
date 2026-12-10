@@ -1,4 +1,4 @@
-import { PaymentVoucherLineSourceResponseDto, PaymentVoucherSourceModules, type PaymentVoucherSourceModule } from '../payment-voucher-source';
+import { PaymentVoucherLineSourceResponseDto, PaymentVoucherSourceModules, type PaymentVoucherSourceModule } from '../utils/payment-voucher-source';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CashVoucherStatus } from '#gr8neo/prisma/books';
 

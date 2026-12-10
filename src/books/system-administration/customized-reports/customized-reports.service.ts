@@ -1,4 +1,4 @@
-import { derivePaymentVoucherSourceModule, PaymentVoucherSourceModuleLabels } from '../../cash-disbursements/cash-voucher/payment-voucher-source';
+import { derivePaymentVoucherSourceModule, PaymentVoucherSourceModuleLabels } from '../../cash-disbursements/cash-voucher/utils/payment-voucher-source';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';

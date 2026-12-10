@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PettyCashVoucherStatus } from '#gr8neo/prisma/books';
-import { FundVoucherReleaseJournalDto } from '../fund-voucher-release.dto';
+import { FundVoucherReleaseJournalDto } from './fund-voucher-release.dto';
 import { PettyCashVoucherDetailDto } from './petty-cash-voucher-detail.dto';
 
 export class PettyCashVoucherResponseDto {

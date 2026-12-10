@@ -38,7 +38,7 @@ import {
   toDueDateOnly,
   type CashAdvanceDueDateBasis,
   type CashAdvanceTermUnit,
-} from './cash-advance-due-date.util';
+} from './utils/cash-advance-due-date.util';
 import { CashAdvanceSettlementService } from './cash-advance-settlement.service';
 
 const BatchTransNoPattern = /^(CA-(?:\d{4}-)?\d{6})/;
@@ -1341,8 +1341,8 @@ export {
   normalizeCashAdvanceTermUnit,
   resolveCashAdvanceDueDateBasis,
   toDueDateOnly,
-} from './cash-advance-due-date.util';
-export type { CashAdvanceDueDateBasis, CashAdvanceTermUnit } from './cash-advance-due-date.util';
+} from './utils/cash-advance-due-date.util';
+export type { CashAdvanceDueDateBasis, CashAdvanceTermUnit } from './utils/cash-advance-due-date.util';
 
 function normalizeDecimalInput(value: string | undefined | null, fallback: string) {
   const normalized = (value ?? '').replaceAll(',', '').trim();

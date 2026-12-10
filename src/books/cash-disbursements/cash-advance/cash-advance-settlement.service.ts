@@ -19,11 +19,11 @@ import { writeAuditEvent } from '../../../common/utils/audit-trail.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { CancelCashAdvanceReleaseDto, LinkCashAdvanceDocumentDto } from './dto/cash-advance-liquidation.dto';
-import { calculateCashAdvanceSettlement } from './cash-advance-settlement.util';
+import { calculateCashAdvanceSettlement } from './utils/cash-advance-settlement.util';
 import { GetCashAdvanceSettlementCandidatesQueryDto, type CashAdvanceProcessSourceDto } from './dto/cash-advance-settlement-candidates.dto';
 import { getJournalVoucherTotals } from '../../general-journal/journal-voucher/utils/journal-voucher-totals.util';
 import { CashAdvanceSettingsService } from './settings/cash-advance-settings.service';
-import { calculateCashAdvanceDueAt, normalizeCashAdvanceTermUnit, toDueDateOnly } from './cash-advance-due-date.util';
+import { calculateCashAdvanceDueAt, normalizeCashAdvanceTermUnit, toDueDateOnly } from './utils/cash-advance-due-date.util';
 import type { CashAdvanceAccountingDocumentDto, CashAdvanceAccountingEntriesResponseDto } from './dto/cash-advance-accounting-entries.dto';
 import {
   DisbursementVoucherCheckReleaseSelect,

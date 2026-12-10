@@ -18,9 +18,9 @@ import { assertFirstReceiptForInvoice } from '../sales-flow-fifo';
 import { assertDateWithinNumberNeighbors, assertNotBackdated } from '../sales-document-number-order';
 import { SalesInvoiceSettingsService } from './settings/sales-invoice-settings.service';
 import { calculateTermDueDate } from '../../financial-setup/payment-terms/terms-due-date.util';
-import { receivableAmount, salesInvoiceReceivableEntry } from '../../cash-receipts/collection-receipt/collection-receipt-invoice-balance';
-import { findSalesInvoiceOtherReceiptCollections } from '../../cash-receipts/sales-invoice-other-receipts';
-import { findSalesInvoicePostedCollections } from '../../cash-receipts/sales-invoice-receipt-guard';
+import { receivableAmount, salesInvoiceReceivableEntry } from '../../cash-receipts/collection-receipt/utils/collection-receipt-invoice-balance';
+import { findSalesInvoiceOtherReceiptCollections } from '../../cash-receipts/utils/sales-invoice-other-receipts';
+import { findSalesInvoicePostedCollections } from '../../cash-receipts/utils/sales-invoice-receipt-guard';
 
 const SalesInvoiceStatuses = new Set(['Active', 'Posted', 'Cancelled', 'Closed', 'Disapproved', 'Draft', 'Pending']);
 

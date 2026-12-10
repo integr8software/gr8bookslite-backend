@@ -8,8 +8,8 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
-import { CreateBankDepositDto } from './bank-deposit.dto';
-import { selectCashReceiptDebit } from './bank-deposit-eligibility';
+import { CreateBankDepositDto } from './dto/bank-deposit.dto';
+import { selectCashReceiptDebit } from './utils/bank-deposit-eligibility';
 
 type Db = BooksPrismaService['persistence'] | Prisma.TransactionClient;
 type SourceType = 'OR' | 'CR';

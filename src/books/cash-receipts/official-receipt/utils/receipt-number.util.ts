@@ -1,4 +1,4 @@
-import { cleanOptional } from '../../../common/utils/string-normalization.util';
+import { cleanOptional } from '../../../../common/utils/string-normalization.util';
 
 export function resolveReceiptNo(receiptNo: string | null | undefined, requestedTransactionNo: string | null | undefined, resolvedTransactionNo: string) {
   const normalizedReceiptNo = cleanOptional(receiptNo);

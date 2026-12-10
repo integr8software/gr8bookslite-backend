@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { BillingInvoiceStatus, CollectionReceiptStatus, Prisma } from '#gr8neo/prisma/books';
-import { findSalesInvoiceOtherReceiptCollections } from '../sales-invoice-other-receipts';
+import { findSalesInvoiceOtherReceiptCollections } from '../../utils/sales-invoice-other-receipts';
 
 /** Sales Invoice statuses a receipt (CR, OR, AR or PR) can collect. */
 export const CollectibleSalesInvoiceStatuses = ['Approved', 'Posted'];

@@ -30,8 +30,8 @@ import { assertBankCheckNumbersAvailable } from '../../financial-setup/bank-acco
 import { RealtimeService } from '../../../core/realtime/realtime.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { CashAdvanceSettlementService } from '../../cash-disbursements/cash-advance/cash-advance-settlement.service';
-import { resolveReceiptNo } from '../official-receipt/receipt-number.util';
-import { isFundReceiptLinked, resolveFundReceiptLink } from '../official-receipt/fund-receipt-link';
+import { resolveReceiptNo } from '../official-receipt/utils/receipt-number.util';
+import { isFundReceiptLinked, resolveFundReceiptLink } from '../official-receipt/utils/fund-receipt-link';
 import { FundLifecycleSyncService } from '../../financial-setup/funds/services/fund-lifecycle-sync.service';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
@@ -45,7 +45,7 @@ import { GetCollectionReceiptListQueryDto } from './dto/get-collection-receipt-l
 import { CollectionReceiptDetailDto } from './dto/collection-receipt-detail.dto';
 import { CollectionReceiptJournalEntryDto } from './dto/collection-receipt-journal-entry.dto';
 import { UpdateCollectionReceiptStatusDto } from './dto/update-collection-receipt-status.dto';
-import { assertCollectionReceiptInvoiceBalance, findSalesInvoicesWithCwt } from './collection-receipt-invoice-balance';
+import { assertCollectionReceiptInvoiceBalance, findSalesInvoicesWithCwt } from './utils/collection-receipt-invoice-balance';
 import { assertFirstInvoiceForCollection } from '../../sales/sales-flow-fifo';
 import { UpdateCollectionReceiptDto } from './dto/update-collection-receipt.dto';
 import { mapCollectionReceipt } from './mappers/collection-receipt.mapper';

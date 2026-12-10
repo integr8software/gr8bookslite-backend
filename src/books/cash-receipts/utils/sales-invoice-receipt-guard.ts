@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { CollectionReceiptStatus, Prisma } from '#gr8neo/prisma/books';
-import { CollectibleSalesInvoiceStatuses, receivableAmount, salesInvoiceCwtAmount } from './collection-receipt/collection-receipt-invoice-balance';
+import { CollectibleSalesInvoiceStatuses, receivableAmount, salesInvoiceCwtAmount } from '../collection-receipt/utils/collection-receipt-invoice-balance';
 import { findSalesInvoiceOtherReceiptCollections, type SalesInvoiceOtherReceiptKind } from './sales-invoice-other-receipts';
 
 const toCents = (value: Prisma.Decimal.Value) => Math.round(Number(value) * 100);

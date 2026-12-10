@@ -1,4 +1,4 @@
-import { mapFundReceiptLink } from '../../official-receipt/fund-receipt-link';
+import { mapFundReceiptLink } from '../../official-receipt/utils/fund-receipt-link';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
 import type { AcknowledgementReceiptWithDetails } from '../types/acknowledgement-receipt-with-details.type';
 

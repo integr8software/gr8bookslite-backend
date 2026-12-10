@@ -2,7 +2,7 @@ import {
   derivePaymentVoucherSourceModule,
   getPaymentVoucherLineSourceReferenceNo,
   toPaymentVoucherLineSourceResponse,
-} from '../../cash-voucher/payment-voucher-source';
+} from '../../cash-voucher/utils/payment-voucher-source';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
 import type { DisbursementVoucherWithDetails } from '../types/disbursement-voucher-with-details.type';
 import { DisbursementVoucherCheckStatusLabels, toDisbursementVoucherCheckStatus } from '../utils/disbursement-voucher-check-status.util';

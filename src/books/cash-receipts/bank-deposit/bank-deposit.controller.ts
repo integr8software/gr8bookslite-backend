@@ -4,7 +4,7 @@ import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import { BankDepositService } from './bank-deposit.service';
-import { AvailableBankDepositReceiptResponseDto, BankDepositBankResponseDto, BankDepositResponseDto, CreateBankDepositDto } from './bank-deposit.dto';
+import { AvailableBankDepositReceiptResponseDto, BankDepositBankResponseDto, BankDepositResponseDto, CreateBankDepositDto } from './dto/bank-deposit.dto';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()

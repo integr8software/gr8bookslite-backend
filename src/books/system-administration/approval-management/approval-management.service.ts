@@ -57,7 +57,7 @@ import { FundLifecycleSyncService } from '../../financial-setup/funds/services/f
 import { FundOpeningService } from '../../financial-setup/funds/services/fund-opening.service';
 import { assertSalesInvoiceReceiptBalance } from '../../sales/sales-invoice/sales-invoice-receipt-balance';
 import { assertSalesInvoiceEntriesBalanced, setSalesInvoiceJournalStatus } from '../../sales/sales-invoice/sales-invoice-journal';
-import { assertCollectionReceiptInvoiceBalance } from '../../cash-receipts/collection-receipt/collection-receipt-invoice-balance';
+import { assertCollectionReceiptInvoiceBalance } from '../../cash-receipts/collection-receipt/utils/collection-receipt-invoice-balance';
 import {
   assertFirstQuotationForOrder,
   assertFirstOrderForReceipt,

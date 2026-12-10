@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { RevolvingFundStatus } from '#gr8neo/prisma/books';
-import { FundVoucherReleaseJournalDto } from '../../petty-cash-voucher/fund-voucher-release.dto';
+import { FundVoucherReleaseJournalDto } from '../../petty-cash-voucher/dto/fund-voucher-release.dto';
 import { RevolvingFundDetailDto } from './revolving-fund-detail.dto';
 
 export class RevolvingFundResponseDto {

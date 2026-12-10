@@ -23,7 +23,7 @@ import {
   getDisbursementVoucherEncashedAt,
   getDisbursementVoucherReceivedAt,
   isReceivedBy,
-} from '../../../cash-disbursements/cash-voucher/payment-voucher-receipt.util';
+} from '../../../cash-disbursements/cash-voucher/utils/payment-voucher-receipt.util';
 
 type ReadClient = Pick<
   Prisma.TransactionClient,

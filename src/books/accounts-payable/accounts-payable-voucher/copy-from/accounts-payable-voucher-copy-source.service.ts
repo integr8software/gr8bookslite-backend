@@ -18,7 +18,7 @@ import { getActiveCompanyId } from '../../../../common/utils/module-access.util'
 import { canAccessModuleAction } from '../../../../common/utils/module-permissions.util';
 import { cleanOptional } from '../../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
-import { parsePaymentVoucherLineSource, type PaymentVoucherLineSourceInput } from '../../../cash-disbursements/cash-voucher/payment-voucher-source';
+import { parsePaymentVoucherLineSource, type PaymentVoucherLineSourceInput } from '../../../cash-disbursements/cash-voucher/utils/payment-voucher-source';
 import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import type { AccountsPayableVoucherCopyFromTarget } from './dto/get-accounts-payable-voucher-copy-from-candidates-query.dto';
 import { GetAccountsPayableVoucherCopyFromCandidatesQueryDto } from './dto/get-accounts-payable-voucher-copy-from-candidates-query.dto';

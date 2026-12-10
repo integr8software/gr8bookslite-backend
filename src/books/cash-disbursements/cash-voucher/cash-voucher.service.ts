@@ -5,11 +5,11 @@ import {
   resolvePaymentVoucherSourceLinks,
   resolvePaymentVoucherSourceModule,
   type PaymentVoucherSourceModule,
-} from './payment-voucher-source';
+} from './utils/payment-voucher-source';
 import { RealtimeService } from '../../../core/realtime/realtime.service';
-import { resolveCashVoucherPaymentType } from './payment-voucher-payment-type.util';
+import { resolveCashVoucherPaymentType } from './utils/payment-voucher-payment-type.util';
 import { RequestForPaymentCopySourceService, toPaymentVoucherCopiedLines } from '../request-for-payment/copy-from/request-for-payment-copy-source.service';
-import { toStoredSourceLines } from './voucher-line-consumption.util';
+import { toStoredSourceLines } from './utils/voucher-line-consumption.util';
 import { RfpReservingCashVoucherStatuses } from '../request-for-payment/utils/request-for-payment-balance.util';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';

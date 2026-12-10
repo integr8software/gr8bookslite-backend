@@ -9,7 +9,7 @@ import { CollectionReceiptService, resolveCollectionReceiptNo } from './collecti
 import type { CollectionReceiptAccountingService } from './services/collection-receipt-accounting.service';
 import type { CashAdvanceSettlementService } from '../../cash-disbursements/cash-advance/cash-advance-settlement.service';
 
-jest.mock('./collection-receipt-invoice-balance', () => ({ assertCollectionReceiptInvoiceBalance: jest.fn().mockResolvedValue(undefined) }));
+jest.mock('./utils/collection-receipt-invoice-balance', () => ({ assertCollectionReceiptInvoiceBalance: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('../../sales/sales-flow-fifo', () => ({ assertFirstInvoiceForCollection: jest.fn().mockResolvedValue(undefined) }));
 
 describe('CollectionReceiptService payment type resolution', () => {

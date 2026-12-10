@@ -2,12 +2,12 @@ import { BadRequestException } from '@nestjs/common';
 import { AdvancesToSuppliers } from '#gr8neo/prisma/books';
 import { AdvanceToSupplierCopySourceService, type ValidateAdvanceToSupplierCopiedDetailsInput } from './advance-to-supplier-copy-source.service';
 
-jest.mock('../../cash-voucher/voucher-line-consumption.util', () => ({
-  ...jest.requireActual('../../cash-voucher/voucher-line-consumption.util'),
+jest.mock('../../cash-voucher/utils/voucher-line-consumption.util', () => ({
+  ...jest.requireActual('../../cash-voucher/utils/voucher-line-consumption.util'),
   getVoucherLineConsumption: jest.fn(),
 }));
 
-const { getVoucherLineConsumption } = jest.requireMock<{ getVoucherLineConsumption: jest.Mock }>('../../cash-voucher/voucher-line-consumption.util');
+const { getVoucherLineConsumption } = jest.requireMock<{ getVoucherLineConsumption: jest.Mock }>('../../cash-voucher/utils/voucher-line-consumption.util');
 
 const consumption = (gross: Record<string, number> = {}, disburse: Record<string, number> = {}) => ({
   gross: new Map(Object.entries(gross)),

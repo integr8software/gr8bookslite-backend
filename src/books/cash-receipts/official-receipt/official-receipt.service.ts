@@ -31,11 +31,11 @@ import { RealtimeService } from '../../../core/realtime/realtime.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { CashAdvanceSettlementService } from '../../cash-disbursements/cash-advance/cash-advance-settlement.service';
 import { JournalVoucherCopySourceService } from '../../general-journal/journal-voucher/copy-from/journal-voucher-copy-source.service';
-import { resolveReceiptNo } from './receipt-number.util';
-import { isFundReceiptLinked, resolveFundReceiptLink } from './fund-receipt-link';
+import { resolveReceiptNo } from './utils/receipt-number.util';
+import { isFundReceiptLinked, resolveFundReceiptLink } from './utils/fund-receipt-link';
 import { FundLifecycleSyncService } from '../../financial-setup/funds/services/fund-lifecycle-sync.service';
-import { resolveReceiptServiceInvoiceId } from './receipt-source-link.util';
-import { assertSalesInvoiceReceiptCollection } from '../sales-invoice-receipt-guard';
+import { resolveReceiptServiceInvoiceId } from './utils/receipt-source-link.util';
+import { assertSalesInvoiceReceiptCollection } from '../utils/sales-invoice-receipt-guard';
 import {
   findTransactionNumberForCompanyBranch,
   lockNumberSequence,

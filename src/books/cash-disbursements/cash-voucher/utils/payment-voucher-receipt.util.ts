@@ -1,6 +1,6 @@
 import { CashVoucherStatus, DisbursementVoucherStatus } from '#gr8neo/prisma/books';
-import { getDisbursementVoucherCheckReleaseState } from '../disbursement-voucher/utils/disbursement-voucher-check-status.util';
-import { listDisbursementVoucherChecks, normalizeCheckNo } from '../disbursement-voucher/utils/disbursement-voucher-checks.util';
+import { getDisbursementVoucherCheckReleaseState } from '../../disbursement-voucher/utils/disbursement-voucher-check-status.util';
+import { listDisbursementVoucherChecks, normalizeCheckNo } from '../../disbursement-voucher/utils/disbursement-voucher-checks.util';
 
 /** Payment vouchers whose money reached the payee can only be these statuses. */
 export const ReceivablePaymentVoucherStatuses = {

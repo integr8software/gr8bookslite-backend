@@ -10,7 +10,7 @@ import { roundMoney } from '../../../../common/utils/money.util';
 import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
 import { canAccessModuleAction } from '../../../../common/utils/module-permissions.util';
 import { cleanOptional } from '../../../../common/utils/string-normalization.util';
-import { parsePaymentVoucherLineSource, type PaymentVoucherLineSourceInput } from '../../cash-voucher/payment-voucher-source';
+import { parsePaymentVoucherLineSource, type PaymentVoucherLineSourceInput } from '../../cash-voucher/utils/payment-voucher-source';
 import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import type { CashAdvanceCopyFromTarget } from './dto/get-cash-advance-copy-from-candidates-query.dto';

@@ -15,7 +15,7 @@ import {
   groupCopiedLinesBySource,
   type CopiedVoucherLineInput,
   type VoucherTarget,
-} from '../../cash-voucher/voucher-line-consumption.util';
+} from '../../cash-voucher/utils/voucher-line-consumption.util';
 import type { GetRevolvingFundReplenishmentCopyFromCandidatesQueryDto } from './dto/get-revolving-fund-replenishment-copy-from-candidates-query.dto';
 import {
   assertOpeningSettlementPayment,

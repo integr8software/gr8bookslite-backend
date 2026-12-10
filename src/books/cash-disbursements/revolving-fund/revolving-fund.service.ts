@@ -26,7 +26,7 @@ import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-n
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { parseManilaDateTime } from '../../../common/utils/date.util';
 import { FundLifecycleSyncService } from '../../financial-setup/funds/services/fund-lifecycle-sync.service';
-import { ReleaseFundVoucherDto, UndoFundVoucherReleaseDto } from '../petty-cash-voucher/fund-voucher-release.dto';
+import { ReleaseFundVoucherDto, UndoFundVoucherReleaseDto } from '../petty-cash-voucher/dto/fund-voucher-release.dto';
 import { RealtimeService } from '../../../core/realtime/realtime.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';

@@ -26,9 +26,9 @@ import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { assertBankCheckNumbersAvailable } from '../../financial-setup/bank-accounts/bank-accounts.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { writeAuditEvent } from '../../../common/utils/audit-trail.util';
-import { resolveReceiptNo } from '../official-receipt/receipt-number.util';
-import { resolveReceiptServiceInvoiceId } from '../official-receipt/receipt-source-link.util';
-import { assertSalesInvoiceReceiptCollection } from '../sales-invoice-receipt-guard';
+import { resolveReceiptNo } from '../official-receipt/utils/receipt-number.util';
+import { resolveReceiptServiceInvoiceId } from '../official-receipt/utils/receipt-source-link.util';
+import { assertSalesInvoiceReceiptCollection } from '../utils/sales-invoice-receipt-guard';
 import {
   findTransactionNumberForCompanyBranch,
   lockNumberSequence,

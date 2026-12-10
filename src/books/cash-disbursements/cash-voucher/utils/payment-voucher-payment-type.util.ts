@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { PaymentTypeClassification, Prisma } from '#gr8neo/prisma/books';
-import { parsePositiveBigIntId } from '../../../common/utils/id.util';
-import { cleanOptional } from '../../../common/utils/string-normalization.util';
+import { parsePositiveBigIntId } from '../../../../common/utils/id.util';
+import { cleanOptional } from '../../../../common/utils/string-normalization.util';
 
 type PaymentTypeReader = Pick<Prisma.TransactionClient, 'paymentType'>;
 
