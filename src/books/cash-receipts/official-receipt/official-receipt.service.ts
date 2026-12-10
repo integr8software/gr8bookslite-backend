@@ -1304,14 +1304,8 @@ export class OfficialReceiptService {
   /** Submitting For Approval follows the approval rule matching the receipt journal total (direct posts have their own guard). */
   private async resolveSubmissionStatus(companyId: number, requestedStatus: OfficialReceiptStatus, amount: Prisma.Decimal.Value) {
     if (requestedStatus !== OfficialReceiptStatus.FOR_APPROVAL) return requestedStatus;
-    // Every submitted receipt needs approval: it never posts on save. Without an approver it would sit unapprovable, so block it.
     const { path } = await resolveSubmissionApproval(this.prisma, companyId, OfficialReceiptModuleCode, amount);
-    if (!path.length) {
-      throw new BadRequestException(
-        'Set up an approval rule or approver for Official Receipt (OR) in Approval Management before submitting it. Save it as a draft for now.',
-      );
-    }
-    return OfficialReceiptStatus.FOR_APPROVAL;
+    return path.length ? OfficialReceiptStatus.FOR_APPROVAL : OfficialReceiptStatus.POSTED;
   }
 
   private recordReceiptAudit(user: AuthUser, companyId: number, record: { id: bigint; transactionNo: string; status: string }, action: string) {
