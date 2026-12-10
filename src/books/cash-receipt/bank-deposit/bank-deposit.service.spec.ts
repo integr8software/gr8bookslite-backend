@@ -7,9 +7,33 @@ import { BankDepositService } from './bank-deposit.service';
 
 describe('BankDepositService state transitions', () => {
   const user = { id: 7, companyId: 3, role: AppRole.SUPER_ADMIN, permissions: [] } as unknown as AuthUser;
-  const core = { assertCompanyAccess: jest.fn(), findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 4 }) };
+  const core = { assertCompanyAccess: jest.fn(), findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 4 }), createAuditLog: jest.fn() };
 
   beforeEach(() => jest.clearAllMocks());
+
+  it('includes the destination GL account in bank choices', async () => {
+    const findMany = jest.fn().mockResolvedValue([
+      {
+        id: 9n,
+        bankName: 'Bank',
+        accountNumber: '123',
+        currencyCode: 'PHP',
+        coa: { accountCode: '1010201000', accountTitle: 'Cash in Bank' },
+      },
+    ]);
+    const service = new BankDepositService({ persistence: { bankAccount: { findMany } } } as never, core as never);
+
+    await expect(service.banks(user)).resolves.toEqual([
+      {
+        id: '9',
+        bankName: 'Bank',
+        accountNumber: '123',
+        currencyCode: 'PHP',
+        accountCode: '1010201000',
+        accountTitle: 'Cash in Bank',
+      },
+    ]);
+  });
 
   it('rejects the same source receipt twice before starting a transaction', async () => {
     const transaction = jest.fn();
@@ -39,6 +63,50 @@ describe('BankDepositService state transitions', () => {
 
     await expect(service.post(user, '1')).rejects.toThrow(new BadRequestException('Only a draft bank deposit can be posted.'));
     expect(tx.journalEntryHeader.create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { approvers: [], expectedStatus: BankDepositStatus.POSTED, journalStatus: 'Posted' },
+    { approvers: [{ sequence: 1, userId: 8 }], expectedStatus: BankDepositStatus.FOR_APPROVAL, journalStatus: 'For Approval' },
+  ])('submits a draft as $expectedStatus according to the approval setup', async ({ approvers, expectedStatus, journalStatus }) => {
+    const row = {
+      id: 1n,
+      companyId: 3,
+      branchUnitId: 4,
+      depositNo: 'BD-000001',
+      depositDate: new Date('2026-12-01'),
+      bankAccountId: 9n,
+      bankAccount: { coaId: 10n, coa: { accountCode: '101', accountTitle: 'Cash in Bank' } },
+      currencyCode: 'PHP',
+      exchangeRate: 1,
+      totalAmount: 500,
+      remarks: null,
+      depositSlipNo: null,
+      status: BankDepositStatus.DRAFT,
+      items: [{ sourceNo: 'OR-1', sourceAccountId: 11n, sourceAccount: { accountCode: '102', accountTitle: 'Cash on Hand' }, amount: 500 }],
+    };
+    const tx = {
+      bankDeposit: {
+        findFirst: jest.fn().mockResolvedValue(row),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUniqueOrThrow: jest.fn().mockResolvedValue({ ...row, status: expectedStatus, createdAt: new Date('2026-12-01'), items: [] }),
+      },
+      approvalRule: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn().mockResolvedValue(null) },
+      approverSetup: { findFirst: jest.fn().mockResolvedValue(approvers.length ? { approvers, type: 'Level-based' } : null) },
+      journalEntryHeader: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        aggregate: jest.fn().mockResolvedValue({ _max: { jeno: 2n } }),
+        create: jest.fn(),
+      },
+      $executeRaw: jest.fn(),
+    };
+    const transaction = jest.fn(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx));
+    const service = new BankDepositService({ persistence: { $transaction: transaction } } as never, { ...core, createAuditLog: jest.fn() } as never);
+    jest.spyOn(service as unknown as { assertDepositReady: () => Promise<void> }, 'assertDepositReady').mockResolvedValue(undefined);
+
+    await expect(service.post(user, '1')).resolves.toMatchObject({ status: expectedStatus });
+    expect(tx.bankDeposit.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: expectedStatus }) }));
+    expect(tx.journalEntryHeader.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: journalStatus }) }));
   });
 
   it('cancels a draft and releases only its still-reserved source receipts in one transaction', async () => {
@@ -77,6 +145,25 @@ describe('BankDepositService state transitions', () => {
       where: { bankDepositId: 1n, companyId: 3, releasedAt: null },
       data: { releasedAt: expect.any(Date) },
     });
+  });
+
+  it('does not change attachments after a deposit leaves Draft', async () => {
+    const updateMany = jest.fn().mockResolvedValue({ count: 0 });
+    const service = new BankDepositService(
+      {
+        persistence: {
+          bankDeposit: { findFirst: jest.fn().mockResolvedValue({ branchUnitId: 4, depositNo: 'BD-000001' }), updateMany },
+        },
+      } as never,
+      core as never,
+    );
+
+    await expect(service.updateAttachments(user, '1', [])).rejects.toThrow('Only draft bank deposit attachments can be changed.');
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: 1n, companyId: 3, status: BankDepositStatus.DRAFT },
+      data: { attachments: [], updatedByUserId: 7 },
+    });
+    expect(core.createAuditLog).not.toHaveBeenCalled();
   });
 
   it('blocks a branch-scoped user from another branch in list, fetch, create, post, cancel, and receipt lookup', async () => {
@@ -125,10 +212,13 @@ describe('BankDepositService state transitions', () => {
     const db = {
       companyAccountMapping: { findUnique: jest.fn().mockResolvedValue({ chartAccountId: 10n }) },
       chartAccount: {
-        findMany: jest.fn().mockResolvedValue([
-          { id: 10n, parentAccountId: null, isPostingAccount: false, status: ChartAccountStatus.ACTIVE },
-          { id: 11n, parentAccountId: 10n, isPostingAccount: true, status: ChartAccountStatus.ACTIVE },
-        ]),
+        findMany: jest
+          .fn()
+          .mockResolvedValueOnce([
+            { id: 10n, parentAccountId: null, isPostingAccount: false, status: ChartAccountStatus.ACTIVE },
+            { id: 11n, parentAccountId: 10n, isPostingAccount: true, status: ChartAccountStatus.ACTIVE },
+          ])
+          .mockResolvedValueOnce([{ id: 11n, accountCode: '1010101001', accountTitle: 'Cash on Hand' }]),
       },
       journalEntryHeader: { findMany },
       bankDepositItem: { findMany: jest.fn().mockResolvedValue([]) },
@@ -154,6 +244,8 @@ describe('BankDepositService state transitions', () => {
         exchangeRate: 1,
         amount: 500,
         sourceAccountId: '11',
+        sourceAccountCode: '1010101001',
+        sourceAccountTitle: 'Cash on Hand',
       },
     ]);
     expect(findMany).toHaveBeenCalledTimes(2);

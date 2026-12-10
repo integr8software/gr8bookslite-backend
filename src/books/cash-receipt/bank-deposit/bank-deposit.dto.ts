@@ -1,5 +1,18 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ArrayMinSize, IsArray, IsDateString, IsIn, IsInt, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsDateString,
+  IsIn,
+  IsInt,
+  IsObject,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class BankDepositSourceDto {
@@ -38,12 +51,27 @@ export class CreateBankDepositDto {
   @MaxLength(500)
   remarks?: string;
 
+  @ApiPropertyOptional({ type: 'array', items: { type: 'object' } })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsObject({ each: true })
+  attachments?: Record<string, unknown>[];
+
   @ApiProperty({ type: [BankDepositSourceDto] })
   @IsArray()
   @ArrayMinSize(1)
   @ValidateNested({ each: true })
   @Type(() => BankDepositSourceDto)
   sources!: BankDepositSourceDto[];
+}
+
+export class UpdateBankDepositAttachmentsDto {
+  @ApiProperty({ type: 'array', items: { type: 'object' } })
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsObject({ each: true })
+  attachments!: Record<string, unknown>[];
 }
 
 export class BankDepositBankResponseDto {
@@ -58,6 +86,12 @@ export class BankDepositBankResponseDto {
 
   @ApiPropertyOptional({ nullable: true })
   currencyCode!: string | null;
+
+  @ApiProperty()
+  accountCode!: string;
+
+  @ApiProperty()
+  accountTitle!: string;
 }
 
 export class AvailableBankDepositReceiptResponseDto {
@@ -87,6 +121,12 @@ export class AvailableBankDepositReceiptResponseDto {
 
   @ApiProperty()
   sourceAccountId!: string;
+
+  @ApiProperty()
+  sourceAccountCode!: string;
+
+  @ApiProperty()
+  sourceAccountTitle!: string;
 }
 
 export class BankDepositItemResponseDto {
@@ -149,7 +189,10 @@ export class BankDepositResponseDto {
   @ApiPropertyOptional({ nullable: true })
   remarks!: string | null;
 
-  @ApiProperty({ enum: ['DRAFT', 'POSTED', 'CANCELLED'] })
+  @ApiProperty({ type: 'array', items: { type: 'object' } })
+  attachments!: Record<string, unknown>[];
+
+  @ApiProperty({ enum: ['DRAFT', 'FOR_APPROVAL', 'DISAPPROVED', 'POSTED', 'CANCELLED'] })
   status!: string;
 
   @ApiProperty()

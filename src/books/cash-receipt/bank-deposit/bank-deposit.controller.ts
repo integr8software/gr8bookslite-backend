@@ -4,7 +4,14 @@ import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import { BankDepositService } from './bank-deposit.service';
-import { AvailableBankDepositReceiptResponseDto, BankDepositBankResponseDto, BankDepositResponseDto, CreateBankDepositDto } from './bank-deposit.dto';
+import {
+  AvailableBankDepositReceiptResponseDto,
+  BankDepositBankResponseDto,
+  BankDepositResponseDto,
+  CreateBankDepositDto,
+  UpdateBankDepositAttachmentsDto,
+} from './bank-deposit.dto';
+import { SalesApprovalHistoryResponseDto, SalesAuditTrailResponseDto } from '../../sales/dto/sales-transaction-history-response.dto';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -36,6 +43,20 @@ export class BankDepositController {
     return this.deposits.banks(user);
   }
 
+  @Get(':id/approval-history')
+  @ApiOperation({ summary: 'Get bank deposit approval history' })
+  @ApiOkResponse({ type: SalesApprovalHistoryResponseDto })
+  approvalHistory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.deposits.getApprovalHistory(user, id);
+  }
+
+  @Get(':id/audit-trail')
+  @ApiOperation({ summary: 'Get bank deposit audit trail' })
+  @ApiOkResponse({ type: SalesAuditTrailResponseDto })
+  auditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.deposits.getAuditTrail(user, id);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get a bank deposit' })
   @ApiParam({ name: 'id', description: 'Bank deposit ID.' })
@@ -52,11 +73,18 @@ export class BankDepositController {
   }
 
   @Patch(':id/post')
-  @ApiOperation({ summary: 'Post a draft bank deposit' })
+  @ApiOperation({ summary: 'Submit a draft bank deposit for approval, or post when no approval rule applies' })
   @ApiParam({ name: 'id', description: 'Bank deposit ID.' })
-  @ApiOkResponse({ description: 'Posted bank deposit with a balanced bank transfer journal.', type: BankDepositResponseDto })
+  @ApiOkResponse({ description: 'Submitted or posted bank deposit with a balanced pending or posted bank transfer journal.', type: BankDepositResponseDto })
   post(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.deposits.post(user, id);
+  }
+
+  @Patch(':id/attachments')
+  @ApiOperation({ summary: 'Update attachments on a draft bank deposit' })
+  @ApiOkResponse({ type: BankDepositResponseDto })
+  attachments(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateBankDepositAttachmentsDto) {
+    return this.deposits.updateAttachments(user, id, dto.attachments);
   }
 
   @Patch(':id/cancel')

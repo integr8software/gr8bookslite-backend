@@ -282,6 +282,8 @@ model CollectionReceipt {
 
 enum BankDepositStatus {
   DRAFT
+  FOR_APPROVAL
+  DISAPPROVED
   POSTED
   CANCELLED
 }
@@ -299,7 +301,11 @@ model BankDeposit {
   totalAmount     Decimal           @map("total_amount") @db.Decimal(18, 2)
   remarks         String?           @db.VarChar(500)
   status          BankDepositStatus @default(DRAFT)
+  attachments     Json              @default("[]")
   createdByUserId Int?              @map("created_by_user_id")
+  updatedByUserId Int?              @map("updated_by_user_id")
+  disapprovedByUserId Int?          @map("disapproved_by_user_id")
+  disapprovedAt DateTime?           @map("disapproved_at")
   postedByUserId  Int?              @map("posted_by_user_id")
   postedAt        DateTime?         @map("posted_at")
   cancelledByUserId Int?           @map("cancelled_by_user_id")
