@@ -87,23 +87,23 @@ The current-source scan finds **35 remaining business service files** importing 
 
 ### Cash Disbursement — 10
 
-- `src/books/cash-disbursement/advances-to-suppliers/advances-to-suppliers.service.ts`
-- `src/books/cash-disbursement/cash-advance/cash-advance-settlement.service.ts`
-- `src/books/cash-disbursement/cash-advance/cash-advance.service.ts`
-- `src/books/cash-disbursement/cash-voucher/cash-voucher.service.ts`
-- `src/books/cash-disbursement/disbursement-voucher/disbursement-voucher.service.ts`
-- `src/books/cash-disbursement/petty-cash-replenishment/petty-cash-replenishment.service.ts`
-- `src/books/cash-disbursement/petty-cash-voucher/petty-cash-voucher.service.ts`
-- `src/books/cash-disbursement/request-for-payment/request-for-payment.service.ts`
-- `src/books/cash-disbursement/revolving-fund-replenishment/revolving-fund-replenishment.service.ts`
-- `src/books/cash-disbursement/revolving-fund/revolving-fund.service.ts`
+- `src/books/cash-disbursements/advances-to-suppliers/advances-to-suppliers.service.ts`
+- `src/books/cash-disbursements/cash-advance/cash-advance-settlement.service.ts`
+- `src/books/cash-disbursements/cash-advance/cash-advance.service.ts`
+- `src/books/cash-disbursements/cash-voucher/cash-voucher.service.ts`
+- `src/books/cash-disbursements/disbursement-voucher/disbursement-voucher.service.ts`
+- `src/books/cash-disbursements/petty-cash-replenishment/petty-cash-replenishment.service.ts`
+- `src/books/cash-disbursements/petty-cash-voucher/petty-cash-voucher.service.ts`
+- `src/books/cash-disbursements/request-for-payment/request-for-payment.service.ts`
+- `src/books/cash-disbursements/revolving-fund-replenishment/revolving-fund-replenishment.service.ts`
+- `src/books/cash-disbursements/revolving-fund/revolving-fund.service.ts`
 
 ### Cash Receipt — 4
 
-- `src/books/cash-receipt/acknowledgement-receipt/acknowledgement-receipt.service.ts`
-- `src/books/cash-receipt/collection-receipt/collection-receipt.service.ts`
-- `src/books/cash-receipt/official-receipt/official-receipt.service.ts`
-- `src/books/cash-receipt/provisional-receipt/provisional-receipt.service.ts`
+- `src/books/cash-receipts/acknowledgement-receipt/acknowledgement-receipt.service.ts`
+- `src/books/cash-receipts/collection-receipt/collection-receipt.service.ts`
+- `src/books/cash-receipts/official-receipt/official-receipt.service.ts`
+- `src/books/cash-receipts/provisional-receipt/provisional-receipt.service.ts`
 
 ### Purchasing — 2
 
@@ -141,11 +141,11 @@ The current-source scan finds **35 remaining business service files** importing 
 ### Remaining copy-source services — 6
 
 - `src/books/accounts-payable/accounts-payable-voucher/copy-from/accounts-payable-voucher-copy-source.service.ts`
-- `src/books/cash-disbursement/advances-to-suppliers/copy-from/advance-to-supplier-copy-source.service.ts`
-- `src/books/cash-disbursement/cash-advance/copy-from/cash-advance-copy-source.service.ts`
-- `src/books/cash-disbursement/petty-cash-replenishment/copy-from/petty-cash-replenishment-copy-source.service.ts`
-- `src/books/cash-disbursement/revolving-fund-replenishment/copy-from/revolving-fund-replenishment-copy-source.service.ts`
-- `src/books/cash-receipt/collection-receipt/copy-from/collection-receipt-copy-source.service.ts`
+- `src/books/cash-disbursements/advances-to-suppliers/copy-from/advance-to-supplier-copy-source.service.ts`
+- `src/books/cash-disbursements/cash-advance/copy-from/cash-advance-copy-source.service.ts`
+- `src/books/cash-disbursements/petty-cash-replenishment/copy-from/petty-cash-replenishment-copy-source.service.ts`
+- `src/books/cash-disbursements/revolving-fund-replenishment/copy-from/revolving-fund-replenishment-copy-source.service.ts`
+- `src/books/cash-receipts/collection-receipt/copy-from/collection-receipt-copy-source.service.ts`
 
 The Cash Disbursement, Cash Receipt, Purchasing, Sales, and Inventory transaction CREATE paths must be reviewed for mandatory independent-mode idempotency, request replay, audit capture, and delivery failure behavior. Approval Management writes and approval transitions need Books persistence and audit coverage appropriate to their writes; they are not automatically financial CREATEs. Customized Reports is read/configuration work and requires Core company/unit enrichment and filter/order/pagination parity, not financial CREATE idempotency. Copy-source services are reads/validation used by financial CREATE flows; migrate them with their callers, but do not assign CREATE keys to the copy-source lookup itself. Core onboarding/workspace changes need recoverable Core and Books transactions, without repeating checkout/payment work or activating an incompletely initialized company.
 

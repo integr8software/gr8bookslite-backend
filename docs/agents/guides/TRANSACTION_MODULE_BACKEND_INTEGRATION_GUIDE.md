@@ -360,7 +360,7 @@ import {
 @UseGuards(JwtAuthGuard)
 @ApiTags('Cash Advance')
 @Controller({
-  path: 'cash-disbursement/cash-advance',
+  path: 'cash-disbursements/cash-advance',
   version: '1',
 })
 export class CashAdvanceController {
@@ -437,8 +437,8 @@ Do not add a transaction-local lookup endpoint when the selector is already owne
 
 | Lookup Need | Preferred Owner | Endpoint / Service | When Transaction-Local is Allowed |
 | --- | --- | --- | --- |
-| **Parties, vendors, customers, employees** | Party Maintenance lookup API | `GET /api/v1/maintenance/party-maintenance/options` (`usePartyLookup`) | Only when the option payload requires workflow-only balances, credit limits, or document restrictions. |
-| **Posting chart accounts** | Chart of Accounts lookup API | `GET /api/v1/maintenance/chart-of-accounts/options/posting` (`usePostingAccountLookup`) | Only when account eligibility depends strictly on the transaction workflow (e.g. advances-to-suppliers account filtering). |
+| **Parties, vendors, customers, employees** | Parties lookup API | `GET /api/v1/parties/options` (`usePartyLookup`) | Only when the option payload requires workflow-only balances, credit limits, or document restrictions. |
+| **Posting chart accounts** | Chart of Accounts lookup API | `GET /api/v1/financial-setup/chart-of-accounts/options/posting` (`usePostingAccountLookup`) | Only when account eligibility depends strictly on the transaction workflow (e.g. advances-to-suppliers account filtering). |
 | **Responsibility centers & projects** | Responsibility Center lookup API | `GET /api/v1/maintenance/responsibility-center/options` (`useResponsibilityCenterLookup`) | Only when hierarchy or branch eligibility is workflow-specific. |
 | **Terms, payment types, units, discounts** | Existing Maintenance lookup API | `GET /api/v1/maintenance/<module>/options` | Only when the module needs additional workflow-calculated metadata. |
 | **VAT, EWT, CWT, WVAT, FWT codes & rates** | Tax API | `GET /api/v1/tax/alphanumeric-tax-codes` (`useAlphanumericTaxCodeOptions`) | Never duplicate tax rows in transaction controllers. |
@@ -480,7 +480,7 @@ export class LookupOptionDto {
 ```
 
 #### 2. Standard Party Lookup Option (`PartyLookupOptionDto`)
-Returned by `GET /api/v1/maintenance/party-maintenance/options?detail=complete`:
+Returned by `GET /api/v1/parties/options?detail=complete`:
 ```typescript
 export class PartyLookupOptionDto {
   @ApiProperty({ example: '42' })
@@ -534,7 +534,7 @@ export class PartyLookupOptionDto {
 ```
 
 #### 3. Standard Posting Chart of Accounts Option (`PostingAccountLookupOptionDto`)
-Returned by `GET /api/v1/maintenance/chart-of-accounts/options/posting`:
+Returned by `GET /api/v1/financial-setup/chart-of-accounts/options/posting`:
 ```typescript
 export class PostingAccountLookupOptionDto {
   @ApiProperty({ example: '15' })
@@ -600,7 +600,7 @@ export class ResponsibilityCenterLookupOptionDto {
 ```
 
 #### 5. Standard Document Copy-From Option (`CopyFromRecordDto`)
-Returned by transaction copy-from endpoints (e.g. `GET /api/v1/cash-disbursement/cash-voucher/copy-from-options`):
+Returned by transaction copy-from endpoints (e.g. `GET /api/v1/cash-disbursements/cash-voucher/copy-from-options`):
 ```typescript
 export class CopyFromRecordDto {
   @ApiProperty({ example: '77' })
@@ -714,13 +714,13 @@ app/src/hooks/modules/<domain>/<submodule>/use<Module>DetailsLookups.ts
 'use client';
 
 import { useMemo } from 'react';
-import { usePartyLookup } from '@/app/src/hooks/modules/party-management/usePartyLookup';
-import { usePostingAccountLookup } from '@/app/src/hooks/modules/financial-maintenance/charts-of-accounts/useChartOfAccountsLookup';
-import { useResponsibilityCenterLookup } from '@/app/src/hooks/modules/financial-maintenance/responsibility-center/useResponsibilityCenterLookup';
-import type { AdvancesToSuppliersFormValues } from '@/app/src/types/modules/cash-disbursement/advances-to-suppliers/AdvancesToSuppliersTypes';
-import type { PartyLookupOption } from '@/app/src/types/modules/party-management/PartyLookupTypes';
-import type { PostingAccountLookupOption } from '@/app/src/types/modules/financial-maintenance/charts-of-accounts/ChartOfAccountsLookupTypes';
-import type { ResponsibilityCenterLookupOption } from '@/app/src/types/modules/financial-maintenance/responsibility-center/ResponsibilityCenterLookupTypes';
+import { usePartyLookup } from '@/app/src/hooks/modules/parties/usePartyLookup';
+import { usePostingAccountLookup } from '@/app/src/hooks/modules/financial-setup/chart-of-accounts/useChartOfAccountsLookup';
+import { useResponsibilityCenterLookup } from '@/app/src/hooks/modules/financial-setup/responsibility-centers/useResponsibilityCenterLookup';
+import type { AdvancesToSuppliersFormValues } from '@/app/src/types/modules/cash-disbursements/advances-to-suppliers/AdvancesToSuppliersTypes';
+import type { PartyLookupOption } from '@/app/src/types/modules/parties/PartyLookupTypes';
+import type { PostingAccountLookupOption } from '@/app/src/types/modules/financial-setup/chart-of-accounts/ChartOfAccountsLookupTypes';
+import type { ResponsibilityCenterLookupOption } from '@/app/src/types/modules/financial-setup/responsibility-centers/ResponsibilityCenterLookupTypes';
 
 export type AdvancesToSuppliersLookupValues = Pick<
   AdvancesToSuppliersFormValues,
@@ -1002,7 +1002,7 @@ async function postToGeneralLedger(
 
 ### 8.1 Table Preferences Integration
 List endpoints integrate with `table-preferences`. Provide table keys in the standard format:
-`<domain>:<submodule>` (e.g., `cash-disbursement:cash-advance`).
+`<domain>:<submodule>` (e.g., `cash-disbursements:cash-advance`).
 
 ### 8.2 Field Management Integration
 Ensure all customizable input fields on the header and details reference the module scope code (`CA`, `APV`, `OR`, `SI`, etc.) so the client can dynamically toggle visibility and required rules.
@@ -1192,13 +1192,13 @@ describe('CashAdvanceTotalsUtil', () => {
 ### 10.4 Running Jest Tests
 ```bash
 # Run tests for a specific transaction module:
-npx jest src/books/cash-disbursement/cash-advance
+npx jest src/books/cash-disbursements/cash-advance
 
 # Run tests in watch mode during development:
-npm run test:watch src/books/cash-disbursement/cash-advance
+npm run test:watch src/books/cash-disbursements/cash-advance
 
 # Check test coverage for the module:
-npx jest --coverage src/books/cash-disbursement/cash-advance
+npx jest --coverage src/books/cash-disbursements/cash-advance
 ```
 
 ---

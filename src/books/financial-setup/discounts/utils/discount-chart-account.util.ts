@@ -1,0 +1,89 @@
+import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
+import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, DiscountType, Prisma } from '#gr8neo/prisma/books';
+
+import { generateNextAccountCodeFromSiblings } from '../../chart-of-accounts/utils/chart-account-code.util';
+import { findSystemAccountGroupOrThrow, mergeAccountGroupTags, SystemAccountGroups } from '../../chart-of-accounts/utils/system-account-groups.util';
+
+type DiscountChartAccountWriteClient = BooksSeedTransaction;
+
+export async function resolveDiscountChartAccount(
+  tx: DiscountChartAccountWriteClient,
+  input: {
+    companyId: number;
+    type: DiscountType;
+    accountTitle: string;
+    createdByUserId: number | null;
+  },
+) {
+  const parent = await findSystemAccountGroupOrThrow(
+    tx,
+    input.companyId,
+    input.type === DiscountType.PURCHASES
+      ? SystemAccountGroups.discountManagement.purchaseDiscountParent
+      : SystemAccountGroups.discountManagement.salesDiscountParent,
+  );
+  const chartAccountFindFirstArgs1 = {
+    where: {
+      companyId: input.companyId,
+      parentAccountId: parent.id,
+      accountTitle: {
+        equals: input.accountTitle,
+        mode: 'insensitive',
+      },
+      deletedAt: null,
+    },
+  } satisfies Prisma.ChartAccountFindFirstArgs;
+  const findFirstChartAccount1 = tx.chartAccount.findFirst<typeof chartAccountFindFirstArgs1>;
+  const existing = await findFirstChartAccount1(chartAccountFindFirstArgs1);
+
+  if (existing) {
+    return existing;
+  }
+
+  const chartAccountFindManyArgs2 = {
+    where: {
+      companyId: input.companyId,
+      parentAccountId: parent.id,
+      accountLevel: ChartAccountLevel.SPECIFIC,
+    },
+    select: {
+      accountCode: true,
+    },
+  } satisfies Prisma.ChartAccountFindManyArgs;
+  const findManyChartAccount2 = tx.chartAccount.findMany<typeof chartAccountFindManyArgs2>;
+  const siblingCodes = await findManyChartAccount2(chartAccountFindManyArgs2);
+  const accountCode = generateNextAccountCodeFromSiblings({
+    parentCode: parent.accountCode,
+    accountLevel: ChartAccountLevel.SPECIFIC,
+    siblingCodes: siblingCodes.map((account) => account.accountCode),
+  });
+
+  const chartAccountCreateArgs3 = {
+    data: {
+      companyId: input.companyId,
+      parentAccountId: parent.id,
+      accountCode,
+      accountTitle: input.accountTitle,
+      accountLevel: ChartAccountLevel.SPECIFIC,
+      accountType: input.type === DiscountType.PURCHASES ? ChartAccountType.EXPENSE : ChartAccountType.REVENUE,
+      accountNature: input.type === DiscountType.PURCHASES ? AccountNature.CREDIT : AccountNature.DEBIT,
+      accountGroup: mergeAccountGroupTags(parent.accountGroup),
+      statementSection: parent.statementSection,
+      reportAlias: input.accountTitle,
+      description: `Generated from Discounts for ${input.accountTitle}.`,
+      isPostingAccount: true,
+      withSubsidiary: false,
+      contraAccount: true,
+      showTotal: false,
+      status: ChartAccountStatus.ACTIVE,
+      currencyCode: parent.currencyCode,
+      whoCreated: input.createdByUserId === null ? null : String(input.createdByUserId),
+    },
+  } satisfies Prisma.ChartAccountCreateArgs;
+  const createChartAccount3 = tx.chartAccount.create<typeof chartAccountCreateArgs3>;
+  return createChartAccount3(chartAccountCreateArgs3);
+}
+
+export function getGeneratedDiscountAccountTitle(type: DiscountType, name: string) {
+  return `${type === DiscountType.PURCHASES ? 'Purchase' : 'Sales'} Discount - ${name.trim()}`;
+}

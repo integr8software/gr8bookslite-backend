@@ -24,7 +24,7 @@ function getTopLevelKeys(items: readonly ModuleSystemSidebarSeedItem[]) {
 }
 
 describe('module system sidebar catalog', () => {
-  it('nests Project Maintenance under Financial Maintenance without changing availability or preference keys', () => {
+  it('nests Project Maintenance under Financial Setup without changing availability or preference keys', () => {
     const projectSystemCodes = ['BOOKS', 'ACCOUNTING_AND_INVENTORY'];
 
     for (const system of ModuleSystemCatalog) {
@@ -41,7 +41,7 @@ describe('module system sidebar catalog', () => {
       visit(system.sidebar);
 
       const includesProjects = projectSystemCodes.includes(system.code);
-      expect(projectLinks).toEqual(includesProjects ? [{ key: 'project-maintenance', parentKey: 'financial-maintenance' }] : []);
+      expect(projectLinks).toEqual(includesProjects ? [{ key: 'project-maintenance', parentKey: 'financial-setup' }] : []);
       expect(system.moduleCodes.includes('PJM')).toBe(includesProjects);
     }
   });
@@ -62,14 +62,14 @@ describe('module system sidebar catalog', () => {
   });
 
   it('limits the Accounting system to accounting reports', () => {
-    const reportSection = getSection(AccountingSidebarTemplate, 'reports');
+    const reportSection = getSection(AccountingSidebarTemplate, 'reports-and-analytics');
 
     expect(getLinkCodes(reportSection?.children ?? [])).toEqual(getLinkCodes(AccountingReportLinks));
     expect(getLinkCodes(reportSection?.children ?? [])).not.toEqual(expect.arrayContaining(getLinkCodes(TradingInventoryReportLinks)));
   });
 
   it('inherits accounting reports and adds trading and inventory reports to the combined system', () => {
-    const reportSection = getSection(AccountingAndInventorySidebarTemplate, 'reports');
+    const reportSection = getSection(AccountingAndInventorySidebarTemplate, 'reports-and-analytics');
 
     expect(getLinkCodes(reportSection?.children ?? [])).toEqual([...getLinkCodes(AccountingReportLinks), ...getLinkCodes(TradingInventoryReportLinks)]);
   });
@@ -84,7 +84,7 @@ describe('module system sidebar catalog', () => {
     const numberingOnly = ModuleCatalog.filter((module) => module.numberingOnly).map((module) => module.code);
     expect(numberingOnly).toEqual(['PCF', 'RFF', 'PCCS', 'RFCS']);
     expect(ModuleCatalog.find((module) => module.code === 'PRCS')?.type).toEqual(['transaction']);
-    // The removed PRFM fund master stays gone; the 2026-11-27 Fund Maintenance module (FUND) replaces it.
+    // The removed PRFM fund master stays gone; the 2026-11-27 Funds module (FUND) replaces it.
     expect(ModuleCatalog.some((module) => module.code === 'PRFM')).toBe(false);
     for (const system of ModuleSystemCatalog) {
       for (const code of numberingOnly) expect(system.moduleCodes).not.toEqual(expect.arrayContaining([code]));
@@ -92,7 +92,7 @@ describe('module system sidebar catalog', () => {
     }
   });
 
-  it('lists Fund Maintenance in the accounting financial maintenance sidebar', () => {
+  it('lists Funds in the accounting financial maintenance sidebar', () => {
     const accounting = ModuleSystemCatalog.find((system) => collectModuleCodes(system.sidebar).includes('PCV'));
     expect(accounting?.moduleCodes).toEqual(expect.arrayContaining(['FUND']));
     expect(collectModuleCodes(accounting!.sidebar)).toContain('FUND');

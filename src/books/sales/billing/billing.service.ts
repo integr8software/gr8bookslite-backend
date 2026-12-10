@@ -28,7 +28,7 @@ import {
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
   suggestTransactionNumberForCompanyBranch,
-} from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+} from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreateBillingDto } from './dto/create-billing.dto';
 import { GetBillingListQueryDto } from './dto/get-billing-list-query.dto';
 import { BillingDetailDto } from './dto/billing-detail.dto';

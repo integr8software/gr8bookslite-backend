@@ -3,15 +3,15 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import type { CoreLookupService } from '../../../core/access/core-lookup.service';
-import { resolveTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+import { resolveTransactionNumberForCompanyBranch } from '../transaction-number-sequences/transaction-number-sequence.helper';
 import { ApprovalRulePayload } from './mappers/approval-workflow.mapper';
 import { ApprovalManagementService, getExistingOfficialPurchaseNumber } from './approval-management.service';
-import { CashAdvanceSettingsService } from '../../cash-disbursement/cash-advance/settings/cash-advance-settings.service';
+import { CashAdvanceSettingsService } from '../../cash-disbursements/cash-advance/settings/cash-advance-settings.service';
 import type { RealtimeService } from '../../../core/realtime/realtime.service';
-import type { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
+import type { CashAdvanceSettlementService } from '../../cash-disbursements/cash-advance/cash-advance-settlement.service';
 
-jest.mock('../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper', () => ({
-  ...jest.requireActual('../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper'),
+jest.mock('../transaction-number-sequences/transaction-number-sequence.helper', () => ({
+  ...jest.requireActual('../transaction-number-sequences/transaction-number-sequence.helper'),
   resolveTransactionNumberForCompanyBranch: jest.fn(),
 }));
 

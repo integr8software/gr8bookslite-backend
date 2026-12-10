@@ -48,7 +48,7 @@ export class AiAssistantTransactionPrefillDto {
   sourceReferenceNo?: string;
 }
 
-export class AiAssistantTermsMaintenancePrefillDto {
+export class AiAssistantPaymentTermsPrefillDto {
   @ApiPropertyOptional()
   name?: string;
 
@@ -110,9 +110,9 @@ export class AiAssistantOpenFormActionDto {
   prefill?: AiAssistantPurchaseRequestPrefillDto | AiAssistantTransactionPrefillDto;
 }
 
-export class AiAssistantTermsMaintenanceActionDto {
-  @ApiProperty({ enum: ['terms_maintenance'] })
-  type: 'terms_maintenance';
+export class AiAssistantPaymentTermsActionDto {
+  @ApiProperty({ enum: ['payment_terms'] })
+  type: 'payment_terms';
 
   @ApiProperty({ enum: ['TM'] })
   moduleCode: 'TM';
@@ -129,8 +129,8 @@ export class AiAssistantTermsMaintenanceActionDto {
   @ApiPropertyOptional({ enum: ['Active', 'Inactive'] })
   status?: 'Active' | 'Inactive';
 
-  @ApiPropertyOptional({ type: AiAssistantTermsMaintenancePrefillDto })
-  prefill?: AiAssistantTermsMaintenancePrefillDto;
+  @ApiPropertyOptional({ type: AiAssistantPaymentTermsPrefillDto })
+  prefill?: AiAssistantPaymentTermsPrefillDto;
 
   @ApiPropertyOptional()
   targetTermName?: string;
@@ -140,13 +140,13 @@ export type AiAssistantActionDto =
   | AiAssistantModuleCommandActionDto
   | AiAssistantNavigateActionDto
   | AiAssistantOpenFormActionDto
-  | AiAssistantTermsMaintenanceActionDto;
+  | AiAssistantPaymentTermsActionDto;
 
 const AiAssistantActionOneOfSchemas = [
   { $ref: getSchemaPath(AiAssistantModuleCommandActionDto) },
   { $ref: getSchemaPath(AiAssistantNavigateActionDto) },
   { $ref: getSchemaPath(AiAssistantOpenFormActionDto) },
-  { $ref: getSchemaPath(AiAssistantTermsMaintenanceActionDto) },
+  { $ref: getSchemaPath(AiAssistantPaymentTermsActionDto) },
 ];
 
 @ApiExtraModels(
@@ -155,7 +155,7 @@ const AiAssistantActionOneOfSchemas = [
   AiAssistantOpenFormActionDto,
   AiAssistantPurchaseRequestPrefillDto,
   AiAssistantTransactionPrefillDto,
-  AiAssistantTermsMaintenanceActionDto,
+  AiAssistantPaymentTermsActionDto,
 )
 export class AiAssistantChatResponseDto {
   @ApiProperty()

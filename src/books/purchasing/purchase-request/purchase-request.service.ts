@@ -17,8 +17,8 @@ import { parsePositiveBigIntId, parseOptionalPositiveBigIntId } from '../../../c
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
-import { generateTemporaryTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
-import { EmployeePartyLookupService } from '../../maintenance/party-maintenance/lookups/employee-party-lookup.service';
+import { generateTemporaryTransactionNumberForCompanyBranch } from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+import { EmployeePartyLookupService } from '../../parties/lookups/employee-party-lookup.service';
 import { PurchaseRequestSettingsService } from './settings/purchase-request-settings.service';
 import { CreatePurchaseRequestDto } from './dto/create-purchase-request.dto';
 import { GetPurchaseRequestListQueryDto } from './dto/get-purchase-request-list-query.dto';

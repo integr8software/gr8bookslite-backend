@@ -1,4 +1,4 @@
-import { seedCompanyUnitOfMeasurementDefaults } from '../../src/books/maintenance/unit-of-measurement/seed/unit-of-measurement.seed';
+import { seedCompanyUnitOfMeasurementDefaults } from '../../src/books/item-management/unit-of-measurement/seed/unit-of-measurement.seed';
 import { corePrisma, booksPrisma } from '../../prisma/seeds/prismaClient';
 import { runSeedTask } from '../../prisma/scripts/runSeedTask';
 

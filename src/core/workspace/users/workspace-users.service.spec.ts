@@ -212,7 +212,7 @@ describe('WorkspaceUsersService', () => {
     expect(tx.party.create).not.toHaveBeenCalled();
   });
 
-  it('applies the Party Maintenance employee defaults to a new user party', async () => {
+  it('applies the Parties employee defaults to a new user party', async () => {
     const { service, tx } = createService();
     tx.chartAccount.findMany.mockResolvedValue([
       { id: 81n, accountCode: '1010103004', accountGroup: null },

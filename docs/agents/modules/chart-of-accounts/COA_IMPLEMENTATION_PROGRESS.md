@@ -27,7 +27,7 @@ Added migrations:
 Added NestJS module:
 
 ```text
-src/books/maintenance/chart-of-accounts/
+src/books/financial-setup/chart-of-accounts/
   chart-of-accounts.module.ts
   chart-of-accounts.controller.ts
   chart-of-accounts.service.ts
@@ -49,13 +49,13 @@ src/app.module.ts
 Implemented endpoints:
 
 ```http
-GET /api/v1/maintenance/chart-of-accounts
-GET /api/v1/maintenance/chart-of-accounts/tree
-GET /api/v1/maintenance/chart-of-accounts/next-code
-GET /api/v1/maintenance/chart-of-accounts/:id
-POST /api/v1/maintenance/chart-of-accounts
-PATCH /api/v1/maintenance/chart-of-accounts/:id
-PATCH /api/v1/maintenance/chart-of-accounts/:id/status
+GET /api/v1/financial-setup/chart-of-accounts
+GET /api/v1/financial-setup/chart-of-accounts/tree
+GET /api/v1/financial-setup/chart-of-accounts/next-code
+GET /api/v1/financial-setup/chart-of-accounts/:id
+POST /api/v1/financial-setup/chart-of-accounts
+PATCH /api/v1/financial-setup/chart-of-accounts/:id
+PATCH /api/v1/financial-setup/chart-of-accounts/:id/status
 ```
 
 ## Backend Rules Implemented
@@ -75,7 +75,7 @@ PATCH /api/v1/maintenance/chart-of-accounts/:id/status
 Implemented utility:
 
 ```text
-src/books/maintenance/chart-of-accounts/utils/chart-account-code.util.ts
+src/books/financial-setup/chart-of-accounts/utils/chart-account-code.util.ts
 ```
 
 Covered levels:
@@ -102,22 +102,22 @@ Examples supported:
 
 Removed old COA mock data:
 
-- Deleted `ChartsOfAccountsMockData.ts`
-- Deleted unused frontend `ChartsOfAccountsCodeGenerator.ts`
+- Deleted `ChartOfAccountsMockData.ts`
+- Deleted unused frontend `ChartOfAccountsCodeGenerator.ts`
 - Removed `MockChartAccounts` usage from the hook
 
 Added live API service:
 
 ```text
-app/src/services/modules/maintenance/financial-management/charts-of-accounts/
-  ChartsOfAccountsApi.ts
-  ChartsOfAccountsQueryKeys.ts
+app/src/services/modules/maintenance/financial-management/chart-of-accounts/
+  ChartOfAccountsApi.ts
+  ChartOfAccountsQueryKeys.ts
 ```
 
 Updated hook:
 
 ```text
-app/src/hooks/modules/maintenance/financial-management/charts-of-accounts/useChartsOfAccounts.ts
+app/src/hooks/modules/maintenance/financial-management/chart-of-accounts/useChartOfAccounts.ts
 ```
 
 The frontend now:

@@ -483,7 +483,7 @@ Keep descriptive.
 Example:
 
 ```
-cash-disbursement
+cash-disbursements
 accounts-payable
 general-ledger
 ```

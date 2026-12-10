@@ -49,13 +49,13 @@ type PermissionCatalogSection = {
   submodules: PermissionCatalogLeaf[];
 };
 
-const LegacyPettyCashReplenishmentPermissionCode = 'cash-disbursement-petty-cash-replenishment';
-const LegacyPettyCashFundReplenishmentPermissionCode = 'cash-disbursement-petty-cash-fund-replenishment';
+const LegacyPettyCashReplenishmentPermissionCode = 'cash-disbursements-petty-cash-replenishment';
+const LegacyPettyCashFundReplenishmentPermissionCode = 'cash-disbursements-petty-cash-fund-replenishment';
 const PettyCashReplenishmentPermissionCode = 'PCR';
 const LegacyPettyCashAdvanceReplenishmentShortPermissionCode = 'PCAR';
 const RevolvingFundReplenishmentPermissionCode = 'RFR';
 const AccountsPayableVoucherPermissionCode = 'APV';
-const LegacyPettyCashAdvanceReplenishmentPermissionCode = 'cash-disbursement-petty-cash-advance-replenishment';
+const LegacyPettyCashAdvanceReplenishmentPermissionCode = 'cash-disbursements-petty-cash-advance-replenishment';
 const LegacyAccountsPayableVoucherPermissionCode = 'accounts-payable-accounts-payable-voucher';
 
 @Injectable()

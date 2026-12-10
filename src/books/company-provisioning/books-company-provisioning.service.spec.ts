@@ -1,21 +1,20 @@
 import { BooksCompanyProvisioningService } from './books-company-provisioning.service';
-import * as bankSeeds from '../maintenance/bank-masterfile/seed/bank-masterfile.seed';
-import * as cashAdvanceTypeSeeds from '../maintenance/cash-advance-type/seed/cash-advance-type.seed';
-import * as chartSeeds from '../maintenance/chart-of-accounts/seed/chart-of-accounts.seed';
-import * as collectionSeeds from '../maintenance/collection-type/seed/collection-types.seed';
-import * as creditDebitSeeds from '../maintenance/credit-debit-maintenance/seed/credit-debit-maintenance.seed';
-import * as disbursementSeeds from '../maintenance/disbursement-type/seed/disbursement-types.seed';
-import * as discountSeeds from '../maintenance/discount-maintenance/seed/discount-maintenance.seed';
-import * as categorySeeds from '../maintenance/item-category/seed/item-category.seed';
-import * as variationSeeds from '../maintenance/item-variations/seed/item-variations.seed';
-import * as paymentSeeds from '../maintenance/payment-type-maintenance/seed/payment-type-maintenance.seed';
-import * as responsibilitySeeds from '../maintenance/responsibility-center/seed/responsibility-center.seed';
-import * as serviceSeeds from '../maintenance/services-maintenance/seed/services-maintenance.seed';
-import * as termsSeeds from '../maintenance/terms-maintenance/seed/terms-maintenance.seed';
-import * as unitSeeds from '../maintenance/unit-of-measurement/seed/unit-of-measurement.seed';
-import * as warehouseSeeds from '../maintenance/warehouse-maintenance/seed/warehouse-maintenance.seed';
-import * as companyPartySeed from '../maintenance/party-maintenance/seed/company-party.seed';
-import * as userPartySeed from '../maintenance/party-maintenance/seed/user-party.seed';
+import * as cashAdvanceTypeSeeds from '../financial-setup/cash-advance-types/seed/cash-advance-type.seed';
+import * as chartSeeds from '../financial-setup/chart-of-accounts/seed/chart-of-accounts.seed';
+import * as collectionSeeds from '../financial-setup/collection-types/seed/collection-types.seed';
+import * as creditDebitSeeds from '../financial-setup/credit-debit-types/seed/credit-debit-types.seed';
+import * as disbursementSeeds from '../financial-setup/disbursement-types/seed/disbursement-types.seed';
+import * as discountSeeds from '../financial-setup/discounts/seed/discounts.seed';
+import * as categorySeeds from '../item-management/item-category/seed/item-category.seed';
+import * as variationSeeds from '../item-management/item-variations/seed/item-variations.seed';
+import * as paymentSeeds from '../financial-setup/payment-methods/seed/payment-methods.seed';
+import * as responsibilitySeeds from '../financial-setup/responsibility-centers/seed/responsibility-center.seed';
+import * as serviceSeeds from '../financial-setup/services/seed/services.seed';
+import * as termsSeeds from '../financial-setup/payment-terms/seed/payment-terms.seed';
+import * as unitSeeds from '../item-management/unit-of-measurement/seed/unit-of-measurement.seed';
+import * as warehouseSeeds from '../warehouse-management/warehouses/seed/warehouse-maintenance.seed';
+import * as companyPartySeed from '../parties/seed/company-party.seed';
+import * as userPartySeed from '../parties/seed/user-party.seed';
 
 describe('BooksCompanyProvisioningService', () => {
   const service = new BooksCompanyProvisioningService();
@@ -35,21 +34,20 @@ describe('BooksCompanyProvisioningService', () => {
 
   const operations = [
     [companyPartySeed, 'syncCompanyParty', 'company-party'],
-    [termsSeeds, 'seedCompanyTermsMaintenanceDefaults', 'terms'],
+    [termsSeeds, 'seedCompanyPaymentTermsDefaults', 'terms'],
     [variationSeeds, 'seedCompanyItemVariationDefaults', 'item-variations'],
     [unitSeeds, 'seedCompanyUnitOfMeasurementDefaults', 'units'],
-    [paymentSeeds, 'seedCompanyPaymentTypeMaintenanceDefaults', 'payment-types'],
+    [paymentSeeds, 'seedCompanyPaymentMethodsDefaults', 'payment-types'],
     [chartSeeds, 'seedCompanyChartAccountDefaults', 'chart-of-accounts'],
-    [serviceSeeds, 'seedCompanyServicesMaintenanceDefaults', 'services'],
-    [creditDebitSeeds, 'seedCompanyCreditDebitMaintenanceDefaults', 'credit-debit'],
+    [serviceSeeds, 'seedCompanyServicesDefaults', 'services'],
+    [creditDebitSeeds, 'seedCompanyCreditDebitTypesDefaults', 'credit-debit'],
     [disbursementSeeds, 'seedCompanyDisbursementTypes', 'disbursement-types'],
     [cashAdvanceTypeSeeds, 'seedCompanyCashAdvanceTypeDefaults', 'cash-advance-types'],
     [userPartySeed, 'ensureUserParty', 'user-party'],
     [collectionSeeds, 'seedCompanyCollectionTypes', 'collection-types'],
     [categorySeeds, 'seedCompanyItemCategoryDefaults', 'item-categories'],
-    [discountSeeds, 'seedCompanyDiscountMaintenanceDefaults', 'discounts'],
+    [discountSeeds, 'seedCompanyDiscountsDefaults', 'discounts'],
     [responsibilitySeeds, 'seedCompanyResponsibilityCenterDefaults', 'responsibility-centers'],
-    [bankSeeds, 'seedCompanyBankAccountDefaults', 'banks'],
     [warehouseSeeds, 'seedCompanyWarehouseMaintenanceDefaults', 'warehouses'],
   ] as const;
 

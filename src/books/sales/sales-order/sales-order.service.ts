@@ -9,8 +9,8 @@ import { getApprovalHistory, getAuditTrail, writeModuleAuditEvent } from '../../
 import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
-import { ApprovalManagementService } from '../../../books/system-administration/approval-management/approval-management.service';
-import { generateTemporaryTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+import { ApprovalManagementService } from '../../system-administration/approval-management/approval-management.service';
+import { generateTemporaryTransactionNumberForCompanyBranch } from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { SaveSalesOrderDto } from './dto/save-sales-order.dto';
 import { resolveQuotationOrder } from './sales-order-quotation';
 import { receiptLinesForSalesOrder, receiptsForSalesOrderWhere } from '../../inventory/delivery-receipt/delivery-receipt-sales-order-balance';
@@ -323,7 +323,7 @@ export class SalesOrderService {
           })
         : null;
       if (discountMaintenanceId && !maintenanceDiscount) {
-        throw new BadRequestException('Select a valid Sales discount from Discount Maintenance.');
+        throw new BadRequestException('Select a valid Sales discount from Discounts.');
       }
 
       const quantity = toNonNegativeNumber(item.quantity, 'Quantity');

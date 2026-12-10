@@ -84,7 +84,7 @@ Frontend:
 * `app/src/services/ocr/mappers/PurchaseRequestOcrMapper.ts` and its test
 * `app/src/services/ocr/mappers/PurchaseOrderOcrMapper.ts` and its test
 * `app/src/types/modules/accounts-payable/accounts-payable-voucher/AccountsPayableVoucherTypes.ts`
-* `app/src/types/modules/cash-disbursement/cash-voucher/CashVoucherTypes.ts`
+* `app/src/types/modules/cash-disbursements/cash-voucher/CashVoucherTypes.ts`
 
 `load-esm` is used with the ESM-only `file-type` package, following Nest's CommonJS interoperability pattern. No AWS credentials, provider settings, or deployment files were changed.
 

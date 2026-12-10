@@ -26,7 +26,7 @@ company accounting currency.
   active company's base currency instead of always targeting PHP.
 - The APV currency dropdown includes the company's base currency when it is not
   part of the legacy local option list.
-- Bank Masterfile/Chart of Accounts linked-pair validation now compares foreign
+- Bank Accounts/Chart of Accounts linked-pair validation now compares foreign
   currency exchange-rate requirements with the company's configured base
   currency instead of a hardcoded `PHP` value. A bank account in the company's
   base currency does not require an exchange rate; a different bank currency
@@ -36,7 +36,7 @@ company accounting currency.
 
 An audit found that APV is currently the only completed backend transaction module
 that persists a transaction header, detail, and journal currency plus exchange
-rate. Bank Masterfile/Chart of Accounts synchronization is also a company-scoped
+rate. Bank Accounts/Chart of Accounts synchronization is also a company-scoped
 accounting validation path and is now base-currency aware. Other currency
 references belong to billing, onboarding plan pricing, or frontend transaction
 work that does not yet have an equivalent backend persistence flow. They should

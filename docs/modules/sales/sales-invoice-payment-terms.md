@@ -17,7 +17,7 @@ Implemented 2026-11-23.
 
 ## Due date
 
-- `due_date` = `invoiceDate` + matched term, computed on create and update by `calculateTermDueDate` (`src/books/maintenance/terms-maintenance/terms-due-date.util.ts`). Example: 17 Nov 2026 + 120 Days = 17 Mar 2027.
+- `due_date` = `invoiceDate` + matched term, computed on create and update by `calculateTermDueDate` (`src/books/financial-setup/payment-terms/terms-due-date.util.ts`). Example: 17 Nov 2026 + 120 Days = 17 Mar 2027.
 - DAY adds calendar days. MONTH and YEAR keep the day of month and clamp to the month end.
 - No matched term (blank or unknown name): the submitted `dueDate` is saved.
 
@@ -33,14 +33,14 @@ Implemented 2026-11-23.
 - SI module settings `allowManualDiscounts` (default `false`) and `maxLineDiscountPercent` (default `0` = no limit).
 - `SalesInvoiceService.assertDiscountsAllowed` (create/update):
   - Over the max: "Discount on <item> exceeds the maximum line discount of N%."
-  - Manual off, and the line has no matching active Sales discount (`discounts`, by `discountMaintenanceId`, value and type checked): "<item> has a manual discount; choose a discount from Discount Maintenance."
+  - Manual off, and the line has no matching active Sales discount (`discounts`, by `discountMaintenanceId`, value and type checked): "<item> has a manual discount; choose a discount from Discounts."
   - Lines copied from a DR (`sourceDeliveryReceiptLineId`) skip the manual rule. Lines unchanged from the saved invoice are accepted.
 
 ## CWT receivable account
 
 - Tax Maintenance role `CREDITABLE_WITHHOLDING_TAX_ACCOUNT` (module `TXM`) maps to **1010104008 Creditable Withholding Tax (ASSET)**, not 2010002001 (LIABILITY). Sales CWT withheld by customers is a receivable.
 - New companies: `chart-of-accounts-system-groups.seed.ts`. Existing companies: migration `20261123120000_cwt_receivable_account` repoints the mapping where it still used 2010002001 and moves the "Tax Creditable Withholding Tax Account" group tag. Posted journal entries are not changed.
-- Test: `src/books/maintenance/chart-of-accounts/seed/chart-of-accounts-system-groups.seed.spec.ts`.
+- Test: `src/books/financial-setup/chart-of-accounts/seed/chart-of-accounts-system-groups.seed.spec.ts`.
 
 ## Settings API
 

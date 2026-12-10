@@ -1,4 +1,4 @@
-import { seedCompanyResponsibilityCenterDefaults } from '../../src/books/maintenance/responsibility-center/seed/responsibility-center.seed';
+import { seedCompanyResponsibilityCenterDefaults } from '../../src/books/financial-setup/responsibility-centers/seed/responsibility-center.seed';
 import { corePrisma, booksPrisma } from '../../prisma/seeds/prismaClient';
 import { runSeedTask } from '../../prisma/scripts/runSeedTask';
 
