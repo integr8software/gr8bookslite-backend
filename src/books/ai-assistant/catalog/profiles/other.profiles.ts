@@ -24,7 +24,7 @@ export const OtherProfiles = defineAiModuleProfiles([
   },
   {
     moduleCode: 'PJM',
-    name: 'Project Maintenance',
+    name: 'Projects',
     area: 'Project Maintenance',
     aliases: ['project maintenance', 'projects', 'project master'],
     summary: 'Maintains company projects, codes, and associated project references.',
