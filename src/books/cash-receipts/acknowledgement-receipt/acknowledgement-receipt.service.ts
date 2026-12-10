@@ -35,6 +35,7 @@ import { resolveReceiptNo } from '../official-receipt/receipt-number.util';
 import { isFundReceiptLinked, resolveFundReceiptLink } from '../official-receipt/fund-receipt-link';
 import { FundLifecycleSyncService } from '../../financial-setup/funds/services/fund-lifecycle-sync.service';
 import { resolveReceiptServiceInvoiceId } from '../official-receipt/receipt-source-link.util';
+import { assertSalesInvoiceReceiptCollection } from '../sales-invoice-receipt-guard';
 import {
   findTransactionNumberForCompanyBranch,
   lockNumberSequence,
@@ -315,6 +316,7 @@ export class AcknowledgementReceiptService {
 
         await this.fundLifecycle?.checkFundDocumentLink(tx, 'AR', created.id, { isSubmission: false });
         const saved = await tx.acknowledgementReceipt.findUniqueOrThrow({ where: { id: created.id }, include: AcknowledgementReceiptInclude });
+        await assertSalesInvoiceReceiptCollection(tx, { companyId, branchUnitId: saved.branchUnitId, kind: 'AR', receiptId: saved.id, details: saved.details });
         await this.recordReceiptAudit(user, companyId, saved, 'CREATE');
         return (await this.attachJournalEntries([saved], tx))[0];
       }, MaintenanceTransactionOptions);
@@ -445,6 +447,7 @@ export class AcknowledgementReceiptService {
 
         await this.fundLifecycle?.checkFundDocumentLink(tx, 'AR', acknowledgementReceiptId, { isSubmission: false });
         const saved = await tx.acknowledgementReceipt.findUniqueOrThrow({ where: { id: acknowledgementReceiptId }, include: AcknowledgementReceiptInclude });
+        await assertSalesInvoiceReceiptCollection(tx, { companyId, branchUnitId: saved.branchUnitId, kind: 'AR', receiptId: saved.id, details: saved.details });
         await this.recordReceiptAudit(user, companyId, saved, 'UPDATE');
         return (await this.attachJournalEntries([saved], tx))[0];
       }, MaintenanceTransactionOptions);
@@ -1308,8 +1311,14 @@ export class AcknowledgementReceiptService {
   /** Submitting For Approval follows the approval rule matching the receipt journal total (direct posts have their own guard). */
   private async resolveSubmissionStatus(companyId: number, requestedStatus: AcknowledgementReceiptStatus, amount: Prisma.Decimal.Value) {
     if (requestedStatus !== AcknowledgementReceiptStatus.FOR_APPROVAL) return requestedStatus;
+    // Every submitted receipt needs approval: it never posts on save. Without an approver it would sit unapprovable, so block it.
     const { path } = await resolveSubmissionApproval(this.prisma, companyId, AcknowledgementReceiptModuleCode, amount);
-    return path.length ? AcknowledgementReceiptStatus.FOR_APPROVAL : AcknowledgementReceiptStatus.POSTED;
+    if (!path.length) {
+      throw new BadRequestException(
+        'Set up an approval rule or approver for Acknowledgement Receipt (AR) in Approval Management before submitting it. Save it as a draft for now.',
+      );
+    }
+    return AcknowledgementReceiptStatus.FOR_APPROVAL;
   }
 
   private recordReceiptAudit(user: AuthUser, companyId: number, record: { id: bigint; transactionNo: string; status: string }, action: string) {

@@ -12,6 +12,7 @@ import { canAccessModuleAction } from '../../../../common/utils/module-permissio
 import { cleanOptional } from '../../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 import { salesInvoiceCwtAmount } from '../collection-receipt-invoice-balance';
+import { findSalesInvoiceOtherReceiptCollections } from '../../sales-invoice-other-receipts';
 import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import type { CollectionReceiptCopyFromCandidatesResponseDto } from './dto/collection-receipt-copy-from-candidate.dto';
 import type { CollectionReceiptBillingSource } from './dto/get-collection-receipt-copy-from-candidates-query.dto';
@@ -302,6 +303,16 @@ export class CollectionReceiptCopySourceService {
           collectedByInvoice.set(detail.referenceNo, (collectedByInvoice.get(detail.referenceNo) ?? 0) + Number(detail.grossAmount));
         }
       }
+      // Official, Acknowledgement and Provisional Receipts collect from the same Sales Invoice balance.
+      const otherReceipts = records.length
+        ? await findSalesInvoiceOtherReceiptCollections(
+            this.prisma,
+            companyId,
+            branchUnitId,
+            records.map((record) => record.transactionNo),
+          )
+        : new Map<string, number>();
+      for (const [invoiceNo, amount] of otherReceipts) collectedByInvoice.set(invoiceNo, (collectedByInvoice.get(invoiceNo) ?? 0) + amount);
       const openCandidates = records
         .map((record) => {
           const values =

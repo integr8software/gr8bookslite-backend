@@ -267,6 +267,15 @@ describe('AcknowledgementReceiptService save submission and audit', () => {
     };
     jest.spyOn(internals, 'attachJournalEntries').mockImplementation(async (rows) => rows);
     jest.spyOn(internals, 'mapReceiptsWithAuditUsers').mockImplementation(async (rows) => rows);
+    if (!hasWorkflow) {
+      // A receipt never posts on save: without an approver the submission is blocked, not posted.
+      await expect(
+        service.updateStatus({ id: 2, companyId: 12, permissions: ['AR:update'] } as AuthUser, '18', { status: AcknowledgementReceiptStatus.FOR_APPROVAL }),
+      ).rejects.toThrow('Set up an approval rule or approver for Acknowledgement Receipt (AR)');
+      expect(update).not.toHaveBeenCalled();
+      expect(updateMany).not.toHaveBeenCalled();
+      return;
+    }
     const result = await service.updateStatus({ id: 2, companyId: 12, permissions: ['AR:update'] } as AuthUser, '18', {
       status: AcknowledgementReceiptStatus.FOR_APPROVAL,
     });

@@ -1,8 +1,13 @@
 import { BadRequestException } from '@nestjs/common';
 import { BillingInvoiceStatus, CollectionReceiptStatus, Prisma } from '#gr8neo/prisma/books';
+import { findSalesInvoiceOtherReceiptCollections } from '../sales-invoice-other-receipts';
 
-function receivableAmount(invoice: { formValues: Prisma.JsonValue; grossAmount: Prisma.Decimal }) {
-  const values = invoice.formValues;
+/** Sales Invoice statuses a receipt (CR, OR, AR or PR) can collect. */
+export const CollectibleSalesInvoiceStatuses = ['Approved', 'Posted'];
+
+/** The receivable line of a Sales Invoice's accounting entries: the account a receipt credits. */
+export function salesInvoiceReceivableEntry(formValues: Prisma.JsonValue) {
+  const values = formValues;
   const entries = values && typeof values === 'object' && !Array.isArray(values) && Array.isArray(values.accountEntries) ? values.accountEntries : [];
   const receivable =
     entries.find((entry) => entry && typeof entry === 'object' && !Array.isArray(entry) && entry.id === 'accounts-receivable') ??
@@ -14,6 +19,12 @@ function receivableAmount(invoice: { formValues: Prisma.JsonValue; grossAmount: 
         typeof entry.accountTitle === 'string' &&
         /^accounts (?:receivable|payable)\b/i.test(entry.accountTitle),
     );
+  return receivable && typeof receivable === 'object' && !Array.isArray(receivable) ? receivable : null;
+}
+
+/** Amount a Sales Invoice leaves to collect: its receivable entry, or the gross amount when there is none. */
+export function receivableAmount(invoice: { formValues: Prisma.JsonValue; grossAmount: Prisma.Decimal }) {
+  const receivable = salesInvoiceReceivableEntry(invoice.formValues);
   if (receivable && typeof receivable === 'object' && !Array.isArray(receivable)) {
     const debitValue = receivable.debit;
     const creditValue = receivable.credit;
@@ -59,7 +70,13 @@ export async function assertCollectionReceiptInvoiceBalance(db: Prisma.Transacti
   const references = [...new Set(currentDetails.map((detail) => detail.referenceNo).filter((value): value is string => !!value))];
   if (!references.length) return;
   const invoices = await db.salesInvoice.findMany({
-    where: { companyId, branchUnitId: receipt.branchUnitId, deletedAt: null, status: { in: ['Approved', 'Posted'] }, transactionNo: { in: references } },
+    where: {
+      companyId,
+      branchUnitId: receipt.branchUnitId,
+      deletedAt: null,
+      status: { in: CollectibleSalesInvoiceStatuses },
+      transactionNo: { in: references },
+    },
     select: { id: true, transactionNo: true, formValues: true, grossAmount: true },
     orderBy: { id: 'asc' },
   });
@@ -98,12 +115,23 @@ export async function assertCollectionReceiptInvoiceBalance(db: Prisma.Transacti
     },
     select: { details: { select: { referenceNo: true, grossAmount: true } } },
   });
+  // Official, Acknowledgement and Provisional Receipts share the Sales Invoice balance with Collection Receipts.
+  const otherReceipts = await findSalesInvoiceOtherReceiptCollections(
+    db,
+    companyId,
+    receipt.branchUnitId,
+    invoices.map((invoice) => invoice.transactionNo),
+  );
   const collectedFor = (transactionNo: string) =>
     [...posted.flatMap((other) => other.details), ...currentDetails]
       .filter((detail) => detail.referenceNo === transactionNo)
       .reduce((sum, detail) => sum.plus(detail.grossAmount), new Prisma.Decimal(0));
   for (const invoice of invoices) {
-    if (collectedFor(invoice.transactionNo).gt(receivableAmount(invoice))) {
+    if (
+      collectedFor(invoice.transactionNo)
+        .plus(otherReceipts.get(invoice.transactionNo) ?? 0)
+        .gt(receivableAmount(invoice))
+    ) {
       throw new BadRequestException(`Collection exceeds the unpaid balance of Sales Invoice ${invoice.transactionNo}.`);
     }
   }
