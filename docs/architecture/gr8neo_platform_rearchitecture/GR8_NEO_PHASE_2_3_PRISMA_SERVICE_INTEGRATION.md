@@ -142,26 +142,26 @@ All 88 files below currently reference PrismaService or legacy TransactionClient
 | `src/books/accounts-payable/accounts-payable-voucher/accounts-payable-voucher.service.ts:32` | AccountsPayableVoucher, AccountsPayableVoucherDetails, ChartAccount, JournalEntryHeader, Party, PurchaseOrder, ResponsibilityCenter, Term | AuditLog, CompanyUnit, Membership |
 | `src/books/accounts-payable/accounts-payable-voucher/copy-from/accounts-payable-voucher-copy-source.service.ts:13` | AccountsPayableVoucher, CashVoucherSourceAllocation, DisbursementVoucherSourceAllocation | None identified in direct calls |
 | `src/books/accounts-payable/accounts-payable-voucher/services/accounts-payable-voucher-lookup.service.ts:7` | ChartAccount, DefaultAccount, Party, ResponsibilityCenter, Term | None identified in direct calls |
-| `src/books/cash-disbursement/advances-to-suppliers/advances-to-suppliers.service.ts:22` | AdvancesToSupplier, ApprovalRule, CashVoucherDetail, ChartAccount, DefaultAccount, DisbursementVoucherDetail, Party, ProjectMaintenance, PurchaseOrder, ResponsibilityCenter | CompanyUnit |
-| `src/books/cash-disbursement/advances-to-suppliers/copy-from/advance-to-supplier-copy-source.service.ts:10` | AdvancesToSupplier, CashVoucherDetail, DisbursementVoucherDetail | None identified in direct calls |
-| `src/books/cash-disbursement/cash-advance/cash-advance-settlement.service.ts:18` | AcknowledgementReceipt, CashAdvance, CashAdvanceDetail, CashAdvanceLiquidationBatch, CashAdvanceLiquidationLine, CashAdvanceSettlementDocument, CashVoucher, ChartAccount, DisbursementVoucher, JournalEntryHeader | AuditLog |
-| `src/books/cash-disbursement/cash-advance/cash-advance.service.ts:14` | ApprovalRule, CashAdvance, CashAdvanceDetail, CashVoucherDetail, ChartAccount, DefaultAccount, DisbursementVoucherDetail, Party, ProjectMaintenance, ResponsibilityCenter | AuditLog, CompanyUnit |
-| `src/books/cash-disbursement/cash-advance/copy-from/cash-advance-copy-source.service.ts:13` | CashAdvanceDetail, CashVoucherDetail, DisbursementVoucherDetail | None identified in direct calls |
-| `src/books/cash-disbursement/cash-voucher/cash-voucher.service.ts:28` | ApprovalRule, CashVoucher, CashVoucherDetail, CashVoucherSourceAllocation, ChartAccount, CompanyAccountMapping, DefaultAccount, JournalEntryHeader, Party, ProjectMaintenance, ResponsibilityCenter, ServiceMaintenance | CompanyUnit, Membership |
-| `src/books/cash-disbursement/count-sheet/count-sheet.service.ts:11` | BankAccount, PettyCashCountCheck, PettyCashCountDenomination, PettyCashCountSheet, PettyCashCountVoucher, PettyCashVoucher, RevolvingFund | CompanyUnit, User |
-| `src/books/cash-disbursement/disbursement-voucher/disbursement-voucher.service.ts:29` | ApprovalRule, ChartAccount, DefaultAccount, DisbursementVoucher, DisbursementVoucherDetail, DisbursementVoucherSourceAllocation, JournalEntryHeader, Party, ProjectMaintenance, ResponsibilityCenter, ServiceMaintenance | CompanyUnit, Membership |
-| `src/books/cash-disbursement/petty-cash-replenishment/copy-from/petty-cash-replenishment-copy-source.service.ts:12` | CashVoucherDetail, DisbursementVoucherDetail, PettyCashReplenishment | None identified in direct calls |
-| `src/books/cash-disbursement/petty-cash-replenishment/petty-cash-replenishment.service.ts:26` | ApprovalRule, CashVoucherDetail, DefaultAccount, DisbursementVoucherDetail, Party, PettyCashReplenishment, PettyCashReplenishmentDetail, PettyCashVoucher, ProjectMaintenance, ResponsibilityCenter | AuditLog, CompanyUnit |
-| `src/books/cash-disbursement/petty-cash-voucher/petty-cash-voucher.service.ts:24` | ApprovalRule, DefaultAccount, Party, PettyCashReplenishmentDetail, PettyCashVoucher, PettyCashVoucherDetail, ProjectMaintenance, ResponsibilityCenter | AuditLog, CompanyUnit |
-| `src/books/cash-disbursement/request-for-payment/request-for-payment.service.ts:12` | ApprovalRule, ProjectMaintenance, RequestForPayment, RequestForPaymentDetail | CompanyUnit |
-| `src/books/cash-disbursement/revolving-fund/revolving-fund.service.ts:33` | ApprovalRule, DefaultAccount, Party, ProjectMaintenance, ResponsibilityCenter, RevolvingFund, RevolvingFundDetail, RevolvingFundReplenishmentDetail | CompanyUnit |
-| `src/books/cash-disbursement/revolving-fund-replenishment/copy-from/revolving-fund-replenishment-copy-source.service.ts:12` | CashVoucherDetail, DisbursementVoucherDetail, RevolvingFund, RevolvingFundReplenishment | None identified in direct calls |
-| `src/books/cash-disbursement/revolving-fund-replenishment/revolving-fund-replenishment.service.ts:24` | ApprovalRule, CashVoucherDetail, DefaultAccount, DisbursementVoucherDetail, Party, ProjectMaintenance, ResponsibilityCenter, RevolvingFund, RevolvingFundReplenishment, RevolvingFundReplenishmentDetail | CompanyUnit |
-| `src/books/cash-receipt/acknowledgement-receipt/acknowledgement-receipt.service.ts:26` | AcknowledgementReceipt, AcknowledgementReceiptDetails, ChartAccount, JournalEntryHeader, Party, PaymentType, ResponsibilityCenter | CompanyUnit, Membership |
-| `src/books/cash-receipt/collection-receipt/collection-receipt.service.ts:26` | ApprovalTransaction, ChartAccount, CollectionReceipt, CollectionReceiptDetails, JournalEntryHeader, Party, PaymentType, ResponsibilityCenter | AuditLog, CompanyUnit, Membership |
-| `src/books/cash-receipt/collection-receipt/copy-from/collection-receipt-copy-source.service.ts:11` | Billing, BillingInvoice, BillingStatement, DeliveryReceipt, SalesInvoice, SalesOrder, SalesQuotation | CompanyUnit |
-| `src/books/cash-receipt/official-receipt/official-receipt.service.ts:26` | ChartAccount, JournalEntryHeader, OfficialReceipt, OfficialReceiptDetails, Party, PaymentType, ResponsibilityCenter | CompanyUnit, Membership |
-| `src/books/cash-receipt/provisional-receipt/provisional-receipt.service.ts:26` | ChartAccount, JournalEntryHeader, Party, PaymentType, ProvisionalReceipt, ProvisionalReceiptDetails, ResponsibilityCenter | CompanyUnit, Membership |
+| `src/books/cash-disbursements/advances-to-suppliers/advances-to-suppliers.service.ts:22` | AdvancesToSupplier, ApprovalRule, CashVoucherDetail, ChartAccount, DefaultAccount, DisbursementVoucherDetail, Party, ProjectMaintenance, PurchaseOrder, ResponsibilityCenter | CompanyUnit |
+| `src/books/cash-disbursements/advances-to-suppliers/copy-from/advance-to-supplier-copy-source.service.ts:10` | AdvancesToSupplier, CashVoucherDetail, DisbursementVoucherDetail | None identified in direct calls |
+| `src/books/cash-disbursements/cash-advance/cash-advance-settlement.service.ts:18` | AcknowledgementReceipt, CashAdvance, CashAdvanceDetail, CashAdvanceLiquidationBatch, CashAdvanceLiquidationLine, CashAdvanceSettlementDocument, CashVoucher, ChartAccount, DisbursementVoucher, JournalEntryHeader | AuditLog |
+| `src/books/cash-disbursements/cash-advance/cash-advance.service.ts:14` | ApprovalRule, CashAdvance, CashAdvanceDetail, CashVoucherDetail, ChartAccount, DefaultAccount, DisbursementVoucherDetail, Party, ProjectMaintenance, ResponsibilityCenter | AuditLog, CompanyUnit |
+| `src/books/cash-disbursements/cash-advance/copy-from/cash-advance-copy-source.service.ts:13` | CashAdvanceDetail, CashVoucherDetail, DisbursementVoucherDetail | None identified in direct calls |
+| `src/books/cash-disbursements/cash-voucher/cash-voucher.service.ts:28` | ApprovalRule, CashVoucher, CashVoucherDetail, CashVoucherSourceAllocation, ChartAccount, CompanyAccountMapping, DefaultAccount, JournalEntryHeader, Party, ProjectMaintenance, ResponsibilityCenter, ServiceMaintenance | CompanyUnit, Membership |
+| `src/books/cash-disbursements/count-sheet/count-sheet.service.ts:11` | BankAccount, PettyCashCountCheck, PettyCashCountDenomination, PettyCashCountSheet, PettyCashCountVoucher, PettyCashVoucher, RevolvingFund | CompanyUnit, User |
+| `src/books/cash-disbursements/disbursement-voucher/disbursement-voucher.service.ts:29` | ApprovalRule, ChartAccount, DefaultAccount, DisbursementVoucher, DisbursementVoucherDetail, DisbursementVoucherSourceAllocation, JournalEntryHeader, Party, ProjectMaintenance, ResponsibilityCenter, ServiceMaintenance | CompanyUnit, Membership |
+| `src/books/cash-disbursements/petty-cash-replenishment/copy-from/petty-cash-replenishment-copy-source.service.ts:12` | CashVoucherDetail, DisbursementVoucherDetail, PettyCashReplenishment | None identified in direct calls |
+| `src/books/cash-disbursements/petty-cash-replenishment/petty-cash-replenishment.service.ts:26` | ApprovalRule, CashVoucherDetail, DefaultAccount, DisbursementVoucherDetail, Party, PettyCashReplenishment, PettyCashReplenishmentDetail, PettyCashVoucher, ProjectMaintenance, ResponsibilityCenter | AuditLog, CompanyUnit |
+| `src/books/cash-disbursements/petty-cash-voucher/petty-cash-voucher.service.ts:24` | ApprovalRule, DefaultAccount, Party, PettyCashReplenishmentDetail, PettyCashVoucher, PettyCashVoucherDetail, ProjectMaintenance, ResponsibilityCenter | AuditLog, CompanyUnit |
+| `src/books/cash-disbursements/request-for-payment/request-for-payment.service.ts:12` | ApprovalRule, ProjectMaintenance, RequestForPayment, RequestForPaymentDetail | CompanyUnit |
+| `src/books/cash-disbursements/revolving-fund/revolving-fund.service.ts:33` | ApprovalRule, DefaultAccount, Party, ProjectMaintenance, ResponsibilityCenter, RevolvingFund, RevolvingFundDetail, RevolvingFundReplenishmentDetail | CompanyUnit |
+| `src/books/cash-disbursements/revolving-fund-replenishment/copy-from/revolving-fund-replenishment-copy-source.service.ts:12` | CashVoucherDetail, DisbursementVoucherDetail, RevolvingFund, RevolvingFundReplenishment | None identified in direct calls |
+| `src/books/cash-disbursements/revolving-fund-replenishment/revolving-fund-replenishment.service.ts:24` | ApprovalRule, CashVoucherDetail, DefaultAccount, DisbursementVoucherDetail, Party, ProjectMaintenance, ResponsibilityCenter, RevolvingFund, RevolvingFundReplenishment, RevolvingFundReplenishmentDetail | CompanyUnit |
+| `src/books/cash-receipts/acknowledgement-receipt/acknowledgement-receipt.service.ts:26` | AcknowledgementReceipt, AcknowledgementReceiptDetails, ChartAccount, JournalEntryHeader, Party, PaymentType, ResponsibilityCenter | CompanyUnit, Membership |
+| `src/books/cash-receipts/collection-receipt/collection-receipt.service.ts:26` | ApprovalTransaction, ChartAccount, CollectionReceipt, CollectionReceiptDetails, JournalEntryHeader, Party, PaymentType, ResponsibilityCenter | AuditLog, CompanyUnit, Membership |
+| `src/books/cash-receipts/collection-receipt/copy-from/collection-receipt-copy-source.service.ts:11` | Billing, BillingInvoice, BillingStatement, DeliveryReceipt, SalesInvoice, SalesOrder, SalesQuotation | CompanyUnit |
+| `src/books/cash-receipts/official-receipt/official-receipt.service.ts:26` | ChartAccount, JournalEntryHeader, OfficialReceipt, OfficialReceiptDetails, Party, PaymentType, ResponsibilityCenter | CompanyUnit, Membership |
+| `src/books/cash-receipts/provisional-receipt/provisional-receipt.service.ts:26` | ChartAccount, JournalEntryHeader, Party, PaymentType, ProvisionalReceipt, ProvisionalReceiptDetails, ResponsibilityCenter | CompanyUnit, Membership |
 | `src/books/company-provisioning/books-company-provisioning.service.ts:44` | Party, TransactionNumberSequence | None identified in direct calls |
 | `src/books/general-journal/credit-memo/credit-memo.service.ts:12` | ChartAccount, CreditMemo, JournalEntryHeader, Party, ProjectMaintenance, ResponsibilityCenter | CompanyUnit |
 | `src/books/general-journal/credit-memo/services/credit-memo-lookup.service.ts:7` | Tax | None identified in direct calls |
@@ -171,19 +171,19 @@ All 88 files below currently reference PrismaService or legacy TransactionClient
 | `src/books/general-journal/journal-voucher/journal-voucher.service.ts:24` | ChartAccount, JournalEntryHeader, JournalVoucher, Party, ResponsibilityCenter | CompanyUnit |
 | `src/books/general-journal/journal-voucher/services/journal-voucher-lookup.service.ts:7` | DefaultAccount, ServiceMaintenance, Tax | None identified in direct calls |
 | `src/books/inventory/delivery-receipt/delivery-receipt.service.ts:6` | DeliveryReceipt, Party, PartyAddress, ProjectMaintenance, ResponsibilityCenter, SalesOrder, Term, Warehouse | CompanyUnit |
-| `src/books/maintenance/bank-masterfile/bank-masterfile.service.ts:9` | BankAccount, ChartAccount | None identified in direct calls |
-| `src/books/maintenance/bank-masterfile/lookups/bank-masterfile-lookup.service.ts:5` | BankAccount | None identified in direct calls |
-| `src/books/maintenance/bank-masterfile/services/bank-masterfile-support.service.ts:5` | BankAccount, ChartAccount | None identified in direct calls |
-| `src/books/maintenance/chart-of-accounts/chart-of-accounts.service.ts:7` | BankAccount, ChartAccount | None identified in direct calls |
-| `src/books/maintenance/chart-of-accounts/lookups/chart-of-accounts-lookup.service.ts:5` | ChartAccount | None identified in direct calls |
-| `src/books/maintenance/chart-of-accounts/services/chart-account-bank-sync.service.ts:5` | Via helpers / no direct delegate identified | None identified in direct calls |
-| `src/books/maintenance/collection-type/collection-type.service.ts:11` | ChartAccount, DefaultAccount | None identified in direct calls |
+| `src/books/maintenance/bank-accounts/bank-accounts.service.ts:9` | BankAccount, ChartAccount | None identified in direct calls |
+| `src/books/maintenance/bank-accounts/lookups/bank-accounts-lookup.service.ts:5` | BankAccount | None identified in direct calls |
+| `src/books/maintenance/bank-accounts/services/bank-accounts-support.service.ts:5` | BankAccount, ChartAccount | None identified in direct calls |
+| `src/books/financial-setup/chart-of-accounts/chart-of-accounts.service.ts:7` | BankAccount, ChartAccount | None identified in direct calls |
+| `src/books/financial-setup/chart-of-accounts/lookups/chart-of-accounts-lookup.service.ts:5` | ChartAccount | None identified in direct calls |
+| `src/books/financial-setup/chart-of-accounts/services/chart-account-bank-sync.service.ts:5` | Via helpers / no direct delegate identified | None identified in direct calls |
+| `src/books/maintenance/collection-type/collection-types.service.ts:11` | ChartAccount, DefaultAccount | None identified in direct calls |
 | `src/books/maintenance/collection-type/lookups/collection-type-lookup.service.ts:7` | DefaultAccount | None identified in direct calls |
-| `src/books/maintenance/credit-debit-maintenance/credit-debit-maintenance.service.ts:3` | CreditDebitMaintenance | None identified in direct calls |
-| `src/books/maintenance/disbursement-type/disbursement-type.service.ts:11` | ChartAccount, DefaultAccount | None identified in direct calls |
+| `src/books/maintenance/credit-debit-types/credit-debit-types.service.ts:3` | CreditDebitMaintenance | None identified in direct calls |
+| `src/books/maintenance/disbursement-type/disbursement-types.service.ts:11` | ChartAccount, DefaultAccount | None identified in direct calls |
 | `src/books/maintenance/disbursement-type/lookups/disbursement-type-lookup.service.ts:7` | DefaultAccount | None identified in direct calls |
-| `src/books/maintenance/discount-maintenance/discount-maintenance.service.ts:8` | Discount | None identified in direct calls |
-| `src/books/maintenance/discount-maintenance/lookups/discount-lookup.service.ts:4` | Discount | None identified in direct calls |
+| `src/books/financial-setup/discounts/discounts.service.ts:8` | Discount | None identified in direct calls |
+| `src/books/financial-setup/discounts/lookups/discount-lookup.service.ts:4` | Discount | None identified in direct calls |
 | `src/books/maintenance/form-signatories/form-signatories.service.ts:9` | FormSignatoryRow, FormSignatorySetup | CompanyUnit, Module |
 | `src/books/maintenance/form-signatories/lookups/form-signatories-lookup.service.ts:7` | Via helpers / no direct delegate identified | CompanyUnit |
 | `src/books/maintenance/item-category/item-category.service.ts:8` | ItemCategory | None identified in direct calls |
@@ -192,18 +192,18 @@ All 88 files below currently reference PrismaService or legacy TransactionClient
 | `src/books/maintenance/item-variations/lookups/item-variations-lookup.service.ts:4` | ItemAttribute | None identified in direct calls |
 | `src/books/maintenance/items/items.service.ts:10` | ItemBasicInfo, ItemCategory, ItemPricing, Party, ResponsibilityCenter, TransactionNumberSequence, UnitOfMeasurement | None identified in direct calls |
 | `src/books/maintenance/items/lookups/items-lookup.service.ts:5` | ItemBasicInfo | None identified in direct calls |
-| `src/books/maintenance/party-maintenance/lookups/party-lookup.service.ts:7` | CashAdvanceDetail, Party | None identified in direct calls |
-| `src/books/maintenance/party-maintenance/party-maintenance.service.ts:16` | BankAccount, ChartAccount, DefaultAccount, Party, PartyAddress, PartyEntityType, PaymentType, ResponsibilityCenter, Tax, Term | CompanyUnit |
-| `src/books/maintenance/payment-type-maintenance/lookups/payment-type-lookup.service.ts:4` | PaymentType | None identified in direct calls |
-| `src/books/maintenance/payment-type-maintenance/payment-type-maintenance.service.ts:8` | PaymentType | None identified in direct calls |
+| `src/books/parties/lookups/party-lookup.service.ts:7` | CashAdvanceDetail, Party | None identified in direct calls |
+| `src/books/parties/parties.service.ts:16` | BankAccount, ChartAccount, DefaultAccount, Party, PartyAddress, PartyEntityType, PaymentType, ResponsibilityCenter, Tax, Term | CompanyUnit |
+| `src/books/financial-setup/payment-methods/lookups/payment-type-lookup.service.ts:4` | PaymentType | None identified in direct calls |
+| `src/books/financial-setup/payment-methods/payment-methods.service.ts:8` | PaymentType | None identified in direct calls |
 | `src/books/maintenance/project-maintenance/lookups/project-maintenance-lookup.service.ts:5` | ProjectMaintenance | None identified in direct calls |
 | `src/books/maintenance/project-maintenance/project-maintenance.service.ts:11` | ProjectMaintenance | None identified in direct calls |
 | `src/books/maintenance/responsibility-center/lookups/responsibility-center-lookup.service.ts:5` | ResponsibilityCenter | None identified in direct calls |
-| `src/books/maintenance/responsibility-center/responsibility-center.service.ts:8` | ResponsibilityCenter, ResponsibilityCenterClassification, ResponsibilityCenterType | None identified in direct calls |
-| `src/books/maintenance/services-maintenance/lookups/services-lookup.service.ts:5` | ChartAccount, ServiceMaintenance | None identified in direct calls |
-| `src/books/maintenance/services-maintenance/services-maintenance.service.ts:16` | ChartAccount, ServiceMaintenance | None identified in direct calls |
-| `src/books/maintenance/terms-maintenance/lookups/terms-lookup.service.ts:4` | Term | None identified in direct calls |
-| `src/books/maintenance/terms-maintenance/terms-maintenance.service.ts:8` | Term | None identified in direct calls |
+| `src/books/maintenance/responsibility-center/responsibility-centers.service.ts:8` | ResponsibilityCenter, ResponsibilityCenterClassification, ResponsibilityCenterType | None identified in direct calls |
+| `src/books/maintenance/services/lookups/services-lookup.service.ts:5` | ChartAccount, ServiceMaintenance | None identified in direct calls |
+| `src/books/maintenance/services/services.service.ts:16` | ChartAccount, ServiceMaintenance | None identified in direct calls |
+| `src/books/financial-setup/payment-terms/lookups/terms-lookup.service.ts:4` | Term | None identified in direct calls |
+| `src/books/financial-setup/payment-terms/payment-terms.service.ts:8` | Term | None identified in direct calls |
 | `src/books/maintenance/unit-of-measurement/lookups/unit-of-measurement-lookup.service.ts:4` | UnitOfMeasurement | None identified in direct calls |
 | `src/books/maintenance/unit-of-measurement/unit-of-measurement.service.ts:8` | UnitOfMeasurement | None identified in direct calls |
 | `src/books/maintenance/warehouse-access/lookups/warehouse-access-lookup.service.ts:7` | Via helpers / no direct delegate identified | CompanyUnit, Membership |
@@ -237,15 +237,15 @@ All 88 files below currently reference PrismaService or legacy TransactionClient
 | Company membership lookup in Books access helpers | `src/common/utils/module-access.util.ts:ensureActiveCompanyAccess`, many Books service entry points | Obtain membership/company/subscription verification through Core; use its verified companyId for every Books where/create. A Books client cannot query membership. Do not treat raw DTO companyId as authorization. |
 | CompanyUnit existence/activity/company checks | PurchaseRequest/PurchaseOrder `resolveBranchUnitId`, SalesOrder/SalesQuotation branch resolution, SalesInvoice branch validation, JournalVoucher and cash/disbursement services; full direct-call inventory below | Core validates the unit against company and access scope; use scalar branchUnitId in Books filters. Preserve existing endpoint-specific activity/branch restrictions and super-admin behavior during a separately approved switch. |
 | Numbering `where.module.code/isActive`, `where.branchUnit.companyId/isActive`, `include.module.select.code` | `src/books/system-administration/transaction-number-sequences/services/transaction-number-sequence-generator.service.ts:findTransactionNumberForCompanyBranch`, sequence scope/default creation; `BooksCompanyProvisioningService:resolvePartyNumberingSource` | Resolve active Core Module to logical moduleId and authorized branch IDs first. Filter Books sequences by scalar moduleId and branchUnitId/in. Carry moduleCode from Core when mapping DTOs. Keep current Books-local sequence allocation and transaction locking/number checks together; no number allocation retry without uniqueness/race tests. |
-| `include: {company:true, branchUnit:true}` and report field access | `src/books/cash-disbursement/*/prisma/*.include.ts`; `src/books/system-administration/customized-reports/customized-reports.service.ts` | Select scalar IDs and Books-local data, then batch lookup Core company/unit profile fields in process. Reconstruct the current response/report object, including company name/address/TIN/currency/logo and branch name. Decide current vs historical profile semantics before changing reporting. |
+| `include: {company:true, branchUnit:true}` and report field access | `src/books/cash-disbursements/*/prisma/*.include.ts`; `src/books/system-administration/customized-reports/customized-reports.service.ts` | Select scalar IDs and Books-local data, then batch lookup Core company/unit profile fields in process. Reconstruct the current response/report object, including company name/address/TIN/currency/logo and branch name. Decide current vs historical profile semantics before changing reporting. |
 | FormSignatorySetup `unit:true, module:true`; Warehouse branches include/orderBy unit.name | `src/books/maintenance/form-signatories/prisma/form-signatory.include.ts`; `src/books/maintenance/warehouse-maintenance/prisma/warehouse-maintenance.include.ts` | Batch Core units/modules by logical IDs and reconstruct existing DTO fields. Warehouse ordering must be performed with the Core names **before pagination**, or replaced with an explicitly approved query strategy; sorting only one returned page changes behavior. |
 | WarehouseAccess `include.user {id,name,email}`; approver `include.user.name` | `src/books/maintenance/warehouse-access/prisma/warehouse-access.include.ts`; `src/books/system-administration/approver-setups/approver-setups.service.ts`; approval-management includes around lines 2350/2629; collection receipt approval history | Keep Books userId scalar. Core validates target user membership/activity as existing policy requires, then batch enrich names/email. Preserve names, null fallbacks, pagination, and approver sequence in existing responses. |
 | Module/ModuleField/Permission lookups for Books administration | field-management, approver-setups, approval-management, transaction-number-sequences, form-signatories | Core owns catalog identity/field metadata and permission access. Keep Books approval/numbering/configuration writes in Books transactions; validate Core IDs before write. Field-management is mixed persistence, not a blind service injection replacement. |
 | Audit-user name enrichment | `src/common/utils/audit-user.util.ts:resolveAuditUserNames`, maintenance and transaction mappers | Supply a Core-owned user lookup implementation; keep batched distinct-ID lookup and system-generated/unknown display conventions. Do not pass BooksPrismaService as a user lookup client. |
 | Audit history reads with actorUser relation | `src/common/utils/audit-trail.util.ts:getAuditTrail/getApprovalHistory`; Books direct audit queries | AuditLog and actorUser remain Core-local. Read audit events through Core, but approval rows through Books plus Core user enrichment. Preserve API result fields and ordering. Atomic audit writes remain a blocker (section 11). |
-| Nested local create/update/deleteMany: Party addresses, transaction detail rows, approval approvers, setup rows | PartyMaintenance.create and complete Books feature write paths | Retain nested writes to Books-local models. Retain scalar company/user/unit/module IDs and enforce authorization/existence through Core before writes. Change Prisma types to Books generated types only after incompatible cross-domain includes are removed. |
+| Nested local create/update/deleteMany: Party addresses, transaction detail rows, approval approvers, setup rows | Parties.create and complete Books feature write paths | Retain nested writes to Books-local models. Retain scalar company/user/unit/module IDs and enforce authorization/existence through Core before writes. Change Prisma types to Books generated types only after incompatible cross-domain includes are removed. |
 | Cross-domain `connect`, `disconnect`, `connectOrCreate` | Search of current non-test `src/books/**/*.ts` | No such operation tokens were found in the inspected Books source. There is no cross-domain nested connect/disconnect to rewrite in that source today. This does not assert that Core/bootstrap scripts have no nested writes. If introduced, replace cross-domain connect with validated scalar IDs, retaining all local nested writes. |
-| Employee-party seeding reads Core User and CompanyUnit | `src/books/maintenance/party-maintenance/seed/user-party.seed.ts`, `company-party.seed.ts`; warehouse default seeder | Pass Core-verified user/company/unit profile values to Books-owned operations. Preserve existing party matching, links, codes, and transaction order. Do not call a Core client from inside a purportedly atomic Books transaction and claim cross-database atomicity. |
+| Employee-party seeding reads Core User and CompanyUnit | `src/books/parties/seed/user-party.seed.ts`, `company-party.seed.ts`; warehouse default seeder | Pass Core-verified user/company/unit profile values to Books-owned operations. Preserve existing party matching, links, codes, and transaction order. Do not call a Core client from inside a purportedly atomic Books transaction and claim cross-database atomicity. |
 
 ### Direct Core delegate operations in Books source
 
@@ -256,35 +256,35 @@ The following static inventory records every literal `this.prisma|prisma|tx|db|c
 | `src/books/accounts-payable/accounts-payable-voucher/accounts-payable-voucher.service.ts:468` | `AuditLog.create` | Core audit read/write policy; retain current transaction until approved |
 | `src/books/accounts-payable/accounts-payable-voucher/accounts-payable-voucher.service.ts:1267` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
 | `src/books/accounts-payable/accounts-payable-voucher/accounts-payable-voucher.service.ts:1492` | `Membership.findUnique` | Core-owned lookup/authorization operation |
-| `src/books/cash-disbursement/advances-to-suppliers/advances-to-suppliers.service.ts:774` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
-| `src/books/cash-disbursement/cash-advance/cash-advance-settlement.service.ts:90` | `AuditLog.create` | Core audit read/write policy; retain current transaction until approved |
-| `src/books/cash-disbursement/cash-advance/cash-advance.service.ts:155` | `AuditLog.findMany` | Core audit read/write policy; retain current transaction until approved |
-| `src/books/cash-disbursement/cash-advance/cash-advance.service.ts:161` | `AuditLog.count` | Core audit read/write policy; retain current transaction until approved |
-| `src/books/cash-disbursement/cash-advance/cash-advance.service.ts:847` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
-| `src/books/cash-disbursement/cash-voucher/cash-voucher.service.ts:1619` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
-| `src/books/cash-disbursement/cash-voucher/cash-voucher.service.ts:1784` | `Membership.findUnique` | Core-owned lookup/authorization operation |
-| `src/books/cash-disbursement/count-sheet/count-sheet.service.ts:227` | `User.findMany` | Core identity/profile/member validation and enrichment |
-| `src/books/cash-disbursement/count-sheet/count-sheet.service.ts:605` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
-| `src/books/cash-disbursement/disbursement-voucher/disbursement-voucher.service.ts:1573` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
-| `src/books/cash-disbursement/disbursement-voucher/disbursement-voucher.service.ts:1747` | `Membership.findUnique` | Core-owned lookup/authorization operation |
-| `src/books/cash-disbursement/petty-cash-replenishment/petty-cash-replenishment.service.ts:205` | `AuditLog.findMany` | Core audit read/write policy; retain current transaction until approved |
-| `src/books/cash-disbursement/petty-cash-replenishment/petty-cash-replenishment.service.ts:1163` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
-| `src/books/cash-disbursement/petty-cash-voucher/petty-cash-voucher.service.ts:186` | `AuditLog.findMany` | Core audit read/write policy; retain current transaction until approved |
-| `src/books/cash-disbursement/petty-cash-voucher/petty-cash-voucher.service.ts:1037` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
-| `src/books/cash-disbursement/request-for-payment/request-for-payment.service.ts:504` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
-| `src/books/cash-disbursement/revolving-fund/revolving-fund.service.ts:1365` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
-| `src/books/cash-disbursement/revolving-fund-replenishment/revolving-fund-replenishment.service.ts:971` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
-| `src/books/cash-receipt/acknowledgement-receipt/acknowledgement-receipt.service.ts:900` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
-| `src/books/cash-receipt/acknowledgement-receipt/acknowledgement-receipt.service.ts:1057` | `Membership.findUnique` | Core-owned lookup/authorization operation |
-| `src/books/cash-receipt/collection-receipt/collection-receipt.service.ts:151` | `AuditLog.findMany` | Core audit read/write policy; retain current transaction until approved |
-| `src/books/cash-receipt/collection-receipt/collection-receipt.service.ts:905` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
-| `src/books/cash-receipt/collection-receipt/collection-receipt.service.ts:1051` | `Membership.findUnique` | Core-owned lookup/authorization operation |
-| `src/books/cash-receipt/collection-receipt/copy-from/collection-receipt-copy-source.service.ts:349` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
-| `src/books/cash-receipt/collection-receipt/copy-from/collection-receipt-copy-source.service.ts:358` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
-| `src/books/cash-receipt/official-receipt/official-receipt.service.ts:884` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
-| `src/books/cash-receipt/official-receipt/official-receipt.service.ts:1033` | `Membership.findUnique` | Core-owned lookup/authorization operation |
-| `src/books/cash-receipt/provisional-receipt/provisional-receipt.service.ts:863` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
-| `src/books/cash-receipt/provisional-receipt/provisional-receipt.service.ts:1012` | `Membership.findUnique` | Core-owned lookup/authorization operation |
+| `src/books/cash-disbursements/advances-to-suppliers/advances-to-suppliers.service.ts:774` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
+| `src/books/cash-disbursements/cash-advance/cash-advance-settlement.service.ts:90` | `AuditLog.create` | Core audit read/write policy; retain current transaction until approved |
+| `src/books/cash-disbursements/cash-advance/cash-advance.service.ts:155` | `AuditLog.findMany` | Core audit read/write policy; retain current transaction until approved |
+| `src/books/cash-disbursements/cash-advance/cash-advance.service.ts:161` | `AuditLog.count` | Core audit read/write policy; retain current transaction until approved |
+| `src/books/cash-disbursements/cash-advance/cash-advance.service.ts:847` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
+| `src/books/cash-disbursements/cash-voucher/cash-voucher.service.ts:1619` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
+| `src/books/cash-disbursements/cash-voucher/cash-voucher.service.ts:1784` | `Membership.findUnique` | Core-owned lookup/authorization operation |
+| `src/books/cash-disbursements/count-sheet/count-sheet.service.ts:227` | `User.findMany` | Core identity/profile/member validation and enrichment |
+| `src/books/cash-disbursements/count-sheet/count-sheet.service.ts:605` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
+| `src/books/cash-disbursements/disbursement-voucher/disbursement-voucher.service.ts:1573` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
+| `src/books/cash-disbursements/disbursement-voucher/disbursement-voucher.service.ts:1747` | `Membership.findUnique` | Core-owned lookup/authorization operation |
+| `src/books/cash-disbursements/petty-cash-replenishment/petty-cash-replenishment.service.ts:205` | `AuditLog.findMany` | Core audit read/write policy; retain current transaction until approved |
+| `src/books/cash-disbursements/petty-cash-replenishment/petty-cash-replenishment.service.ts:1163` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
+| `src/books/cash-disbursements/petty-cash-voucher/petty-cash-voucher.service.ts:186` | `AuditLog.findMany` | Core audit read/write policy; retain current transaction until approved |
+| `src/books/cash-disbursements/petty-cash-voucher/petty-cash-voucher.service.ts:1037` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
+| `src/books/cash-disbursements/request-for-payment/request-for-payment.service.ts:504` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
+| `src/books/cash-disbursements/revolving-fund/revolving-fund.service.ts:1365` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
+| `src/books/cash-disbursements/revolving-fund-replenishment/revolving-fund-replenishment.service.ts:971` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
+| `src/books/cash-receipts/acknowledgement-receipt/acknowledgement-receipt.service.ts:900` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
+| `src/books/cash-receipts/acknowledgement-receipt/acknowledgement-receipt.service.ts:1057` | `Membership.findUnique` | Core-owned lookup/authorization operation |
+| `src/books/cash-receipts/collection-receipt/collection-receipt.service.ts:151` | `AuditLog.findMany` | Core audit read/write policy; retain current transaction until approved |
+| `src/books/cash-receipts/collection-receipt/collection-receipt.service.ts:905` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
+| `src/books/cash-receipts/collection-receipt/collection-receipt.service.ts:1051` | `Membership.findUnique` | Core-owned lookup/authorization operation |
+| `src/books/cash-receipts/collection-receipt/copy-from/collection-receipt-copy-source.service.ts:349` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
+| `src/books/cash-receipts/collection-receipt/copy-from/collection-receipt-copy-source.service.ts:358` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
+| `src/books/cash-receipts/official-receipt/official-receipt.service.ts:884` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
+| `src/books/cash-receipts/official-receipt/official-receipt.service.ts:1033` | `Membership.findUnique` | Core-owned lookup/authorization operation |
+| `src/books/cash-receipts/provisional-receipt/provisional-receipt.service.ts:863` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
+| `src/books/cash-receipts/provisional-receipt/provisional-receipt.service.ts:1012` | `Membership.findUnique` | Core-owned lookup/authorization operation |
 | `src/books/general-journal/credit-memo/credit-memo.service.ts:570` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
 | `src/books/general-journal/credit-memo/credit-memo.service.ts:576` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
 | `src/books/general-journal/credit-memo/credit-memo.service.ts:582` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
@@ -298,9 +298,9 @@ The following static inventory records every literal `this.prisma|prisma|tx|db|c
 | `src/books/maintenance/form-signatories/form-signatories.service.ts:449` | `Module.findUnique` | Core catalog lookup/update contract |
 | `src/books/maintenance/form-signatories/form-signatories.service.ts:488` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
 | `src/books/maintenance/form-signatories/lookups/form-signatories-lookup.service.ts:29` | `CompanyUnit.findMany` | Core-verified unit IDs/profile; retain Books scalar IDs |
-| `src/books/maintenance/party-maintenance/party-maintenance.service.ts:744` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
-| `src/books/maintenance/party-maintenance/seed/company-party.seed.ts:39` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
-| `src/books/maintenance/party-maintenance/seed/user-party.seed.ts:9` | `User.findUniqueOrThrow` | Core identity/profile/member validation and enrichment |
+| `src/books/parties/parties.service.ts:744` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
+| `src/books/parties/seed/company-party.seed.ts:39` | `CompanyUnit.findFirst` | Core-verified unit IDs/profile; retain Books scalar IDs |
+| `src/books/parties/seed/user-party.seed.ts:9` | `User.findUniqueOrThrow` | Core identity/profile/member validation and enrichment |
 | `src/books/maintenance/warehouse-access/lookups/warehouse-access-lookup.service.ts:27` | `Membership.findMany` | Core-owned lookup/authorization operation |
 | `src/books/maintenance/warehouse-access/lookups/warehouse-access-lookup.service.ts:92` | `CompanyUnit.findMany` | Core-verified unit IDs/profile; retain Books scalar IDs |
 | `src/books/maintenance/warehouse-access/warehouse-access.service.ts:70` | `Membership.findMany` | Core-owned lookup/authorization operation |
@@ -414,7 +414,7 @@ Examples requiring a deliberate audit consistency decision before cutover:
 
 - `src/books/sales/sales-invoice/sales-invoice.service.ts:337` writes `tx.auditLog.create` alongside the financial operation.
 - `src/books/system-administration/approval-management/approval-management.service.ts:430,442,509,521` writes approval and affected-record audit entries in the same transaction.
-- `src/books/cash-disbursement/cash-advance/cash-advance-settlement.service.ts:90` writes through a passed transaction client.
+- `src/books/cash-disbursements/cash-advance/cash-advance-settlement.service.ts:90` writes through a passed transaction client.
 - PurchaseRequest/PurchaseOrder/AccountsPayableVoucher private writeAuditEvent methods accept the caller's legacy write client; multiple callers pass tx. Their transaction coupling must be reviewed per caller, not only per helper definition.
 - SalesOrder/SalesQuotation/DeliveryReceipt and cash/disbursement services use writeModuleAuditEvent or wrappers; the helper chooses `input.client ?? defaultClient`, preserving caller-supplied transactions. Read and write adapters must be separated together.
 - Some sales service audit writers currently use `this.prisma.auditLog.create` directly (billing, billing-invoice, billing-statement, service-invoice), so existing transaction atomicity differs by workflow. Do not describe every audit write as atomic today.

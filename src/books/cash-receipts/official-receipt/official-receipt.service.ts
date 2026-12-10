@@ -1,0 +1,1423 @@
+import { findDefaultCashPaymentType } from '../../financial-setup/payment-methods/utils/default-cash-payment-type.util';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import {
+  ChartAccount,
+  ChartAccountStatus,
+  Party,
+  PartyStatus,
+  PartyType,
+  PaymentType,
+  PaymentTypeStatus,
+  Prisma,
+  ResponsibilityCenter,
+  ResponsibilityCenterStatus,
+  OfficialReceiptStatus,
+  CashAdvanceSettlementDocumentPurpose,
+  TransactionNumberInputMode,
+} from '#gr8neo/prisma/books';
+import { getJournalApprovalAmount, resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';
+import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
+import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
+import { MaintenanceTransactionOptions } from '../../../common/constants/transaction.constant';
+import { AppRole } from '../../../common/enums/app-role.enum';
+import { PermissionAction } from '../../../common/enums/permission-action.enum';
+import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
+import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../common/utils/id.util';
+import { writeAuditEvent } from '../../../common/utils/audit-trail.util';
+import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { assertBankCheckNumbersAvailable } from '../../financial-setup/bank-accounts/bank-accounts.service';
+import { RealtimeService } from '../../../core/realtime/realtime.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
+import { CashAdvanceSettlementService } from '../../cash-disbursements/cash-advance/cash-advance-settlement.service';
+import { JournalVoucherCopySourceService } from '../../general-journal/journal-voucher/copy-from/journal-voucher-copy-source.service';
+import { resolveReceiptNo } from './receipt-number.util';
+import { isFundReceiptLinked, resolveFundReceiptLink } from './fund-receipt-link';
+import { FundLifecycleSyncService } from '../../financial-setup/funds/services/fund-lifecycle-sync.service';
+import { resolveReceiptServiceInvoiceId } from './receipt-source-link.util';
+import {
+  findTransactionNumberForCompanyBranch,
+  lockNumberSequence,
+  generateTemporaryTransactionNumberForCompanyBranch,
+  resolveTransactionNumberForCompanyBranch,
+  resolveTransactionNumberScopeForCompanyBranch,
+} from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+import { CreateOfficialReceiptDto } from './dto/create-official-receipt.dto';
+import { GetOfficialReceiptListQueryDto } from './dto/get-official-receipt-list-query.dto';
+import { OfficialReceiptDetailDto } from './dto/official-receipt-detail.dto';
+import { OfficialReceiptJournalEntryDto } from './dto/official-receipt-journal-entry.dto';
+import { UpdateOfficialReceiptStatusDto } from './dto/update-official-receipt-status.dto';
+import { UpdateOfficialReceiptDto } from './dto/update-official-receipt.dto';
+import { mapOfficialReceipt } from './mappers/official-receipt.mapper';
+import { OfficialReceiptInclude } from './prisma/official-receipt.include';
+import { OfficialReceiptAccountingService } from './services/official-receipt-accounting.service';
+import type { OfficialReceiptWithDetails } from './types/official-receipt-with-details.type';
+
+const OfficialReceiptModuleCode = 'OR';
+const OfficialReceiptReferenceType = 'OR';
+const JournalEntryNumberAdvisoryLockNamespace = 9081;
+const CustomerPartyTypes = new Set<PartyType>([PartyType.CUSTOMER, PartyType.MEMBER]);
+
+type PrismaWriteClient = Prisma.TransactionClient;
+
+type ResolvedDetailLine = {
+  account: { id: bigint; accountCode: string; accountTitle: string } | null;
+  input: OfficialReceiptDetailDto;
+  responsibilityCenter: ResponsibilityCenter | null;
+};
+
+type ResolvedJournalEntry = {
+  account: ChartAccount | null;
+  input: OfficialReceiptJournalEntryDto;
+  responsibilityCenter: ResponsibilityCenter | null;
+};
+
+@Injectable()
+export class OfficialReceiptService {
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+    private readonly accountingService: OfficialReceiptAccountingService,
+    private readonly journalVoucherCopySourceService: JournalVoucherCopySourceService,
+    private readonly cashAdvanceSettlementService: CashAdvanceSettlementService,
+    @Optional() private readonly fundLifecycle?: FundLifecycleSyncService,
+    @Optional() private readonly realtime?: RealtimeService,
+  ) {}
+
+  async findAll(user: AuthUser, query: GetOfficialReceiptListQueryDto) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.ensureCompanyAccess(user, companyId);
+    this.ensureCan(user, companyId, PermissionAction.VIEW);
+    const branchUnitId = await this.resolveBranchUnitId(companyId, query.branchUnitId);
+    const page = query.page ?? DefaultPage;
+    const limit = query.limit ?? DefaultLimit;
+    const where = this.buildListWhere(companyId, branchUnitId, query);
+
+    const [receiptRows, total, statistics] = await Promise.all([
+      this.prisma.officialReceipt.findMany({
+        where,
+        include: OfficialReceiptInclude,
+        orderBy: this.buildOrderBy(query),
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.officialReceipt.count({ where }),
+      this.getStatistics(companyId, branchUnitId),
+    ]);
+    const receipts = await this.attachJournalEntries(receiptRows);
+
+    return {
+      receipts: await this.mapReceiptsWithAuditUsers(receipts),
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
+      permissions: this.getPermissions(user, companyId),
+      statistics,
+    };
+  }
+
+  async findOne(user: AuthUser, id: string, requestedBranchUnitId?: number) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.ensureCompanyAccess(user, companyId);
+    this.ensureCan(user, companyId, PermissionAction.VIEW);
+    const branchUnitId = requestedBranchUnitId ? await this.resolveBranchUnitId(companyId, requestedBranchUnitId) : undefined;
+    const receipt = await this.findReceiptOrThrow(companyId, parsePositiveBigIntId(id), branchUnitId);
+
+    return {
+      receipt: (await this.mapReceiptsWithAuditUsers([receipt]))[0],
+      permissions: this.getPermissions(user, companyId),
+    };
+  }
+
+  async getApprovalHistory(user: AuthUser, id: string) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.ensureCompanyAccess(user, companyId);
+    this.ensureCan(user, companyId, PermissionAction.VIEW);
+    const receipt = await this.findReceiptOrThrow(companyId, parsePositiveBigIntId(id));
+    const approval = await this.prisma.approvalTransaction.findFirst({
+      where: { companyId, moduleScope: OfficialReceiptModuleCode, referenceNo: receipt.transactionNo },
+      include: { approvers: { orderBy: { sequence: 'asc' } } },
+    });
+    const approverUserIds = approval?.approvers.map((item) => item.userId) ?? [];
+    const userNames = await this.core.auditUserNames(approverUserIds);
+
+    return {
+      history: {
+        createdAt: receipt.createdAt.toISOString(),
+        submittedAt: approval?.createdAt.toISOString() ?? null,
+        status: receipt.status,
+        postedAt: receipt.postedAt?.toISOString() ?? null,
+        disapprovedAt: receipt.disapprovedAt?.toISOString() ?? null,
+        approvers:
+          approval?.approvers.map((item) => ({
+            name: userNames.get(item.userId) ?? 'System',
+            sequence: item.sequence,
+            status: item.status,
+            approvedAt: item.approvedAt?.toISOString() ?? null,
+            remarks: item.remarks,
+          })) ?? [],
+      },
+    };
+  }
+
+  async getAuditTrail(user: AuthUser, id: string) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.ensureCompanyAccess(user, companyId);
+    this.ensureCan(user, companyId, PermissionAction.VIEW);
+    const receipt = await this.findReceiptOrThrow(companyId, parsePositiveBigIntId(id));
+    const events = await this.core.findManyAuditLogs({
+      where: { companyId, entityType: 'Official Receipt', entityId: receipt.id.toString() },
+      include: { actorUser: { select: { name: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return {
+      events: events.map((event) => ({
+        action: event.action,
+        description:
+          event.metadata && typeof event.metadata === 'object' && !Array.isArray(event.metadata) && 'description' in event.metadata
+            ? ((event.metadata as Record<string, unknown>).description as string)
+            : event.action,
+        actorName: event.actorUser?.name ?? 'System',
+        timestamp: event.createdAt.toISOString(),
+      })),
+    };
+  }
+
+  async create(user: AuthUser, dto: CreateOfficialReceiptDto) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.ensureCompanyAccess(user, companyId);
+    this.ensureCan(user, companyId, PermissionAction.CREATE);
+    const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
+    const normalized = this.normalizeReceiptInput(dto);
+
+    try {
+      const receipt = await this.prisma.$transaction(async (tx) => {
+        const references = await this.resolveReceiptReferences(tx, companyId, dto);
+        const fromBank = await this.resolveFromBank(tx, companyId, dto.fromBank);
+        if (fromBank)
+          await assertBankCheckNumbersAvailable(tx, {
+            companyId,
+            bankId: fromBank.id,
+            checkNumbers: dto.details.map((detail) => detail.checkNo ?? ''),
+            document: 'OR',
+          });
+        await this.journalVoucherCopySourceService.validateCopiedDetails(tx, {
+          branchUnitId,
+          companyId,
+          currencyCode: normalized.currencyCode,
+          details: dto.details,
+          partyCode: references.party?.partyCodeNo ?? dto.customerCode,
+          target: 'official-receipt',
+        });
+        const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(
+          tx,
+          {
+            branchUnitId,
+            companyId,
+            moduleCode: OfficialReceiptModuleCode,
+            isUsed: (number, context) =>
+              tx.officialReceipt
+                .findFirst({
+                  where: {
+                    companyId,
+                    ...(context.scope === 'branch' ? { branchUnitId } : {}),
+                    OR: [{ temporaryId: { equals: number, mode: 'insensitive' } }, { transactionNo: { equals: number, mode: 'insensitive' } }],
+                  },
+                  select: { id: true },
+                })
+                .then(Boolean),
+          },
+          this.core.numberingReferences(),
+        );
+        const numbering = await findTransactionNumberForCompanyBranch(
+          tx,
+          { branchUnitId, companyId, moduleCode: OfficialReceiptModuleCode },
+          this.core.numberingReferences(),
+        );
+        const transactionNo =
+          numbering?.inputMode === TransactionNumberInputMode.MANUAL
+            ? await this.resolveTransactionNumberForCreate(tx, { branchUnitId, companyId, requestedTransactionNo: dto.transactionNo })
+            : temporaryId;
+
+        const created = await tx.officialReceipt.create({
+          data: {
+            billToNameSnapshot: cleanOptional(dto.billToName),
+            branchUnitId,
+            companyId,
+            createdByUserId: user.id,
+            currencyCode: normalized.currencyCode,
+            discountAmount: normalized.discountAmount,
+            documentDate: normalized.documentDate,
+            dueDate: normalized.dueDate,
+            ewtAmount: normalized.ewtAmount,
+            exchangeRate: normalized.exchangeRate,
+            grossAmount: normalized.grossAmount,
+            receiptNo: resolveReceiptNo(dto.receiptNo, dto.transactionNo, transactionNo),
+            netAmount: normalized.netAmount,
+            partyCodeSnapshot: references.party?.partyCodeNo ?? cleanOptional(dto.customerCode) ?? '',
+            partyId: references.party?.id ?? null,
+            partyNameSnapshot:
+              (references.party ? this.getPartyName(references.party, dto.customerName) : null) ??
+              cleanOptional(dto.customerName) ??
+              cleanOptional(dto.billToName) ??
+              cleanOptional(dto.customerCode) ??
+              '',
+            paymentId: references.payment?.id ?? null,
+            isMultiCheckNumber: dto.isMultiCheckNumber ?? false,
+            fromBankId: fromBank?.id ?? null,
+            fromAccountNo: fromBank?.accountNumber ?? null,
+            toBank: cleanOptional(dto.toBank),
+            toAccountNo: cleanOptional(dto.toAccountNo),
+            receivableAccountId: references.receivableAccount?.id ?? null,
+            referenceNo: cleanOptional(dto.referenceNo),
+            ...resolveFundReceiptLink(dto),
+            serviceInvoiceId: await resolveReceiptServiceInvoiceId(tx, companyId, dto.serviceInvoiceId),
+            remarks: cleanOptional(dto.remarks),
+            status: OfficialReceiptStatus.DRAFT,
+            temporaryId,
+            transactionNo,
+            vatAmount: normalized.vatAmount,
+            wvatAmount: normalized.wvatAmount,
+          },
+          include: OfficialReceiptInclude,
+        });
+
+        const refundAdvance = dto.cashAdvanceRefundNo ? await this.findRefundAdvance(tx, companyId, dto.cashAdvanceRefundNo) : null;
+        if (dto.cashAdvanceRefundNo && (!refundAdvance || dto.referenceNo?.trim() !== dto.cashAdvanceRefundNo.trim()))
+          throw new BadRequestException('Refund Copy From must reference the selected Cash Advance.');
+        if (refundAdvance) await this.cashAdvanceSettlementService.lockAdvanceForSettlement(tx, refundAdvance.id);
+        await this.replaceDetails(tx, created.id, companyId, branchUnitId, references.details);
+        await this.replaceJournalEntries(tx, created.id, companyId, branchUnitId, normalized.currencyCode, normalized.exchangeRate, references.journalEntries);
+
+        if (refundAdvance) {
+          await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {
+            advanceId: refundAdvance.id,
+            documentType: 'OR',
+            documentId: created.id,
+            purpose: CashAdvanceSettlementDocumentPurpose.REFUND,
+          });
+        }
+
+        await this.fundLifecycle?.checkFundDocumentLink(tx, 'OR', created.id, { isSubmission: false });
+        const saved = await tx.officialReceipt.findUniqueOrThrow({ where: { id: created.id }, include: OfficialReceiptInclude });
+        await this.recordReceiptAudit(user, companyId, saved, 'CREATE');
+        return (await this.attachJournalEntries([saved], tx))[0];
+      }, MaintenanceTransactionOptions);
+
+      return {
+        receipt: (await this.mapReceiptsWithAuditUsers([receipt]))[0],
+        message: 'Official Receipt created successfully.',
+        permissions: this.getPermissions(user, companyId),
+      };
+    } catch (error) {
+      this.throwFriendlyPrismaError(error);
+      throw error;
+    }
+  }
+
+  async update(user: AuthUser, id: string, dto: UpdateOfficialReceiptDto) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.ensureCompanyAccess(user, companyId);
+    this.ensureCan(user, companyId, PermissionAction.UPDATE);
+    const officialReceiptId = parsePositiveBigIntId(id);
+    const current = await this.findReceiptOrThrow(companyId, officialReceiptId);
+
+    if (current.status !== OfficialReceiptStatus.DRAFT) {
+      throw new BadRequestException('Only draft Official Receipts can be edited.');
+    }
+
+    if (dto.branchUnitId !== undefined && dto.branchUnitId !== current.branchUnitId) {
+      throw new BadRequestException('Official Receipt branch cannot be changed after creation.');
+    }
+
+    const fullDto = this.requireCompleteUpdateDto(dto);
+    const normalized = this.normalizeReceiptInput(fullDto);
+
+    try {
+      const receipt = await this.prisma.$transaction(async (tx) => {
+        const references = await this.resolveReceiptReferences(tx, companyId, fullDto);
+        const fromBank = await this.resolveFromBank(tx, companyId, fullDto.fromBank);
+        if (fromBank)
+          await assertBankCheckNumbersAvailable(tx, {
+            companyId,
+            bankId: fromBank.id,
+            checkNumbers: fullDto.details.map((detail) => detail.checkNo ?? ''),
+            document: 'OR',
+            documentId: officialReceiptId,
+          });
+        await this.journalVoucherCopySourceService.validateCopiedDetails(tx, {
+          branchUnitId: current.branchUnitId,
+          companyId,
+          currentTargetId: officialReceiptId,
+          currencyCode: normalized.currencyCode,
+          details: fullDto.details,
+          partyCode: references.party?.partyCodeNo ?? fullDto.customerCode,
+          target: 'official-receipt',
+        });
+        const transactionNo = await this.resolveTransactionNumberForUpdate(tx, {
+          branchUnitId: current.branchUnitId,
+          companyId,
+          currentTransactionNo: current.transactionNo,
+          excludedReceiptId: officialReceiptId,
+          requestedTransactionNo: fullDto.transactionNo,
+        });
+
+        await tx.officialReceipt.update({
+          where: { id: officialReceiptId },
+          data: {
+            billToNameSnapshot: cleanOptional(fullDto.billToName),
+            currencyCode: normalized.currencyCode,
+            discountAmount: normalized.discountAmount,
+            documentDate: normalized.documentDate,
+            dueDate: normalized.dueDate,
+            ewtAmount: normalized.ewtAmount,
+            exchangeRate: normalized.exchangeRate,
+            grossAmount: normalized.grossAmount,
+            receiptNo: cleanOptional(fullDto.receiptNo),
+            netAmount: normalized.netAmount,
+            partyCodeSnapshot: references.party?.partyCodeNo ?? cleanOptional(fullDto.customerCode) ?? '',
+            partyId: references.party?.id ?? null,
+            partyNameSnapshot:
+              (references.party ? this.getPartyName(references.party, fullDto.customerName) : null) ??
+              cleanOptional(fullDto.customerName) ??
+              cleanOptional(fullDto.billToName) ??
+              cleanOptional(fullDto.customerCode) ??
+              '',
+            paymentId: references.payment?.id ?? null,
+            isMultiCheckNumber: fullDto.isMultiCheckNumber ?? false,
+            fromBankId: fromBank?.id ?? null,
+            fromAccountNo: fromBank?.accountNumber ?? null,
+            toBank: cleanOptional(fullDto.toBank),
+            toAccountNo: cleanOptional(fullDto.toAccountNo),
+            receivableAccountId: references.receivableAccount?.id ?? null,
+            referenceNo: cleanOptional(fullDto.referenceNo),
+            ...resolveFundReceiptLink(fullDto, current),
+            ...(fullDto.serviceInvoiceId !== undefined
+              ? { serviceInvoiceId: await resolveReceiptServiceInvoiceId(tx, companyId, fullDto.serviceInvoiceId) }
+              : {}),
+            remarks: cleanOptional(fullDto.remarks),
+            transactionNo,
+            updatedByUserId: user.id,
+            vatAmount: normalized.vatAmount,
+            wvatAmount: normalized.wvatAmount,
+          },
+        });
+
+        const refundLink = await tx.cashAdvanceSettlementDocument.findUnique({
+          where: { officialReceiptId: officialReceiptId },
+        });
+        const refundAdvance = fullDto.cashAdvanceRefundNo ? await this.findRefundAdvance(tx, companyId, fullDto.cashAdvanceRefundNo) : null;
+        if (fullDto.cashAdvanceRefundNo && (!refundAdvance || fullDto.referenceNo?.trim() !== fullDto.cashAdvanceRefundNo.trim()))
+          throw new BadRequestException('Refund Copy From must reference the selected Cash Advance.');
+        const refundAdvanceId = refundLink?.cashAdvanceId ?? refundAdvance?.id;
+        if (refundAdvanceId) await this.cashAdvanceSettlementService.lockAdvanceForSettlement(tx, refundAdvanceId);
+        await this.replaceDetails(tx, officialReceiptId, companyId, current.branchUnitId, references.details);
+        await this.replaceJournalEntries(
+          tx,
+          officialReceiptId,
+          companyId,
+          current.branchUnitId,
+          normalized.currencyCode,
+          normalized.exchangeRate,
+          references.journalEntries,
+        );
+
+        if (refundAdvanceId) {
+          await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {
+            advanceId: refundAdvanceId,
+            documentType: 'OR',
+            documentId: officialReceiptId,
+            purpose: CashAdvanceSettlementDocumentPurpose.REFUND,
+          });
+        }
+
+        await this.fundLifecycle?.checkFundDocumentLink(tx, 'OR', officialReceiptId, { isSubmission: false });
+        const saved = await tx.officialReceipt.findUniqueOrThrow({ where: { id: officialReceiptId }, include: OfficialReceiptInclude });
+        await this.recordReceiptAudit(user, companyId, saved, 'UPDATE');
+        return (await this.attachJournalEntries([saved], tx))[0];
+      }, MaintenanceTransactionOptions);
+
+      return {
+        receipt: (await this.mapReceiptsWithAuditUsers([receipt]))[0],
+        message: 'Official Receipt updated successfully.',
+        permissions: this.getPermissions(user, companyId),
+      };
+    } catch (error) {
+      this.throwFriendlyPrismaError(error);
+      throw error;
+    }
+  }
+
+  async updateStatus(user: AuthUser, id: string, dto: UpdateOfficialReceiptStatusDto) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.ensureCompanyAccess(user, companyId);
+    const requestedStatus = this.normalizeStatus(dto.status);
+    const requiredAction = requestedStatus === OfficialReceiptStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE;
+
+    this.ensureCan(user, companyId, requiredAction);
+    const officialReceiptId = parsePositiveBigIntId(id);
+    const current = await this.findReceiptOrThrow(companyId, officialReceiptId);
+    const targetStatus = await this.resolveSubmissionStatus(
+      companyId,
+      requestedStatus,
+      // Only a submission needs the approval amount.
+      requestedStatus === OfficialReceiptStatus.FOR_APPROVAL
+        ? await getJournalApprovalAmount(this.prisma, companyId, OfficialReceiptReferenceType, officialReceiptId, current.grossAmount)
+        : 0,
+    );
+    if (current.status === OfficialReceiptStatus.CANCELLED) this.ensureCan(user, companyId, PermissionAction.UNCANCEL);
+    await this.assertNotDecidedOutsideApproval(companyId, current, targetStatus);
+
+    if (current.status === targetStatus) {
+      return {
+        receipt: (await this.mapReceiptsWithAuditUsers([current]))[0],
+        message: 'Official Receipt status is already up to date.',
+        permissions: this.getPermissions(user, companyId),
+      };
+    }
+
+    this.ensureStatusTransitionAllowed(current.status, requestedStatus);
+
+    if (targetStatus === OfficialReceiptStatus.FOR_APPROVAL || targetStatus === OfficialReceiptStatus.POSTED) {
+      if (!current.partyCodeSnapshot.trim() || current.partyCodeSnapshot === 'MANUAL') {
+        throw new BadRequestException('Customer is required before submission.');
+      }
+      this.accountingService.validatePersistedPayload({
+        currencyCode: current.currencyCode,
+        details: current.details,
+        exchangeRate: Number(current.exchangeRate),
+        grossAmount: Number(current.grossAmount),
+        journalEntries: current.journalEntries,
+      });
+    }
+
+    const receipt = await this.prisma.$transaction(async (tx) => {
+      await lockNumberSequence(tx, companyId, OfficialReceiptModuleCode);
+      const latest = await tx.officialReceipt.findUniqueOrThrow({ where: { id: officialReceiptId }, include: OfficialReceiptInclude });
+      if (latest.status === targetStatus) return latest;
+      if (latest.status !== current.status || latest.transactionNo !== current.transactionNo) {
+        throw new ConflictException('Official receipt changed while updating its status. Refresh and try again.');
+      }
+      if (current.status === OfficialReceiptStatus.CANCELLED) await this.assertUncancelAvailable(tx, user, latest);
+      const transactionNo =
+        targetStatus === OfficialReceiptStatus.POSTED && current.temporaryId && current.transactionNo === current.temporaryId
+          ? await this.resolveTransactionNumberForCreate(tx, { branchUnitId: current.branchUnitId, companyId, requestedTransactionNo: null })
+          : current.transactionNo;
+      if (targetStatus === 'FOR_APPROVAL' || targetStatus === 'POSTED')
+        await this.fundLifecycle?.checkFundDocumentLink(tx, 'OR', officialReceiptId, { isSubmission: true });
+      const updated = await tx.officialReceipt.update({
+        where: { id: officialReceiptId },
+        data: {
+          ...this.getStatusAuditData(targetStatus, user.id),
+          ...(current.status === OfficialReceiptStatus.CANCELLED ? { cancelledAt: null, cancelledByUserId: null } : {}),
+          status: targetStatus,
+          transactionNo,
+          ...(transactionNo !== current.transactionNo && current.receiptNo === current.transactionNo ? { receiptNo: transactionNo } : {}),
+          updatedByUserId: user.id,
+        },
+        include: OfficialReceiptInclude,
+      });
+      await tx.journalEntryHeader.updateMany({
+        where: { companyId, referenceId: officialReceiptId, referenceType: OfficialReceiptReferenceType },
+        data: {
+          ...(transactionNo !== current.transactionNo ? { referenceNo: transactionNo } : {}),
+          status:
+            targetStatus === OfficialReceiptStatus.POSTED
+              ? 'Posted'
+              : targetStatus === OfficialReceiptStatus.FOR_APPROVAL
+                ? 'For Approval'
+                : targetStatus === OfficialReceiptStatus.DISAPPROVED
+                  ? 'Disapproved'
+                  : targetStatus === OfficialReceiptStatus.CANCELLED
+                    ? 'Cancelled'
+                    : 'Draft',
+        },
+      });
+      if (targetStatus === OfficialReceiptStatus.POSTED) {
+        const refundLink = await tx.cashAdvanceSettlementDocument.findUnique({
+          where: { officialReceiptId: officialReceiptId },
+        });
+        if (refundLink?.purpose === CashAdvanceSettlementDocumentPurpose.REFUND) {
+          await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {
+            advanceId: refundLink.cashAdvanceId,
+            documentType: 'OR',
+            documentId: officialReceiptId,
+            purpose: CashAdvanceSettlementDocumentPurpose.REFUND,
+          });
+        }
+      }
+      await this.recordReceiptAudit(user, companyId, updated, 'STATUS_CHANGE');
+      await this.fundLifecycle?.syncForFundDocument(tx, user, 'OR', officialReceiptId);
+      return updated;
+    }, MaintenanceTransactionOptions);
+    this.realtime?.signalApprovalSubmitted(companyId, OfficialReceiptReferenceType, receipt.status);
+    const saved = (await this.attachJournalEntries([receipt]))[0];
+
+    return {
+      receipt: (await this.mapReceiptsWithAuditUsers([saved]))[0],
+      message: 'Official Receipt status updated successfully.',
+      permissions: this.getPermissions(user, companyId),
+    };
+  }
+
+  private buildListWhere(companyId: number, branchUnitId: number, query: GetOfficialReceiptListQueryDto): Prisma.OfficialReceiptWhereInput {
+    const search = query.search?.trim();
+
+    if (query.amountFrom !== undefined && query.amountTo !== undefined && query.amountFrom > query.amountTo) {
+      throw new BadRequestException('Amount from cannot be greater than amount to.');
+    }
+
+    return {
+      branchUnitId,
+      companyId,
+      deletedAt: null,
+      ...(query.status ? { status: this.normalizeStatus(query.status) } : {}),
+      ...(query.documentDateFrom || query.documentDateTo
+        ? {
+            documentDate: {
+              ...(query.documentDateFrom ? { gte: this.parseDate(query.documentDateFrom, 'documentDateFrom') } : {}),
+              ...(query.documentDateTo ? { lte: this.parseDate(query.documentDateTo, 'documentDateTo') } : {}),
+            },
+          }
+        : {}),
+      ...(query.amountFrom !== undefined || query.amountTo !== undefined
+        ? {
+            grossAmount: {
+              ...(query.amountFrom !== undefined ? { gte: query.amountFrom } : {}),
+              ...(query.amountTo !== undefined ? { lte: query.amountTo } : {}),
+            },
+          }
+        : {}),
+      ...(search
+        ? {
+            OR: [
+              { transactionNo: { contains: search, mode: 'insensitive' } },
+              { receiptNo: { contains: search, mode: 'insensitive' } },
+              { referenceNo: { contains: search, mode: 'insensitive' } },
+              { partyCodeSnapshot: { contains: search, mode: 'insensitive' } },
+              { partyNameSnapshot: { contains: search, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+    };
+  }
+
+  private buildOrderBy(query: GetOfficialReceiptListQueryDto): Prisma.OfficialReceiptOrderByWithRelationInput[] {
+    const sortBy = query.sortBy ?? 'documentDate';
+    const sortDirection = query.sortDirection ?? 'desc';
+    const field = sortBy === 'customerName' ? 'partyNameSnapshot' : sortBy;
+
+    return [{ [field]: sortDirection }, { id: 'desc' }];
+  }
+
+  private getStatistics(companyId: number, branchUnitId: number) {
+    return this.prisma.officialReceipt
+      .groupBy({
+        by: ['status'],
+        where: { branchUnitId, companyId, deletedAt: null },
+        _count: { _all: true },
+      })
+      .then((groups) => {
+        const statistics = {
+          cancelledReceipts: 0,
+          disapprovedReceipts: 0,
+          draftReceipts: 0,
+          forApprovalReceipts: 0,
+          postedReceipts: 0,
+          totalReceipts: 0,
+        };
+
+        for (const group of groups) {
+          const count = group._count._all;
+
+          statistics.totalReceipts += count;
+          if (group.status === OfficialReceiptStatus.CANCELLED) statistics.cancelledReceipts += count;
+          if (group.status === OfficialReceiptStatus.DISAPPROVED) statistics.disapprovedReceipts += count;
+          if (group.status === OfficialReceiptStatus.DRAFT) statistics.draftReceipts += count;
+          if (group.status === OfficialReceiptStatus.FOR_APPROVAL) statistics.forApprovalReceipts += count;
+          if (group.status === OfficialReceiptStatus.POSTED) statistics.postedReceipts += count;
+        }
+
+        return statistics;
+      });
+  }
+
+  private async mapReceiptsWithAuditUsers(receipts: OfficialReceiptWithDetails[]) {
+    const userNames = await this.core.auditUserNames(receipts.flatMap((receipt) => [receipt.createdByUserId, receipt.updatedByUserId]));
+
+    return receipts.map((receipt) => mapOfficialReceipt(receipt, userNames));
+  }
+
+  private async findReceiptOrThrow(companyId: number, id: bigint, branchUnitId?: number) {
+    const receipt = await this.prisma.officialReceipt.findFirst({
+      where: {
+        ...(branchUnitId ? { branchUnitId } : {}),
+        companyId,
+        deletedAt: null,
+        id,
+      },
+      include: OfficialReceiptInclude,
+    });
+
+    if (!receipt) {
+      throw new NotFoundException('Official Receipt not found.');
+    }
+
+    return (await this.attachJournalEntries([receipt]))[0];
+  }
+
+  private async attachJournalEntries(
+    receipts: Prisma.OfficialReceiptGetPayload<{ include: typeof OfficialReceiptInclude }>[],
+    tx: PrismaWriteClient = this.prisma,
+  ): Promise<OfficialReceiptWithDetails[]> {
+    if (receipts.length === 0) {
+      return [];
+    }
+
+    const journalHeaders = await tx.journalEntryHeader.findMany({
+      where: {
+        referenceId: { in: receipts.map((receipt) => receipt.id) },
+        referenceType: OfficialReceiptReferenceType,
+      },
+      include: {
+        details: {
+          orderBy: { lineNumber: 'asc' },
+        },
+      },
+    });
+    const entriesByReferenceId = new Map<string, OfficialReceiptWithDetails['journalEntries']>();
+
+    for (const header of journalHeaders) {
+      entriesByReferenceId.set(
+        header.referenceId.toString(),
+        header.details.map((detail) => ({
+          ...detail,
+          currencyCode: header.currencyCode,
+          exchangeRate: header.exchangeRate,
+          particulars: detail.particulars ?? header.remarks,
+          referenceId: header.referenceId,
+          referenceNo: header.referenceNo,
+          referenceType: header.referenceType,
+        })),
+      );
+    }
+
+    return receipts.map((receipt) => ({
+      ...receipt,
+      journalEntries: entriesByReferenceId.get(receipt.id.toString()) ?? [],
+    }));
+  }
+
+  private async resolveReceiptReferences(tx: PrismaWriteClient, companyId: number, dto: CreateOfficialReceiptDto) {
+    const refundAdvance = await this.findRefundAdvance(tx, companyId, dto.referenceNo);
+    const [party, payment, receivableAccount, details, journalEntries] = await Promise.all([
+      this.resolveParty(tx, companyId, {
+        partyCode: dto.customerCode,
+        partyId: dto.partyId,
+        allowEmployee: Boolean(refundAdvance) || isFundReceiptLinked(resolveFundReceiptLink(dto)),
+      }),
+      this.resolvePaymentType(tx, companyId, dto.paymentId),
+      this.resolvePostingAccount(tx, companyId, {
+        accountCode: dto.receivableAccountCode,
+        accountId: dto.receivableAccountId,
+        label: 'Receivable account',
+      }),
+      Promise.all(dto.details.map((input) => this.resolveDetailLine(tx, companyId, input))),
+      Promise.all(dto.journalEntries.map((input) => this.resolveJournalEntry(tx, companyId, input))),
+    ]);
+
+    return { details, journalEntries, party, payment, receivableAccount };
+  }
+
+  private findRefundAdvance(tx: PrismaWriteClient, companyId: number, referenceNo?: string | null) {
+    if (!referenceNo?.trim()) return Promise.resolve(null);
+    return tx.cashAdvance.findFirst({ where: { companyId, transactionNo: referenceNo.trim(), deletedAt: null }, select: { id: true } });
+  }
+
+  private async resolveDetailLine(tx: PrismaWriteClient, companyId: number, input: OfficialReceiptDetailDto): Promise<ResolvedDetailLine> {
+    // A line may carry its own account (for example a Cash Advance refund, or the account of its Collection Type).
+    const account = await this.resolvePostingAccount(tx, companyId, {
+      accountCode: input.accountCode,
+      accountId: input.accountId,
+      label: `Item line ${input.lineNumber} account`,
+    });
+    if (input.accountId && !account) throw new BadRequestException(`Item line ${input.lineNumber} account was not found.`);
+    return {
+      account,
+      input,
+      responsibilityCenter: await this.resolveResponsibilityCenter(tx, companyId, {
+        label: `Item line ${input.lineNumber} responsibility center`,
+        responsibilityCenter: input.responsibilityCenter,
+        responsibilityCenterId: input.responsibilityCenterId,
+      }),
+    };
+  }
+
+  private async resolveJournalEntry(tx: PrismaWriteClient, companyId: number, input: OfficialReceiptJournalEntryDto): Promise<ResolvedJournalEntry> {
+    return {
+      account: await this.resolvePostingAccount(tx, companyId, {
+        accountCode: input.accountCode,
+        accountId: input.accountId,
+        label: `Journal line ${input.lineNumber} account`,
+      }),
+      input,
+      responsibilityCenter: await this.resolveResponsibilityCenter(tx, companyId, {
+        label: `Journal line ${input.lineNumber} responsibility center`,
+        responsibilityCenter: input.responsibilityCenter,
+        responsibilityCenterId: input.responsibilityCenterId,
+      }),
+    };
+  }
+
+  private async replaceDetails(
+    tx: Prisma.TransactionClient,
+    officialReceiptId: bigint,
+    companyId: number,
+    branchUnitId: number,
+    details: ResolvedDetailLine[],
+  ) {
+    await tx.officialReceiptDetails.deleteMany({ where: { officialReceiptId } });
+    await tx.officialReceiptDetails.createMany({
+      data: details.map(({ account, input, responsibilityCenter }) => ({
+        accountId: account?.id ?? null,
+        accountCodeSnapshot: account?.accountCode ?? cleanOptional(input.accountCode),
+        accountTitleSnapshot: account?.accountTitle ?? cleanOptional(input.accountTitle),
+        branchUnitId,
+        cwtCode: cleanOptional(input.cwtCode),
+        cwtPercent: roundToDecimal(input.cwtPercent, 4),
+        companyId,
+        description: input.description.trim(),
+        discountAmount: roundToDecimal(input.discountAmount, 2),
+        ewtAmount: roundToDecimal(input.ewtAmount, 2),
+        grossAmount: roundToDecimal(input.grossAmount, 2),
+        lineNumber: input.lineNumber,
+        checkNo: cleanOptional(input.checkNo),
+        checkDate: cleanOptional(input.checkDate),
+        netAmount: roundToDecimal(input.netAmount, 2),
+        particulars: cleanOptional(input.particulars),
+        partyCodeSnapshot: cleanOptional(input.partyCode),
+        partyNameSnapshot: cleanOptional(input.partyName),
+        referenceNo: cleanOptional(input.referenceNo),
+        responsibilityCenterId: responsibilityCenter?.id ?? null,
+        responsibilityCenterSnapshot: responsibilityCenter?.name ?? cleanOptional(input.responsibilityCenter),
+        officialReceiptId,
+        totalReceived: roundToDecimal(input.totalReceived, 2),
+        vatAmount: roundToDecimal(input.vatAmount, 2),
+        vatPercent: roundToDecimal(input.vatPercent, 4),
+        vatType: cleanOptional(input.vatType),
+        wvatAmount: roundToDecimal(input.wvatAmount, 2),
+      })),
+    });
+  }
+
+  private async replaceJournalEntries(
+    tx: Prisma.TransactionClient,
+    officialReceiptId: bigint,
+    companyId: number,
+    branchUnitId: number,
+    currencyCode: string,
+    exchangeRate: number,
+    journalEntries: ResolvedJournalEntry[],
+  ) {
+    await tx.journalEntryHeader.deleteMany({
+      where: {
+        referenceId: officialReceiptId,
+        referenceType: OfficialReceiptReferenceType,
+      },
+    });
+
+    if (journalEntries.length === 0) return;
+
+    const totals = journalEntries.reduce(
+      (current, { input }) => ({
+        credit: roundToDecimal(current.credit + Number(input.credit), 2),
+        debit: roundToDecimal(current.debit + Number(input.debit), 2),
+      }),
+      { credit: 0, debit: 0 },
+    );
+    const jeno = await this.resolveNextJournalEntryNo(tx, companyId);
+
+    await tx.journalEntryHeader.create({
+      data: {
+        branchUnitId,
+        companyId,
+        currencyCode,
+        exchangeRate,
+        jeno,
+        remarks: cleanOptional(journalEntries[0]?.input.particulars),
+        referenceId: officialReceiptId,
+        referenceNo: cleanOptional(journalEntries[0]?.input.refNo),
+        referenceType: OfficialReceiptReferenceType,
+        status: 'Draft',
+        totalCredit: totals.credit,
+        totalDebit: totals.debit,
+        transactionDate: new Date(),
+        details: {
+          create: journalEntries.map(({ account, input, responsibilityCenter }) => ({
+            accountCodeSnapshot: account?.accountCode ?? input.accountCode.trim(),
+            accountId: account?.id ?? null,
+            accountTitleSnapshot: account?.accountTitle ?? input.accountTitle.trim(),
+            atcCode: cleanOptional(input.atcCode),
+            credit: roundToDecimal(input.credit, 2),
+            debit: roundToDecimal(input.debit, 2),
+            lineNumber: input.lineNumber,
+            particulars: cleanOptional(input.particulars),
+            partyCodeSnapshot: cleanOptional(input.partyCode),
+            partyNameSnapshot: cleanOptional(input.partyName),
+            refNo: cleanOptional(input.refNo),
+            responsibilityCenterId: responsibilityCenter?.id ?? null,
+            responsibilityCenterSnapshot: responsibilityCenter?.name ?? cleanOptional(input.responsibilityCenter),
+            vatType: cleanOptional(input.vatType),
+          })),
+        },
+      },
+    });
+  }
+
+  private async resolveNextJournalEntryNo(tx: Prisma.TransactionClient, companyId: number) {
+    const lockKey = (BigInt(JournalEntryNumberAdvisoryLockNamespace) << 32n) + BigInt(companyId);
+
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${lockKey})`;
+
+    const latest = await tx.journalEntryHeader.aggregate({
+      where: { companyId },
+      _max: { jeno: true },
+    });
+
+    return (latest._max.jeno ?? 0n) + 1n;
+  }
+
+  private async resolveTransactionNumberForCreate(
+    tx: Prisma.TransactionClient,
+    { branchUnitId, companyId, requestedTransactionNo }: { branchUnitId: number; companyId: number; requestedTransactionNo?: string | null },
+  ) {
+    return resolveTransactionNumberForCompanyBranch(
+      tx,
+      {
+        branchUnitId,
+        companyId,
+        moduleCode: OfficialReceiptModuleCode,
+        requestedTransactionNumber: requestedTransactionNo,
+        isIssued: (transactionNo, context) => this.isTransactionNoIssued(tx, companyId, branchUnitId, transactionNo, context.scope),
+      },
+      this.core.numberingReferences(),
+    );
+  }
+
+  private async resolveTransactionNumberForUpdate(
+    tx: Prisma.TransactionClient,
+    {
+      branchUnitId,
+      companyId,
+      currentTransactionNo,
+      excludedReceiptId,
+      requestedTransactionNo,
+    }: {
+      branchUnitId: number;
+      companyId: number;
+      currentTransactionNo: string;
+      excludedReceiptId: bigint;
+      requestedTransactionNo?: string | null;
+    },
+  ) {
+    const nextTransactionNo = cleanOptional(requestedTransactionNo) ?? currentTransactionNo;
+
+    if (nextTransactionNo === currentTransactionNo) {
+      return currentTransactionNo;
+    }
+
+    await lockNumberSequence(tx, companyId, OfficialReceiptModuleCode);
+
+    const sequence = await findTransactionNumberForCompanyBranch(
+      tx,
+      {
+        branchUnitId,
+        companyId,
+        moduleCode: OfficialReceiptModuleCode,
+      },
+      this.core.numberingReferences(),
+    );
+
+    if (sequence?.inputMode !== TransactionNumberInputMode.MANUAL) {
+      throw new BadRequestException('Official Receipt transaction number is auto-generated for this branch and cannot be changed manually.');
+    }
+
+    const sequenceScope = await resolveTransactionNumberScopeForCompanyBranch(
+      tx,
+      {
+        branchUnitId,
+        companyId,
+        moduleCode: OfficialReceiptModuleCode,
+      },
+      this.core.numberingReferences(),
+    );
+
+    await this.ensureTransactionNoAvailable(tx, companyId, branchUnitId, nextTransactionNo, excludedReceiptId, sequenceScope.scope);
+    return nextTransactionNo;
+  }
+
+  private async resolvePostingAccount(
+    tx: PrismaWriteClient,
+    companyId: number,
+    { accountCode, accountId, label }: { accountCode?: string | null; accountId?: string | null; label: string },
+  ) {
+    const parsedAccountId = parseOptionalPositiveBigIntId(accountId, `${label} ID`);
+    const normalizedCode = cleanOptional(accountCode);
+
+    if (!parsedAccountId && !normalizedCode) {
+      // Temporary bypass while account records are supplied by another module.
+      return null;
+    }
+
+    const account = await tx.chartAccount.findFirst({
+      where: {
+        companyId,
+        deletedAt: null,
+        isPostingAccount: true,
+        status: ChartAccountStatus.ACTIVE,
+        ...(parsedAccountId ? { id: parsedAccountId } : { accountCode: { equals: normalizedCode ?? '', mode: 'insensitive' } }),
+      },
+    });
+
+    if (!account) {
+      // Temporary bypass while account records are supplied by another module.
+      return null;
+    }
+
+    return account;
+  }
+
+  private async resolveParty(
+    tx: PrismaWriteClient,
+    companyId: number,
+    { partyCode, partyId, allowEmployee = false }: { partyCode?: string | null; partyId?: string | null; allowEmployee?: boolean },
+  ) {
+    const parsedPartyId = parseOptionalPositiveBigIntId(partyId, 'partyId');
+    const normalizedCode = cleanOptional(partyCode);
+
+    if (!parsedPartyId && !normalizedCode) return null;
+
+    const party = await tx.party.findFirst({
+      where: {
+        companyId,
+        deletedAt: null,
+        status: PartyStatus.ACTIVE,
+        ...(parsedPartyId ? { id: parsedPartyId } : { partyCodeNo: { equals: normalizedCode ?? '', mode: 'insensitive' } }),
+      },
+      include: { addresses: true },
+    });
+
+    if (!party) {
+      // Temporary bypass while company party records are being populated manually.
+      return null;
+    }
+
+    if (!party.partyTypes.some((partyType) => CustomerPartyTypes.has(partyType) || (allowEmployee && partyType === PartyType.EMPLOYEE))) {
+      throw new BadRequestException('Party must be a customer, member, or a Cash Advance refund employee.');
+    }
+
+    return party;
+  }
+
+  private async resolveFromBank(tx: PrismaWriteClient, companyId: number, fromBank?: string | null) {
+    const id = parseOptionalPositiveBigIntId(fromBank, 'fromBank');
+    if (!id) return null;
+
+    const bank = await tx.bankAccount.findFirst({
+      where: { id, companyId, status: ChartAccountStatus.ACTIVE },
+      select: { id: true, accountNumber: true },
+    });
+    if (!bank) throw new BadRequestException('From Bank must reference an active company Bank Accounts account.');
+    return bank;
+  }
+
+  private async resolvePaymentType(tx: PrismaWriteClient, companyId: number, paymentId?: string | null): Promise<PaymentType | null> {
+    const parsedPaymentId = parseOptionalPositiveBigIntId(paymentId, 'paymentId');
+
+    if (!parsedPaymentId) {
+      // No Payment Type sent: the receipt is a cash receipt, linked to the company's Cash Payment Type.
+      const cashPaymentType = await findDefaultCashPaymentType(tx, companyId);
+      if (!cashPaymentType) throw new BadRequestException('Set up a Payment Type classified as Cash first.');
+      return cashPaymentType;
+    }
+
+    const paymentType = await tx.paymentType.findFirst({
+      where: {
+        companyId,
+        deletedAt: null,
+        id: parsedPaymentId,
+        status: PaymentTypeStatus.ACTIVE,
+      },
+    });
+
+    if (!paymentType) {
+      throw new BadRequestException('Payment type must reference an active company payment type.');
+    }
+
+    return paymentType;
+  }
+
+  private async resolveResponsibilityCenter(
+    tx: PrismaWriteClient,
+    companyId: number,
+    { label, responsibilityCenter, responsibilityCenterId }: { label: string; responsibilityCenter?: string | null; responsibilityCenterId?: string | null },
+  ) {
+    const parsedResponsibilityCenterId = parseOptionalPositiveBigIntId(responsibilityCenterId, `${label} ID`);
+    const normalizedName = cleanOptional(responsibilityCenter);
+
+    if (!parsedResponsibilityCenterId && !normalizedName) {
+      return null;
+    }
+
+    const center = await tx.responsibilityCenter.findFirst({
+      where: {
+        companyId,
+        deletedAt: null,
+        status: ResponsibilityCenterStatus.ACTIVE,
+        ...(parsedResponsibilityCenterId
+          ? { id: parsedResponsibilityCenterId }
+          : { OR: [{ code: { equals: normalizedName ?? '', mode: 'insensitive' } }, { name: { equals: normalizedName ?? '', mode: 'insensitive' } }] }),
+      },
+    });
+
+    if (!center) {
+      throw new BadRequestException(`${label} must reference an active company responsibility center.`);
+    }
+
+    return center;
+  }
+
+  private async ensureTransactionNoAvailable(
+    tx: PrismaWriteClient,
+    companyId: number,
+    branchUnitId: number,
+    transactionNo: string,
+    excludedReceiptId?: bigint,
+    scope: 'all' | 'branch' = 'branch',
+  ) {
+    const existing = await tx.officialReceipt.findFirst({
+      where: {
+        ...(scope === 'branch' ? { branchUnitId } : {}),
+        companyId,
+        id: excludedReceiptId ? { not: excludedReceiptId } : undefined,
+        OR: [{ transactionNo: { equals: transactionNo, mode: 'insensitive' } }, { temporaryId: { equals: transactionNo, mode: 'insensitive' } }],
+      },
+      select: { id: true },
+    });
+
+    if (existing) {
+      throw new ConflictException('An Official Receipt with this transaction number already exists for this branch.');
+    }
+  }
+
+  private isTransactionNoIssued(tx: PrismaWriteClient, companyId: number, branchUnitId: number, transactionNo: string, scope: 'all' | 'branch' = 'branch') {
+    return tx.officialReceipt
+      .findFirst({
+        where: {
+          ...(scope === 'branch' ? { branchUnitId } : {}),
+          companyId,
+          OR: [{ transactionNo: { equals: transactionNo, mode: 'insensitive' } }, { temporaryId: { equals: transactionNo, mode: 'insensitive' } }],
+        },
+        select: { id: true },
+      })
+      .then(Boolean);
+  }
+
+  private async resolveBranchUnitId(companyId: number, branchUnitId?: number | null) {
+    const branch = await this.core.findFirstCompanyUnit({
+      where: {
+        companyId,
+        isActive: true,
+        ...(branchUnitId ? { id: branchUnitId } : {}),
+        type: { in: [CompanyUnitType.HEAD_OFFICE, CompanyUnitType.BRANCH, CompanyUnitType.SATELLITE] },
+      },
+      orderBy: [{ type: 'asc' }, { name: 'asc' }, { id: 'asc' }],
+      select: { id: true },
+    });
+
+    if (!branch) {
+      throw new BadRequestException('Select an active branch.');
+    }
+
+    return branch.id;
+  }
+
+  /**
+   * Uncancel puts the receipt back to Draft, where it holds its check numbers, copied sources and fund link again.
+   * It is allowed only while all of them are still available; otherwise the receipt stays cancelled.
+   */
+  private async assertUncancelAvailable(
+    tx: Prisma.TransactionClient,
+    user: AuthUser,
+    receipt: Prisma.OfficialReceiptGetPayload<{ include: typeof OfficialReceiptInclude }>,
+  ) {
+    try {
+      if (receipt.fromBankId)
+        await assertBankCheckNumbersAvailable(tx, {
+          companyId: receipt.companyId,
+          bankId: receipt.fromBankId,
+          checkNumbers: receipt.details.map((detail) => detail.checkNo ?? ''),
+          document: 'OR',
+          documentId: receipt.id,
+        });
+      await this.journalVoucherCopySourceService.validateCopiedDetails(tx, {
+        branchUnitId: receipt.branchUnitId,
+        companyId: receipt.companyId,
+        currentTargetId: receipt.id,
+        currencyCode: receipt.currencyCode,
+        details: receipt.details,
+        partyCode: receipt.partyCodeSnapshot,
+        target: 'official-receipt',
+      });
+      const refundLink = await tx.cashAdvanceSettlementDocument.findUnique({ where: { officialReceiptId: receipt.id } });
+      if (refundLink) {
+        await this.cashAdvanceSettlementService.lockAdvanceForSettlement(tx, refundLink.cashAdvanceId);
+        await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {
+          advanceId: refundLink.cashAdvanceId,
+          documentType: 'OR',
+          documentId: receipt.id,
+          purpose: CashAdvanceSettlementDocumentPurpose.REFUND,
+        });
+      }
+      await this.fundLifecycle?.checkFundDocumentLink(tx, 'OR', receipt.id, { isSubmission: false });
+    } catch (error) {
+      if (error instanceof BadRequestException || error instanceof ConflictException) {
+        throw new BadRequestException(`Cannot uncancel ${receipt.transactionNo}: ${error.message}`);
+      }
+      throw error;
+    }
+  }
+
+  /** Approve and Disapprove of a submitted receipt belong to its approver in Approval Management. */
+  private async assertNotDecidedOutsideApproval(
+    companyId: number,
+    current: { status: OfficialReceiptStatus; transactionNo: string },
+    targetStatus: OfficialReceiptStatus,
+  ) {
+    if (current.status !== OfficialReceiptStatus.FOR_APPROVAL) return;
+    if (targetStatus !== OfficialReceiptStatus.POSTED && targetStatus !== OfficialReceiptStatus.DISAPPROVED) return;
+    const approval = await this.prisma.approvalTransaction.findFirst({
+      where: { companyId, moduleScope: OfficialReceiptModuleCode, referenceNo: current.transactionNo },
+      select: { id: true },
+    });
+    if (approval) throw new BadRequestException('Approve or disapprove this Official Receipt through Approval Management.');
+  }
+
+  private ensureStatusTransitionAllowed(currentStatus: OfficialReceiptStatus, targetStatus: OfficialReceiptStatus) {
+    const allowedStatuses: Record<OfficialReceiptStatus, OfficialReceiptStatus[]> = {
+      // Uncancel returns the receipt to Draft when it is still available (assertUncancelAvailable).
+      [OfficialReceiptStatus.CANCELLED]: [OfficialReceiptStatus.DRAFT],
+      [OfficialReceiptStatus.DISAPPROVED]: [OfficialReceiptStatus.DRAFT],
+      [OfficialReceiptStatus.DRAFT]: [OfficialReceiptStatus.CANCELLED, OfficialReceiptStatus.FOR_APPROVAL],
+      [OfficialReceiptStatus.FOR_APPROVAL]: [OfficialReceiptStatus.CANCELLED, OfficialReceiptStatus.DISAPPROVED, OfficialReceiptStatus.POSTED],
+      [OfficialReceiptStatus.POSTED]: [],
+    };
+
+    if (!allowedStatuses[currentStatus].includes(targetStatus)) {
+      throw new BadRequestException(`Cannot move Official Receipt from ${currentStatus} to ${targetStatus}.`);
+    }
+  }
+
+  private getStatusAuditData(targetStatus: OfficialReceiptStatus, userId: number): Prisma.OfficialReceiptUncheckedUpdateInput {
+    const now = new Date();
+
+    if (targetStatus === OfficialReceiptStatus.FOR_APPROVAL) {
+      return { approvedAt: null, approvedByUserId: null };
+    }
+
+    if (targetStatus === OfficialReceiptStatus.DISAPPROVED) {
+      return { disapprovedAt: now, disapprovedByUserId: userId };
+    }
+
+    if (targetStatus === OfficialReceiptStatus.CANCELLED) {
+      return { cancelledAt: now, cancelledByUserId: userId };
+    }
+
+    if (targetStatus === OfficialReceiptStatus.POSTED) {
+      return { postedAt: now, postedByUserId: userId };
+    }
+
+    return {};
+  }
+
+  private normalizeReceiptInput(dto: CreateOfficialReceiptDto) {
+    const currencyCode = cleanCurrencyCode(dto.currency);
+
+    if (!currencyCode) {
+      throw new BadRequestException('Currency is required.');
+    }
+
+    return {
+      currencyCode,
+      discountAmount: roundToDecimal(dto.discountAmount, 2),
+      documentDate: this.parseDate(dto.documentDate, 'documentDate'),
+      dueDate: this.parseDate(dto.dueDate, 'dueDate'),
+      ewtAmount: roundToDecimal(dto.ewtAmount, 2),
+      exchangeRate: roundToDecimal(dto.exchangeRate, 6),
+      grossAmount: roundToDecimal(dto.grossAmount, 2),
+      netAmount: roundToDecimal(dto.netAmount, 2),
+      vatAmount: roundToDecimal(dto.vatAmount, 2),
+      wvatAmount: roundToDecimal(dto.wvatAmount, 2),
+    };
+  }
+
+  private requireCompleteUpdateDto(dto: UpdateOfficialReceiptDto): CreateOfficialReceiptDto {
+    const requiredFields: Array<keyof CreateOfficialReceiptDto> = [
+      'customerCode',
+      'customerName',
+      'currency',
+      'details',
+      'documentDate',
+      'dueDate',
+      'exchangeRate',
+      'grossAmount',
+      'journalEntries',
+      'netAmount',
+      'receivableAccountCode',
+      'receivableAccountTitle',
+      'vatAmount',
+      'wvatAmount',
+      'ewtAmount',
+      'discountAmount',
+    ];
+
+    for (const field of requiredFields) {
+      if (dto[field] === undefined || dto[field] === null) {
+        throw new BadRequestException(`Field ${String(field)} is required when updating an Official Receipt.`);
+      }
+    }
+
+    return dto as CreateOfficialReceiptDto;
+  }
+
+  /** Submitting For Approval follows the approval rule matching the receipt journal total (direct posts have their own guard). */
+  private async resolveSubmissionStatus(companyId: number, requestedStatus: OfficialReceiptStatus, amount: Prisma.Decimal.Value) {
+    if (requestedStatus !== OfficialReceiptStatus.FOR_APPROVAL) return requestedStatus;
+    const { path } = await resolveSubmissionApproval(this.prisma, companyId, OfficialReceiptModuleCode, amount);
+    return path.length ? OfficialReceiptStatus.FOR_APPROVAL : OfficialReceiptStatus.POSTED;
+  }
+
+  private recordReceiptAudit(user: AuthUser, companyId: number, record: { id: bigint; transactionNo: string; status: string }, action: string) {
+    return writeAuditEvent(this.core, {
+      user,
+      companyId,
+      entityType: 'Official Receipt',
+      entityId: record.id,
+      action,
+      module: 'Official Receipt',
+      referenceNo: record.transactionNo,
+      description: `Official Receipt ${record.transactionNo} ${action.toLowerCase().replaceAll('_', ' ')}.`,
+      details: { status: record.status },
+    });
+  }
+
+  private normalizeStatus(status: string) {
+    const normalized = status
+      .trim()
+      .toUpperCase()
+      .replace(/[\s-]+/g, '_');
+
+    if (!Object.values(OfficialReceiptStatus).includes(normalized as OfficialReceiptStatus)) {
+      throw new BadRequestException('Invalid Official Receipt status.');
+    }
+
+    return normalized as OfficialReceiptStatus;
+  }
+
+  private parseDate(value: string, label: string) {
+    const date = new Date(`${value}T00:00:00.000Z`);
+
+    if (Number.isNaN(date.getTime())) {
+      throw new BadRequestException(`${label} must be a valid date.`);
+    }
+
+    return date;
+  }
+
+  private getPartyName(party: Party, fallback?: string | null) {
+    const individualName = [party.firstName, party.middleName, party.lastName, party.suffixName]
+      .map((value) => value?.trim())
+      .filter(Boolean)
+      .join(' ');
+
+    return cleanOptional(party.partyName) ?? cleanOptional(party.tradeName) ?? cleanOptional(individualName) ?? cleanOptional(fallback) ?? party.partyCodeNo;
+  }
+
+  private getActiveCompanyId(user: AuthUser) {
+    if (!user.companyId) {
+      throw new BadRequestException('Select an active company first.');
+    }
+
+    return user.companyId;
+  }
+
+  private async ensureCompanyAccess(user: AuthUser, companyId: number) {
+    await this.core.assertCompanyAccess(user, companyId);
+  }
+
+  private ensureCan(user: AuthUser, companyId: number, action: PermissionAction) {
+    if (this.hasReservedRoleAccess(user, companyId)) {
+      return;
+    }
+
+    if (user.companyId === companyId && user.permissions.includes(`${OfficialReceiptModuleCode}:${action}`)) {
+      return;
+    }
+
+    throw new ForbiddenException('You do not have permission to manage Official Receipts.');
+  }
+
+  private getPermissions(user: AuthUser, companyId: number) {
+    return {
+      canApprove: this.can(user, companyId, PermissionAction.UPDATE),
+      canCancel: this.can(user, companyId, PermissionAction.CANCEL),
+      canCreate: this.can(user, companyId, PermissionAction.CREATE),
+      canDisapprove: this.can(user, companyId, PermissionAction.UPDATE),
+      canExport: this.can(user, companyId, PermissionAction.EXPORT),
+      canPost: this.can(user, companyId, PermissionAction.UPDATE),
+      canUpdate: this.can(user, companyId, PermissionAction.UPDATE),
+      canUncancel: this.can(user, companyId, PermissionAction.UNCANCEL),
+      canView: this.can(user, companyId, PermissionAction.VIEW),
+    };
+  }
+
+  private can(user: AuthUser, companyId: number, action: PermissionAction) {
+    if (this.hasReservedRoleAccess(user, companyId)) {
+      return true;
+    }
+
+    return user.companyId === companyId && user.permissions.includes(`${OfficialReceiptModuleCode}:${action}`);
+  }
+
+  private hasReservedRoleAccess(user: AuthUser, companyId: number) {
+    if (user.role === AppRole.SUPER_ADMIN) {
+      return true;
+    }
+
+    return (
+      user.companyId === companyId &&
+      user.membershipStatus === MembershipStatus.ACTIVE &&
+      (user.role === AppRole.ADMIN || user.membershipRole === MembershipRole.ADMIN)
+    );
+  }
+
+  private throwFriendlyPrismaError(error: unknown) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      throw new ConflictException('An Official Receipt with this transaction number already exists for this branch.');
+    }
+  }
+}
+
+function roundToDecimal(value: number, decimalPlaces: number) {
+  const multiplier = 10 ** decimalPlaces;
+
+  return Math.round(Number(value || 0) * multiplier) / multiplier;
+}

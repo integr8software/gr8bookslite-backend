@@ -245,7 +245,7 @@ Protected areas include:
 - `/profile`
 - `/account`
 - `/settings`
-- business modules like `/sales`, `/inventory`, `/cash-receipt`, etc.
+- business modules like `/sales`, `/inventory`, `/cash-receipts`, etc.
 
 Recent hardening:
 

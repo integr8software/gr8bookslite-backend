@@ -90,9 +90,9 @@ Recommended files:
 
 ```text
 src/books/maintenance/responsibility-center/
-  responsibility-center.module.ts
-  responsibility-center.controller.ts
-  responsibility-center.service.ts
+  responsibility-centers.module.ts
+  responsibility-centers.controller.ts
+  responsibility-centers.service.ts
   dto/
     create-responsibility-center.dto.ts
     get-responsibility-center-list-query.dto.ts
@@ -119,20 +119,20 @@ gr8bookslite-backend/src/app.module.ts
 Recommended route base:
 
 ```text
-/api/v1/maintenance/financial-management/responsibility-centers
+/api/v1/financial-setup/responsibility-centers
 ```
 
 Recommended operations:
 
 | Operation | Method/path | Notes |
 |---|---|---|
-| List | `GET /maintenance/financial-management/responsibility-centers` | Company-scoped, supports query/status/category/financialType filters |
-| Tree | `GET /maintenance/financial-management/responsibility-centers/tree` | Optional if frontend prefers server-shaped hierarchy |
-| Get one | `GET /maintenance/financial-management/responsibility-centers/:id` | Company-scoped |
-| Create | `POST /maintenance/financial-management/responsibility-centers` | Validates hierarchy and duplicate code/name |
-| Update | `PATCH /maintenance/financial-management/responsibility-centers/:id` | Validates parent changes and duplicate code/name |
-| Status | `PATCH /maintenance/financial-management/responsibility-centers/:id/status` | Activate/inactivate |
-| Delete | optional `DELETE /maintenance/financial-management/responsibility-centers/:id` | Prefer inactive or soft delete unless product requires delete |
+| List | `GET /financial-setup/responsibility-centers` | Company-scoped, supports query/status/category/financialType filters |
+| Tree | `GET /financial-setup/responsibility-centers/tree` | Optional if frontend prefers server-shaped hierarchy |
+| Get one | `GET /financial-setup/responsibility-centers/:id` | Company-scoped |
+| Create | `POST /financial-setup/responsibility-centers` | Validates hierarchy and duplicate code/name |
+| Update | `PATCH /financial-setup/responsibility-centers/:id` | Validates parent changes and duplicate code/name |
+| Status | `PATCH /financial-setup/responsibility-centers/:id/status` | Activate/inactivate |
+| Delete | optional `DELETE /financial-setup/responsibility-centers/:id` | Prefer inactive or soft delete unless product requires delete |
 
 Controller rules:
 
@@ -520,7 +520,7 @@ Keep frontend validation for user experience, but backend validation is authorit
 
 After backend implementation:
 
-1. `GET /maintenance/financial-management/responsibility-centers` returns seeded defaults for a new company.
+1. `GET /financial-setup/responsibility-centers` returns seeded defaults for a new company.
 2. Tree view can be built from list response with parent IDs.
 3. Duplicate code is rejected per company.
 4. Duplicate name is rejected per company.

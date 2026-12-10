@@ -6,10 +6,10 @@ import type { AuthUser } from '../../../../common/interfaces/auth-user.interface
 import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
 import { canAccessModuleAction } from '../../../../common/utils/module-permissions.util';
 import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
-import { ChartOfAccountsLookupService } from '../../../../books/maintenance/chart-of-accounts/lookups/chart-of-accounts-lookup.service';
-import { PartyLookupService } from '../../../../books/maintenance/party-maintenance/lookups/party-lookup.service';
-import { ResponsibilityCenterLookupService } from '../../../../books/maintenance/responsibility-center/lookups/responsibility-center-lookup.service';
-import { CashAdvanceSettingsService } from '../../../cash-disbursement/cash-advance/settings/cash-advance-settings.service';
+import { ChartOfAccountsLookupService } from '../../../financial-setup/chart-of-accounts/lookups/chart-of-accounts-lookup.service';
+import { PartyLookupService } from '../../../parties/lookups/party-lookup.service';
+import { ResponsibilityCenterLookupService } from '../../../financial-setup/responsibility-centers/lookups/responsibility-center-lookup.service';
+import { CashAdvanceSettingsService } from '../../../cash-disbursements/cash-advance/settings/cash-advance-settings.service';
 
 const JournalVoucherModuleCode = 'JV';
 const JournalVoucherTaxOptionFilters = [

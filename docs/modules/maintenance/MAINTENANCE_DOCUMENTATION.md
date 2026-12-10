@@ -26,22 +26,22 @@ Every submodule under `src/books/maintenance` adheres to the standardized NestJS
 
 The maintenance area comprises 20 specialized submodules:
 
-1. **`bank-masterfile`**: Bank accounts, checking/savings types, currency, and chart-of-accounts linking.
+1. **`bank-accounts`**: Bank accounts, checking/savings types, currency, and chart-of-accounts linking.
 2. **`chart-of-accounts`**: Core general ledger chart of accounts hierarchy, natures, posting flags, and tax mappings.
 3. **`collection-type`**: Collection templates mapped to revenue chart accounts for accounts receivable receipts.
-4. **`credit-debit-maintenance`**: Credit memo and debit memo reason types and default account mappings.
+4. **`credit-debit-types`**: Credit memo and debit memo reason types and default account mappings.
 5. **`disbursement-type`**: Disbursement templates mapped to expense chart accounts and sub-account generators.
-6. **`discount-maintenance`**: Sales and purchase discount definitions (percentage/fixed) and discount posting accounts.
+6. **`discounts`**: Sales and purchase discount definitions (percentage/fixed) and discount posting accounts.
 7. **`form-signatories`**: Document approval signatories, layout positions, designations, and validity periods.
 8. **`item-category`**: Hierarchical category tree with auto-provisioned inventory, sales, COGS, and expense accounts.
 9. **`item-variations`**: Dynamic item attributes (Size, Color, Temperature) and discrete attribute values.
 10. **`items`**: Inventory item master records, SKUs, barcode tracking, cost/selling pricing, and supplier associations.
-11. **`party-maintenance`**: Master entity records for Customers, Suppliers/Vendors, and Other Contacts.
-12. **`payment-type-maintenance`**: Payment methods (Cash, Check, Bank Transfer, Online, Card, Memo) and classifications.
+11. **`parties`**: Master entity records for Customers, Suppliers/Vendors, and Other Contacts.
+12. **`payment-methods`**: Payment methods (Cash, Check, Bank Transfer, Online, Card, Memo) and classifications.
 13. **`project-maintenance`**: Company project tracking, client associations, contract periods, and status lifecycles.
 14. **`responsibility-center`**: Organizational hierarchy (Departments, Divisions, Branches) and financial classifications.
-15. **`services-maintenance`**: Service catalogue items mapped to service revenue chart accounts.
-16. **`terms-maintenance`**: Payment and credit terms (COD, Due on Receipt, Net Days, Months, Grace Periods).
+15. **`services`**: Service catalogue items mapped to service revenue chart accounts.
+16. **`payment-terms`**: Payment and credit terms (COD, Due on Receipt, Net Days, Months, Grace Periods).
 17. **`unit-of-measurement`**: Measurement units (PCS, BOX, KG, HR, etc.) with integer vs float quantity modes.
 18. **`warehouse-access`**: User-to-warehouse operational permissions and branch authorization.
 19. **`warehouse-maintenance`**: Storage warehouses, code numbering, status, and head office/branch availability.
@@ -57,12 +57,12 @@ All routes are prefixed with `/api/v1/maintenance/*` and require a valid Bearer 
 
 | Submodule | Base Path | Key Endpoints |
 |---|---|---|
-| **Bank Masterfile** | `/api/v1/maintenance/bank-accounts` | `GET /`, `GET /options`, `GET /:id`, `POST /`, `PATCH /:id`, `PATCH /:id/status` |
-| **Chart of Accounts** | `/api/v1/maintenance/chart-of-accounts` | `GET /`, `GET /options`, `GET /options/posting-accounts`, `GET /options/all-accounts`, `GET /tree`, `GET /next-code`, `GET /:id`, `POST /`, `PATCH /:id`, `PATCH /:id/status` |
-| **Collection Type** | `/api/v1/maintenance/financial-management/collection-types` | `GET /`, `GET /options`, `GET /account-options`, `GET /:id`, `POST /`, `PATCH /:id`, `PATCH /:id/status` |
-| **Credit & Debit** | `/api/v1/maintenance/financial-management/credit-debit-maintenance` | `GET /`, `GET /:id`, `POST /`, `PATCH /:id`, `PATCH /:id/status` |
-| **Disbursement Type** | `/api/v1/maintenance/financial-management/disbursement-types` | `GET /`, `GET /options`, `GET /expense-parent-options`, `GET /account-options`, `POST /expense-sub-accounts`, `GET /:id`, `POST /`, `PATCH /:id`, `PATCH /:id/status` |
-| **Discount** | `/api/v1/maintenance/discount-maintenance` | `GET /`, `GET /options`, `GET /account-options`, `GET /:id`, `POST /`, `PATCH /:id`, `PATCH /:id/status` |
+| **Bank Accounts** | `/api/v1/maintenance/bank-accounts` | `GET /`, `GET /options`, `GET /:id`, `POST /`, `PATCH /:id`, `PATCH /:id/status` |
+| **Chart of Accounts** | `/api/v1/financial-setup/chart-of-accounts` | `GET /`, `GET /options`, `GET /options/posting-accounts`, `GET /options/all-accounts`, `GET /tree`, `GET /next-code`, `GET /:id`, `POST /`, `PATCH /:id`, `PATCH /:id/status` |
+| **Collection Type** | `/api/v1/financial-setup/collection-types` | `GET /`, `GET /options`, `GET /account-options`, `GET /:id`, `POST /`, `PATCH /:id`, `PATCH /:id/status` |
+| **Credit & Debit** | `/api/v1/financial-setup/credit-debit-types` | `GET /`, `GET /:id`, `POST /`, `PATCH /:id`, `PATCH /:id/status` |
+| **Disbursement Type** | `/api/v1/financial-setup/disbursement-types` | `GET /`, `GET /options`, `GET /expense-parent-options`, `GET /account-options`, `POST /expense-sub-accounts`, `GET /:id`, `POST /`, `PATCH /:id`, `PATCH /:id/status` |
+| **Discount** | `/api/v1/financial-setup/discounts` | `GET /`, `GET /options`, `GET /account-options`, `GET /:id`, `POST /`, `PATCH /:id`, `PATCH /:id/status` |
 | **Form Signatories** | `/api/v1/maintenance/form-signatories` | `GET /forms`, `GET /setups`, `GET /setups/:formId`, `PUT /setups/:formId`, `GET /document/:formId` |
 | **Item Category** | `/api/v1/maintenance/item-category` | `GET /`, `GET /options`, `GET /tree`, `GET /next-code`, `GET /accounting-accounts`, `GET /:id`, `POST /`, `PATCH /:id`, `PATCH /:id/status` |
 | **Item Variations** | `/api/v1/maintenance/item-variations` | `GET /`, `GET /options`, `GET /:id`, `POST /`, `PATCH /:id`, `PATCH /:id/status` |
@@ -155,7 +155,7 @@ Maintenance defaults are initialized upon company onboarding, company creation i
 2. **Code & Name Uniqueness**: Business codes and names must be unique within the company (case-insensitive where applicable).
 3. **No Hard Deletes of Referenced Records**: If a maintenance record has been referenced by posted transactions, ledger entries, or operational vouchers, hard deletion is blocked; the record must be transitioned to `INACTIVE`.
 4. **Hierarchical Integrity**: Parent-child structures (COA, Categories, Responsibility Centers) must prevent circular references (`A -> B -> A`) and ensure child nodes belong to the same company as the parent.
-5. **Chart of Accounts Synchronization**: Modules that link or generate GL accounts (Bank Masterfile, Collection Types, Disbursement Types, Discounts, Services, Item Categories) must keep posting flags and currency attributes in sync with the Chart of Accounts.
+5. **Chart of Accounts Synchronization**: Modules that link or generate GL accounts (Bank Accounts, Collection Types, Disbursement Types, Discounts, Services, Item Categories) must keep posting flags and currency attributes in sync with the Chart of Accounts.
 
 ---
 

@@ -8,9 +8,9 @@ Project Maintenance manages company projects, jobs, cost centers, and engagement
 
 ## Frontend Placement And Sidebar
 
-The frontend lives at `/books/financial-maintenance/project-maintenance`, with source files under the corresponding Financial Maintenance concern folders. The backend remains under `src/books/maintenance/project-maintenance` and retains its existing API and permissions.
+The frontend lives at `/books/financial-setup/project-maintenance`, with source files under the corresponding Financial Setup concern folders. The backend remains under `src/books/maintenance/project-maintenance` and retains its existing API and permissions.
 
-In the Books and Accounting and Inventory sidebar templates, Project Maintenance is a child of Financial Maintenance. Its item key remains `project-maintenance` so saved sidebar preferences continue to apply. Accounting-only availability is unchanged.
+In the Books and Accounting and Inventory sidebar templates, Project Maintenance is a child of Financial Setup. Its item key remains `project-maintenance` so saved sidebar preferences continue to apply. Accounting-only availability is unchanged.
 
 Rollout requires refreshing module-system sidebar metadata through the existing platform provisioning workflow. No schema migration is needed. Provisioning writes database metadata and must be run as an approved deployment step.
 

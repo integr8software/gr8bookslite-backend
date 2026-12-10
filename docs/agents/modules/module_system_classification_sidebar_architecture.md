@@ -243,14 +243,14 @@ Recommended response shape:
   sidebar: [
     {
       id: 100,
-      key: "financial-maintenance",
-      label: "Financial Maintenance",
+      key: "financial-setup",
+      label: "Financial Setup",
       itemType: "SECTION",
       iconName: "accounting",
       children: [
         {
           id: 101,
-          key: "financial-maintenance-charts-of-accounts",
+          key: "financial-setup-chart-of-accounts",
           label: "Chart of Accounts",
           itemType: "LINK",
           moduleId: 5,
@@ -645,13 +645,13 @@ COA is Chart of Accounts.
 
 System maintenance says:
 COA belongs to Accounting.
-Accounting sidebar places COA under Financial Maintenance.
+Accounting sidebar places COA under Financial Setup.
 
 Plan and packages says:
 Accounting system is available on the Accounting plan for PHP 399/month.
 
 Frontend says:
-COA opens /maintenance/charts-of-accounts.
+COA opens /maintenance/chart-of-accounts.
 ```
 
 This keeps module identity, system classification, pricing, sidebar organization, and frontend routing in their own proper places.

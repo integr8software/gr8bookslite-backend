@@ -1,4 +1,4 @@
-import { EmployeePartyLookupModule } from '../../books/maintenance/party-maintenance/lookups/employee-party-lookup.module';
+import { EmployeePartyLookupModule } from '../../books/parties/lookups/employee-party-lookup.module';
 import { BooksCompanyProvisioningModule } from '../../books/company-provisioning/books-company-provisioning.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';

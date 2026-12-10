@@ -10,14 +10,14 @@ import {
   generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberSequenceForCompanyBranch,
-} from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+} from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { SaveSalesInvoiceDto } from './dto/save-sales-invoice.dto';
 import { assertSalesInvoiceReceiptBalance } from './sales-invoice-receipt-balance';
 import { assertSalesInvoiceEntriesBalanced, setSalesInvoiceJournalStatus, syncSalesInvoiceJournal } from './sales-invoice-journal';
 import { assertFirstReceiptForInvoice } from '../sales-flow-fifo';
 import { assertDateWithinNumberNeighbors, assertNotBackdated } from '../sales-document-number-order';
 import { SalesInvoiceSettingsService } from './settings/sales-invoice-settings.service';
-import { calculateTermDueDate } from '../../maintenance/terms-maintenance/terms-due-date.util';
+import { calculateTermDueDate } from '../../financial-setup/payment-terms/terms-due-date.util';
 
 const SalesInvoiceStatuses = new Set(['Active', 'Posted', 'Cancelled', 'Closed', 'Disapproved', 'Draft', 'Pending']);
 
@@ -428,7 +428,7 @@ export class SalesInvoiceService {
 
   /**
    * Line discount controls (SI module settings): the discount may not exceed maxLineDiscountPercent of the line gross,
-   * and when manual discounts are off it must come from an active Sales discount in Discount Maintenance.
+   * and when manual discounts are off it must come from an active Sales discount in Discounts.
    * Lines copied from a Delivery Receipt carry the Sales Order discount and skip the manual rule.
    * A line whose discount matches the saved invoice line is accepted so older invoices can still be saved.
    */
@@ -479,7 +479,7 @@ export class SalesInvoiceService {
         const expected = discount.valueType === 'PERCENTAGE' ? Math.round(gross * Number(discount.value)) / 100 : Number(discount.value);
         return Math.abs(Math.min(expected, gross) - Number(line.discount)) > 0.01;
       });
-      if (manual) throw new BadRequestException(`${label(manual)} has a manual discount; choose a discount from Discount Maintenance.`);
+      if (manual) throw new BadRequestException(`${label(manual)} has a manual discount; choose a discount from Discounts.`);
     }
   }
 

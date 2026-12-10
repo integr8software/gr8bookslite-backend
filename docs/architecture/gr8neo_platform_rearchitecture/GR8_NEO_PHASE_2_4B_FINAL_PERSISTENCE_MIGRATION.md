@@ -20,20 +20,20 @@ The requested target of 21 total consumers was not achieved. All 14 Cash Disburs
 
 | Workflow | Path |
 | --- | --- |
-| Advances to Suppliers | `src/books/cash-disbursement/advances-to-suppliers/advances-to-suppliers.service.ts` |
-| Advances to Suppliers copy source | `src/books/cash-disbursement/advances-to-suppliers/copy-from/advance-to-supplier-copy-source.service.ts` |
-| Cash Advance settlement | `src/books/cash-disbursement/cash-advance/cash-advance-settlement.service.ts` |
-| Cash Advance | `src/books/cash-disbursement/cash-advance/cash-advance.service.ts` |
-| Cash Advance copy source | `src/books/cash-disbursement/cash-advance/copy-from/cash-advance-copy-source.service.ts` |
-| Cash Voucher | `src/books/cash-disbursement/cash-voucher/cash-voucher.service.ts` |
-| Disbursement Voucher | `src/books/cash-disbursement/disbursement-voucher/disbursement-voucher.service.ts` |
-| Petty Cash Replenishment copy source | `src/books/cash-disbursement/petty-cash-replenishment/copy-from/petty-cash-replenishment-copy-source.service.ts` |
-| Petty Cash Replenishment | `src/books/cash-disbursement/petty-cash-replenishment/petty-cash-replenishment.service.ts` |
-| Petty Cash Voucher | `src/books/cash-disbursement/petty-cash-voucher/petty-cash-voucher.service.ts` |
-| Request for Payment | `src/books/cash-disbursement/request-for-payment/request-for-payment.service.ts` |
-| Revolving Fund Replenishment copy source | `src/books/cash-disbursement/revolving-fund-replenishment/copy-from/revolving-fund-replenishment-copy-source.service.ts` |
-| Revolving Fund Replenishment | `src/books/cash-disbursement/revolving-fund-replenishment/revolving-fund-replenishment.service.ts` |
-| Revolving Fund | `src/books/cash-disbursement/revolving-fund/revolving-fund.service.ts` |
+| Advances to Suppliers | `src/books/cash-disbursements/advances-to-suppliers/advances-to-suppliers.service.ts` |
+| Advances to Suppliers copy source | `src/books/cash-disbursements/advances-to-suppliers/copy-from/advance-to-supplier-copy-source.service.ts` |
+| Cash Advance settlement | `src/books/cash-disbursements/cash-advance/cash-advance-settlement.service.ts` |
+| Cash Advance | `src/books/cash-disbursements/cash-advance/cash-advance.service.ts` |
+| Cash Advance copy source | `src/books/cash-disbursements/cash-advance/copy-from/cash-advance-copy-source.service.ts` |
+| Cash Voucher | `src/books/cash-disbursements/cash-voucher/cash-voucher.service.ts` |
+| Disbursement Voucher | `src/books/cash-disbursements/disbursement-voucher/disbursement-voucher.service.ts` |
+| Petty Cash Replenishment copy source | `src/books/cash-disbursements/petty-cash-replenishment/copy-from/petty-cash-replenishment-copy-source.service.ts` |
+| Petty Cash Replenishment | `src/books/cash-disbursements/petty-cash-replenishment/petty-cash-replenishment.service.ts` |
+| Petty Cash Voucher | `src/books/cash-disbursements/petty-cash-voucher/petty-cash-voucher.service.ts` |
+| Request for Payment | `src/books/cash-disbursements/request-for-payment/request-for-payment.service.ts` |
+| Revolving Fund Replenishment copy source | `src/books/cash-disbursements/revolving-fund-replenishment/copy-from/revolving-fund-replenishment-copy-source.service.ts` |
+| Revolving Fund Replenishment | `src/books/cash-disbursements/revolving-fund-replenishment/revolving-fund-replenishment.service.ts` |
+| Revolving Fund | `src/books/cash-disbursements/revolving-fund/revolving-fund.service.ts` |
 
 The three remaining Core consumers are still `src/core/onboarding/onboarding.service.ts`, `src/core/workspace/companies/workspace-companies.service.ts`, and `src/core/workspace/users/workspace-users.service.ts`.
 

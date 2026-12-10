@@ -9,8 +9,8 @@ A Billing Invoice (BI) is collected through Collection Receipt (CR) Copy From. T
 
 ## Rules
 
-- **Copy From source.** `CollectionReceiptCopySourceService` (`src/books/cash-receipt/collection-receipt/copy-from/collection-receipt-copy-source.service.ts`) lists only `POSTED` BIs. Each candidate amount is the unpaid balance: `grossAmount` minus posted CR details with the same `referenceNo`. Fully collected BIs are hidden. The candidate carries the BI `receivableAccount` code and title. Draft and For Approval BIs were listed before this change.
-- **Posting guard.** `assertCollectionReceiptInvoiceBalance` (`src/books/cash-receipt/collection-receipt/collection-receipt-invoice-balance.ts`) runs on CR post (manual and Approval Management). It locks referenced posted BIs (`FOR UPDATE` on `billing_invoices`) and rejects a CR whose total with other posted CRs exceeds the BI `grossAmount`: `Collection exceeds the unpaid balance of Billing Invoice <no>.`
+- **Copy From source.** `CollectionReceiptCopySourceService` (`src/books/cash-receipts/collection-receipt/copy-from/collection-receipt-copy-source.service.ts`) lists only `POSTED` BIs. Each candidate amount is the unpaid balance: `grossAmount` minus posted CR details with the same `referenceNo`. Fully collected BIs are hidden. The candidate carries the BI `receivableAccount` code and title. Draft and For Approval BIs were listed before this change.
+- **Posting guard.** `assertCollectionReceiptInvoiceBalance` (`src/books/cash-receipts/collection-receipt/collection-receipt-invoice-balance.ts`) runs on CR post (manual and Approval Management). It locks referenced posted BIs (`FOR UPDATE` on `billing_invoices`) and rejects a CR whose total with other posted CRs exceeds the BI `grossAmount`: `Collection exceeds the unpaid balance of Billing Invoice <no>.`
 - **Journal status.** `BillingInvoiceService.updateStatus` updates the BI journal header status with the invoice in one transaction (`Posted`, `For Approval`, `Disapproved`, `Cancelled`, else `Draft`). Approval Management already did this. BIs posted before this change keep a `Draft` journal header; no backfill was run.
 
 ## Out of scope

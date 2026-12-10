@@ -186,7 +186,7 @@ describe('BranchRolesService permission architecture', () => {
       submodule: {
         isActive: true,
         module: {
-          code: 'cash-disbursement',
+          code: 'cash-disbursements',
           name: 'Cash Disbursement',
           isActive: true,
         },
@@ -209,7 +209,7 @@ describe('BranchRolesService permission architecture', () => {
         permissionId: 100,
         permissionCode: 'PCR',
         permissionName: 'Petty Cash Replenishment',
-        moduleCode: 'cash-disbursement',
+        moduleCode: 'cash-disbursements',
         moduleName: 'Cash Disbursement',
         canView: true,
         canCreate: true,
@@ -230,7 +230,7 @@ describe('BranchRolesService permission architecture', () => {
       submodule: {
         isActive: true,
         module: {
-          code: 'cash-disbursement',
+          code: 'cash-disbursements',
           name: 'Cash Disbursement',
           isActive: true,
         },
@@ -243,9 +243,9 @@ describe('BranchRolesService permission architecture', () => {
       }
     ).resolveRolePermissions([
       {
-        moduleCode: 'cash-disbursement',
+        moduleCode: 'cash-disbursements',
         moduleName: 'Cash Disbursement',
-        permissionCode: 'cash-disbursement-petty-cash-fund-replenishment',
+        permissionCode: 'cash-disbursements-petty-cash-fund-replenishment',
         permissionName: 'Petty Cash Replenishment',
         actions: ['cancel'],
       },
@@ -271,7 +271,7 @@ describe('BranchRolesService permission architecture', () => {
       legacyCode: 'PCAR',
       canonicalCode: 'RFR',
       permissionName: 'Revolving Fund Replenishment',
-      moduleCode: 'cash-disbursement',
+      moduleCode: 'cash-disbursements',
       moduleName: 'Cash Disbursement',
     },
     {
@@ -358,7 +358,7 @@ describe('BranchRolesService permission architecture', () => {
       submodule: {
         isActive: false,
         module: {
-          code: 'cash-disbursement',
+          code: 'cash-disbursements',
           name: 'Cash Disbursement',
           isActive: true,
         },
@@ -390,7 +390,7 @@ describe('BranchRolesService permission architecture', () => {
       submodule: {
         isActive: true,
         module: {
-          code: 'cash-disbursement',
+          code: 'cash-disbursements',
           name: 'Cash Disbursement',
           isActive: true,
         },
@@ -494,7 +494,7 @@ describe('BranchRolesService permission architecture', () => {
               updatedAt: new Date(),
               module: {
                 id: 40,
-                code: 'cash-disbursement',
+                code: 'cash-disbursements',
                 name: 'Cash Disbursement',
                 description: null,
                 sortOrder: 40,
@@ -511,7 +511,7 @@ describe('BranchRolesService permission architecture', () => {
     expect(role.permissions[0]).toEqual(
       expect.objectContaining({
         permissionCode: 'PCR',
-        moduleCode: 'cash-disbursement',
+        moduleCode: 'cash-disbursements',
         actions: ['view', 'create', 'cancel'],
       }),
     );

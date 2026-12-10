@@ -10,7 +10,7 @@ This document defines a simple architecture that can grow with Neo AI without cr
 
 ## Current Situation
 
-Neo AI currently supports chat, navigation, voice transcription, Purchase Request draft preparation, and Terms Maintenance commands.
+Neo AI currently supports chat, navigation, voice transcription, Purchase Request draft preparation, and Payment Terms commands.
 
 ### Cash process draft preparation (implemented 10 November 2026)
 
@@ -95,12 +95,12 @@ src/books/ai-assistant/
     ai-module-profile.registry.spec.ts
 
     profiles/
-      financial-maintenance.profiles.ts
+      financial-setup.profiles.ts
       item-management.profiles.ts
       warehouse-management.profiles.ts
       delivery-vehicle-management.profiles.ts
-      cash-receipt.profiles.ts
-      cash-disbursement.profiles.ts
+      cash-receipts.profiles.ts
+      cash-disbursements.profiles.ts
       accounts-payable.profiles.ts
       general-journal.profiles.ts
       sales.profiles.ts
@@ -124,7 +124,7 @@ src/books/ai-assistant/
 
 This is the target structure for the current refactor. Do not create additional directories until an implementation needs them.
 
-Purchase Request and Terms Maintenance keep their existing specialized behavior during the first phase. Their dedicated tool files should be introduced only when that behavior is migrated in Phase 2.
+Purchase Request and Payment Terms keep their existing specialized behavior during the first phase. Their dedicated tool files should be introduced only when that behavior is migrated in Phase 2.
 
 ## Module Profiles
 
@@ -215,7 +215,7 @@ module.open
 module.explain
 ```
 
-Only modules with implemented workflows receive specialized tools. Initially, Purchase Request and Terms Maintenance retain their existing specialized behavior through registered tools.
+Only modules with implemented workflows receive specialized tools. Initially, Purchase Request and Payment Terms retain their existing specialized behavior through registered tools.
 
 When another module gains a real capability, add a tool for that capability. Do not add placeholder tools for future ideas.
 
@@ -253,7 +253,7 @@ gr8bookslite-frontend/app/src/
     actions/
       ModuleNavigationAction.ts
       PurchaseRequestAction.ts
-      TermsMaintenanceAction.ts
+      PaymentTermsAction.ts
 ```
 
 The backend returns a module code instead of a frontend route:
@@ -370,7 +370,7 @@ Keep the initial suite focused:
 - Tools require the correct module and action permission.
 - The model cannot replace authenticated company or branch context.
 - Write tools require confirmation.
-- Existing Purchase Request and Terms Maintenance behavior remains covered.
+- Existing Purchase Request and Payment Terms behavior remains covered.
 
 Add search and transaction tests when those tools are implemented, not before.
 
@@ -386,7 +386,7 @@ Add search and transaction tests when those tools are implemented, not before.
 ### Phase 2: Existing specialized behavior
 
 - Move Purchase Request preparation into a registered tool.
-- Move Terms Maintenance commands into registered tools.
+- Move Payment Terms commands into registered tools.
 - Centralize validation and authorization.
 
 ### Phase 3: Read-only search
@@ -420,7 +420,7 @@ Do not split code merely to match a theoretical future architecture.
 - Every permitted module can be safely explained and opened.
 - The central service no longer contains a hard-coded module guide.
 - Frontend routes remain frontend-owned.
-- Existing Purchase Request and Terms Maintenance behavior remains functional.
+- Existing Purchase Request and Payment Terms behavior remains functional.
 - Tool input and permissions are checked centrally.
 - Hallucinated tools, modules, and routes cannot execute.
 - Focused backend and frontend tests pass.

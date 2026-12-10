@@ -21,7 +21,7 @@ describe('PermissionService', () => {
                 module: null,
                 submodule: {
                   module: {
-                    code: 'cash-disbursement',
+                    code: 'cash-disbursements',
                   },
                 },
               },
@@ -31,7 +31,7 @@ describe('PermissionService', () => {
         unitAccess: [],
         permissionOverrides: [],
       },
-      ['cash-disbursement'],
+      ['cash-disbursements'],
     );
 
     expect(permissions).toEqual(expect.arrayContaining([`PCR:${PermissionAction.VIEW}`, `PCR:${PermissionAction.CANCEL}`, `PCR:${PermissionAction.UNCANCEL}`]));
@@ -54,7 +54,7 @@ describe('PermissionService', () => {
               module: null,
               submodule: {
                 module: {
-                  code: 'cash-disbursement',
+                  code: 'cash-disbursements',
                 },
               },
             },
@@ -65,7 +65,7 @@ describe('PermissionService', () => {
       permissionOverrides: [],
     };
 
-    expect(service.computePermissions(membership, ['cash-disbursement'])).toContain('PCR:view');
+    expect(service.computePermissions(membership, ['cash-disbursements'])).toContain('PCR:view');
     expect(service.computePermissions(membership, ['OTHER'])).toEqual([]);
     expect(service.computePermissions(membership, [])).toEqual([]);
   });

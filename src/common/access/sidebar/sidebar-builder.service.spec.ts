@@ -8,7 +8,7 @@ describe('SidebarBuilder', () => {
     const builder = createSidebarBuilder();
     const modules = builder.buildUserModules(
       buildMembership({
-        planModules: [buildEnabledModule(5, 'TM', 'Terms Maintenance')],
+        planModules: [buildEnabledModule(5, 'TM', 'Payment Terms')],
       }),
       ['TM:view'],
     );
@@ -18,7 +18,7 @@ describe('SidebarBuilder', () => {
         branchUnitId: 10,
         items: [
           expect.objectContaining({
-            label: 'Terms Maintenance',
+            label: 'Payment Terms',
             key: 'module-tm',
             moduleCode: 'TM',
           }),
@@ -31,7 +31,7 @@ describe('SidebarBuilder', () => {
     const builder = createSidebarBuilder();
     const modules = builder.buildUserModules(
       buildMembership({
-        planModules: [buildEnabledModule(5, 'TM', 'Terms Maintenance')],
+        planModules: [buildEnabledModule(5, 'TM', 'Payment Terms')],
       }),
       ['TM:view'],
     );
@@ -55,15 +55,15 @@ describe('SidebarBuilder', () => {
                 {
                   system: {
                     code: 'ACCOUNTING',
-                    modules: [buildEnabledModule(5, 'TM', 'Terms Maintenance')],
+                    modules: [buildEnabledModule(5, 'TM', 'Payment Terms')],
                     sidebarItems: [
                       {
                         id: 100,
                         parentId: null,
                         moduleId: null,
                         itemType: 'SECTION',
-                        key: 'financial-maintenance',
-                        label: 'Financial Maintenance',
+                        key: 'financial-setup',
+                        label: 'Financial Setup',
                         description: null,
                         iconName: 'accounting',
                         sortOrder: 0,
@@ -73,8 +73,8 @@ describe('SidebarBuilder', () => {
                         parentId: 100,
                         moduleId: 5,
                         itemType: 'LINK',
-                        key: 'financial-maintenance-terms-maintenance',
-                        label: 'Terms Maintenance',
+                        key: 'financial-setup-payment-terms',
+                        label: 'Payment Terms',
                         description: null,
                         iconName: 'calendar',
                         sortOrder: 0,
@@ -92,12 +92,12 @@ describe('SidebarBuilder', () => {
 
     expect(modules.byBranch[0].items[0]).toEqual(
       expect.objectContaining({
-        key: 'accounting-financial-maintenance',
-        label: 'Financial Maintenance',
+        key: 'accounting-financial-setup',
+        label: 'Financial Setup',
         moduleCode: null,
         children: [
           expect.objectContaining({
-            key: 'accounting-financial-maintenance-terms-maintenance',
+            key: 'accounting-financial-setup-payment-terms',
             moduleCode: 'TM',
           }),
         ],

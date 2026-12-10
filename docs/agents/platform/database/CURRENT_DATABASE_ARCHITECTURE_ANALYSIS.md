@@ -8,7 +8,7 @@
 
 The backend uses NestJS, Prisma, and PostgreSQL. Local database commands are substantially safer than the hosted-environment commands because local scripts pass through `scripts/shared/run-with-env.cjs`, which refuses non-local database hosts. Shared development commands and the generic deployment migration command do not have equivalent environment identity checks.
 
-The permission architecture is in the middle of a significant improvement. The database now separates platform modules, platform submodules, permissions, role grants, and user overrides. Current submodule and permission codes are already intended to use abbreviations such as `COA`, `PCA`, and `PCFR`, while module codes remain descriptive slugs such as `cash-disbursement`. However, compatibility fields, old actions, legacy aliases, seed strings, frontend mappings, and a dense recent migration chain mean the refactor still needs careful validation before production.
+The permission architecture is in the middle of a significant improvement. The database now separates platform modules, platform submodules, permissions, role grants, and user overrides. Current submodule and permission codes are already intended to use abbreviations such as `COA`, `PCA`, and `PCFR`, while module codes remain descriptive slugs such as `cash-disbursements`. However, compatibility fields, old actions, legacy aliases, seed strings, frontend mappings, and a dense recent migration chain mean the refactor still needs careful validation before production.
 
 The most important current risks are:
 
@@ -415,7 +415,7 @@ PlatformModule
 
 Current intended convention:
 
-- Module code: descriptive lowercase slug, for example `cash-disbursement`
+- Module code: descriptive lowercase slug, for example `cash-disbursements`
 - Submodule code: uppercase abbreviation without module prefix, for example `COA`, `PCA`, `PCFR`
 - Permission code: uppercase abbreviation aligned with the target submodule
 
@@ -458,7 +458,7 @@ The backend currently forces legacy `DELETE` and `APPROVE` permissions to false 
 
 Only a limited number of controllers currently appear to use the permission decorator directly. This means catalog completeness does not automatically guarantee complete endpoint enforcement.
 
-The role service contains some targeted legacy-code aliases, especially for recently changed cash-disbursement codes. It is not a universal legacy-code translator.
+The role service contains some targeted legacy-code aliases, especially for recently changed cash-disbursements codes. It is not a universal legacy-code translator.
 
 ### Frontend Permission Flow
 

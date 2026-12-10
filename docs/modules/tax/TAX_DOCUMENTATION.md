@@ -29,8 +29,8 @@ Tax records are reference data. Company-specific accounting behavior is resolved
 | Prisma payload types     | `src/books/tax/types/tax-prisma-payload.type.ts`                                                          |
 | Posting rule seed        | `src/books/tax/seed/tax.seed.ts`                                                                          |
 | Tax seed data            | `prisma/seed-data/tax.csv`                                                                                  |
-| Company TXM mapping seed | `src/books/maintenance/chart-of-accounts/seed/chart-of-accounts.seed.ts`                                  |
-| TXM mapping definitions  | `src/books/maintenance/chart-of-accounts/seed/chart-of-accounts-system-groups.seed.ts`                    |
+| Company TXM mapping seed | `src/books/financial-setup/chart-of-accounts/seed/chart-of-accounts.seed.ts`                                  |
+| TXM mapping definitions  | `src/books/financial-setup/chart-of-accounts/seed/chart-of-accounts-system-groups.seed.ts`                    |
 
 ## Data Model
 
@@ -87,7 +87,7 @@ All tax endpoints are authenticated through `JwtAuthGuard`.
 | `GET`  | `/api/v1/tax/autocomplete`                  | Tax autocomplete payloads.                                                          |
 | `GET`  | `/api/v1/tax/transaction-types`             | Distinct tax transaction types.                                                     |
 | `GET`  | `/api/v1/tax/tax-types`                     | Distinct tax types.                                                                 |
-| `GET`  | `/api/v1/tax/party-default-classifications` | Party Maintenance tax default classification metadata.                              |
+| `GET`  | `/api/v1/tax/party-default-classifications` | Parties tax default classification metadata.                              |
 | `GET`  | `/api/v1/tax/default-account-options`       | Dedicated repeated-use tax option groups with default account titles.               |
 | `GET`  | `/api/v1/tax/:sourceKey`                    | Single tax by source key.                                                           |
 | `GET`  | `/api/v1/tax-default-accounts`              | Generic tax list with posting accounts and company default chart account summaries. |
@@ -184,7 +184,7 @@ Returns:
 
 ## Frontend Usage Rules
 
-- Party Management should use `GET /api/v1/tax/default-account-options` for party default tax dropdowns.
+- Parties should use `GET /api/v1/tax/default-account-options` for party default tax dropdowns.
 - Cash Disbursement should use `input-purchases` for purchase VAT options and `purchase-ewt` for EWT options.
 - Do not add hardcoded VAT/EWT mock rows in frontend constants or data files.
 - Preserve `sourceKey` for saved defaults. Use `taxCode` or `displayCode` only as the visible dropdown value when the existing UI contract requires it.
