@@ -31,13 +31,13 @@ import { RealtimeService } from '../../../core/realtime/realtime.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { JournalVoucherCopySourceService } from '../../general-journal/journal-voucher/copy-from/journal-voucher-copy-source.service';
 import { CashAdvanceSettlementService } from '../../cash-disbursements/cash-advance/cash-advance-settlement.service';
-import { resolveReceiptNo } from '../official-receipt/utils/receipt-number.util';
 import { isFundReceiptLinked, resolveFundReceiptLink } from '../official-receipt/utils/fund-receipt-link';
 import { FundLifecycleSyncService } from '../../financial-setup/funds/services/fund-lifecycle-sync.service';
 import { resolveReceiptServiceInvoiceId } from '../official-receipt/utils/receipt-source-link.util';
 import { assertSalesInvoiceReceiptCollection } from '../utils/sales-invoice-receipt-guard';
 import {
   findTransactionNumberForCompanyBranch,
+  pickRequestedTransactionNumber,
   lockNumberSequence,
   generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
@@ -261,7 +261,7 @@ export class AcknowledgementReceiptService {
             ewtAmount: normalized.ewtAmount,
             exchangeRate: normalized.exchangeRate,
             grossAmount: normalized.grossAmount,
-            receiptNo: resolveReceiptNo(dto.receiptNo, dto.transactionNo, transactionNo),
+            receiptNo: pickRequestedTransactionNumber(cleanOptional(dto.transactionNo), dto.receiptNo) ?? transactionNo,
             netAmount: normalized.netAmount,
             partyCodeSnapshot: references.party?.partyCodeNo ?? cleanOptional(dto.customerCode) ?? '',
             partyId: references.party?.id ?? null,

@@ -30,12 +30,12 @@ import { assertBankCheckNumbersAvailable } from '../../financial-setup/bank-acco
 import { RealtimeService } from '../../../core/realtime/realtime.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { CashAdvanceSettlementService } from '../../cash-disbursements/cash-advance/cash-advance-settlement.service';
-import { resolveReceiptNo } from '../official-receipt/utils/receipt-number.util';
 import { isFundReceiptLinked, resolveFundReceiptLink } from '../official-receipt/utils/fund-receipt-link';
 import { FundLifecycleSyncService } from '../../financial-setup/funds/services/fund-lifecycle-sync.service';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
   findTransactionNumberForCompanyBranch,
+  pickRequestedTransactionNumber,
   lockNumberSequence,
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
@@ -264,7 +264,7 @@ export class CollectionReceiptService {
             ewtAmount: normalized.ewtAmount,
             exchangeRate: normalized.exchangeRate,
             grossAmount: normalized.grossAmount,
-            receiptNo: resolveCollectionReceiptNo(dto.receiptNo, dto.transactionNo, transactionNo),
+            receiptNo: pickRequestedTransactionNumber(cleanOptional(dto.transactionNo), dto.receiptNo) ?? transactionNo,
             netAmount: normalized.netAmount,
             partyCodeSnapshot: references.party?.partyCodeNo ?? cleanOptional(dto.customerCode) ?? '',
             partyId: references.party?.id ?? null,
@@ -381,7 +381,7 @@ export class CollectionReceiptService {
             ewtAmount: normalized.ewtAmount,
             exchangeRate: normalized.exchangeRate,
             grossAmount: normalized.grossAmount,
-            receiptNo: resolveCollectionReceiptNo(fullDto.receiptNo, fullDto.transactionNo, transactionNo),
+            receiptNo: pickRequestedTransactionNumber(cleanOptional(fullDto.transactionNo), fullDto.receiptNo) ?? transactionNo,
             netAmount: normalized.netAmount,
             partyCodeSnapshot: references.party?.partyCodeNo ?? cleanOptional(fullDto.customerCode) ?? '',
             partyId: references.party?.id ?? null,
@@ -1491,12 +1491,4 @@ function roundToDecimal(value: number, decimalPlaces: number) {
   const multiplier = 10 ** decimalPlaces;
 
   return Math.round(Number(value || 0) * multiplier) / multiplier;
-}
-
-export function resolveCollectionReceiptNo(
-  receiptNo: string | null | undefined,
-  requestedTransactionNo: string | null | undefined,
-  resolvedTransactionNo: string,
-) {
-  return resolveReceiptNo(receiptNo, requestedTransactionNo, resolvedTransactionNo);
 }

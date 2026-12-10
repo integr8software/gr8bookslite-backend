@@ -5,7 +5,7 @@ import type { CollectionReceiptDetailDto } from './dto/collection-receipt-detail
 import type { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import type { CoreLookupService } from '../../../core/access/core-lookup.service';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { CollectionReceiptService, resolveCollectionReceiptNo } from './collection-receipt.service';
+import { CollectionReceiptService } from './collection-receipt.service';
 import type { CollectionReceiptAccountingService } from './services/collection-receipt-accounting.service';
 import type { CashAdvanceSettlementService } from '../../cash-disbursements/cash-advance/cash-advance-settlement.service';
 
@@ -70,17 +70,6 @@ describe('CollectionReceiptService payment type resolution', () => {
     await expect(service['resolvePaymentType'](prisma as never, 12, '31')).rejects.toThrow(
       new BadRequestException('Payment type must reference an active company payment type.'),
     );
-  });
-});
-
-describe('collection receipt number resolution', () => {
-  it('replaces a temporary receipt number when it mirrors the generated transaction number', () => {
-    expect(resolveCollectionReceiptNo('CR-TMP-000001', 'CR-TMP-000001', 'CR-2026-000001')).toBe('CR-2026-000001');
-  });
-
-  it('keeps a separate receipt number and defaults a missing receipt number to the transaction number', () => {
-    expect(resolveCollectionReceiptNo('CUSTOMER-RCPT-7', 'CR-TMP-000001', 'CR-2026-000001')).toBe('CUSTOMER-RCPT-7');
-    expect(resolveCollectionReceiptNo(null, 'CR-TMP-000001', 'CR-2026-000001')).toBe('CR-2026-000001');
   });
 });
 

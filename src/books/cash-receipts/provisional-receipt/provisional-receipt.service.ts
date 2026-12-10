@@ -26,11 +26,11 @@ import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { assertBankCheckNumbersAvailable } from '../../financial-setup/bank-accounts/bank-accounts.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { writeAuditEvent } from '../../../common/utils/audit-trail.util';
-import { resolveReceiptNo } from '../official-receipt/utils/receipt-number.util';
 import { resolveReceiptServiceInvoiceId } from '../official-receipt/utils/receipt-source-link.util';
 import { assertSalesInvoiceReceiptCollection } from '../utils/sales-invoice-receipt-guard';
 import {
   findTransactionNumberForCompanyBranch,
+  pickRequestedTransactionNumber,
   lockNumberSequence,
   generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
@@ -241,7 +241,7 @@ export class ProvisionalReceiptService {
             ewtAmount: normalized.ewtAmount,
             exchangeRate: normalized.exchangeRate,
             grossAmount: normalized.grossAmount,
-            receiptNo: resolveReceiptNo(dto.receiptNo, dto.transactionNo, transactionNo),
+            receiptNo: pickRequestedTransactionNumber(cleanOptional(dto.transactionNo), dto.receiptNo) ?? transactionNo,
             netAmount: normalized.netAmount,
             partyCodeSnapshot: references.party?.partyCodeNo ?? cleanOptional(dto.customerCode) ?? '',
             partyId: references.party?.id ?? null,
