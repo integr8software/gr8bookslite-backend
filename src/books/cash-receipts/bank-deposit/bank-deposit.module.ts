@@ -9,5 +9,6 @@ import { BankDepositService } from './bank-deposit.service';
   imports: [PrismaModule, AccessControlModule, AuthModule],
   controllers: [BankDepositController],
   providers: [BankDepositService],
+  exports: [BankDepositService],
 })
 export class BankDepositModule {}
