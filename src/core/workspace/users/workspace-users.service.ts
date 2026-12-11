@@ -25,6 +25,7 @@ import { AuthMailService } from '../../auth/services/auth-mail.service';
 import { BillingService } from '../../billing/billing.service';
 import { BooksCompanyProvisioningService } from '../../../books/company-provisioning/books-company-provisioning.service';
 import { WorkspaceAuditLogsService } from '../audit-logs/workspace-audit-logs.service';
+import { AddExistingWorkspaceUserDto } from './dto/add-existing-workspace-user.dto';
 import { CreateWorkspaceUserDto } from './dto/create-workspace-user.dto';
 import { UpdateWorkspaceUserDto } from './dto/update-workspace-user.dto';
 import { mapWorkspaceUserMemberships } from './mappers/workspace-user.mapper';
@@ -109,7 +110,7 @@ export class WorkspaceUsersService {
     });
 
     if (existingUser) {
-      throw new ConflictException('Email is already in use.');
+      throw new ConflictException('This email already has a Gr8Books account. Choose Add existing account instead.');
     }
 
     // Each company this user joins may charge a prorated add-on seat; the payment is consumed with the create.
@@ -172,6 +173,94 @@ export class WorkspaceUsersService {
 
     if (createdUser.status === UserStatus.PENDING_VERIFICATION) {
       await this.sendUserInvitationEmail(actor, createdUser, assignments);
+    }
+
+    return mapWorkspaceUserMemberships(memberships)[0];
+  }
+
+  async addExisting(user: AuthUser, dto: AddExistingWorkspaceUserDto) {
+    const { assignments, manageableCompanyIds } = await this.validateAssignments(user, dto);
+    const actor = await this.getActor(user.id);
+    const target = await this.prisma.user.findUnique({
+      where: { email: normalizeEmail(dto.email) as string },
+      select: { id: true, email: true, name: true, contactNumber: true, status: true, systemRole: true },
+    });
+
+    if (!target) {
+      throw new NotFoundException('No Gr8Books account uses this email. Choose New user account instead.');
+    }
+
+    if (target.id === user.id) {
+      throw new BadRequestException('You already have access to this workspace.');
+    }
+
+    if (target.systemRole !== SystemRole.STANDARD) {
+      throw new BadRequestException("This account can't be added to a workspace.");
+    }
+
+    if (target.status === UserStatus.SUSPENDED) {
+      throw new BadRequestException("This account is suspended and can't be added.");
+    }
+
+    const existingAccess = await this.prisma.membership.findFirst({
+      where: { userId: target.id, companyId: { in: manageableCompanyIds }, status: { not: MembershipStatus.REMOVED } },
+      select: { companyId: true },
+    });
+
+    if (existingAccess) {
+      throw new ConflictException('This person already has access in this workspace. Edit them instead.');
+    }
+
+    const addOnPaymentAttemptIds: number[] = [];
+
+    for (const assignment of assignments) {
+      const paymentAttemptId = await this.billingService.requireAddOnPayment(user, {
+        companyId: assignment.companyId,
+        purpose: BillingPaymentPurpose.ADDITIONAL_USER,
+        paymentAttemptId: dto.addOnPayments?.find((payment) => payment.companyId === assignment.companyId)?.paymentAttemptId,
+      });
+
+      if (paymentAttemptId) {
+        addOnPaymentAttemptIds.push(paymentAttemptId);
+      }
+    }
+
+    const isPending = target.status === UserStatus.PENDING_VERIFICATION;
+
+    await this.prisma.$transaction(async (tx) => {
+      for (const paymentAttemptId of addOnPaymentAttemptIds) {
+        await this.billingService.claimAddOnPaymentAttempt(tx, paymentAttemptId);
+      }
+
+      await this.replaceAssignments(tx, {
+        actorUserId: user.id,
+        manageableCompanyIds,
+        targetUserId: target.id,
+        assignments,
+      });
+
+      await this.syncEmployeeParties(
+        tx,
+        target.id,
+        { ...dto, email: target.email, name: target.name, contactNumber: target.contactNumber ?? undefined },
+        assignments,
+        isPending,
+      );
+    });
+
+    const memberships = await this.findUserMemberships(target.id);
+    await this.recordUserAssignmentLogs({
+      action: 'CREATE',
+      actorUserId: user.id,
+      assignments,
+      description: `Existing account ${target.email} was added.`,
+      targetUserId: target.id,
+    });
+
+    if (isPending) {
+      await this.sendUserInvitationEmail(actor, target, assignments);
+    } else {
+      await this.sendUserAddedEmail(actor, target, assignments);
     }
 
     return mapWorkspaceUserMemberships(memberships)[0];
@@ -395,7 +484,7 @@ export class WorkspaceUsersService {
   private async syncEmployeeParties(
     tx: Prisma.TransactionClient,
     userId: number,
-    dto: CreateWorkspaceUserDto | UpdateWorkspaceUserDto,
+    dto: Pick<CreateWorkspaceUserDto, 'name' | 'email' | 'contactNumber' | 'partyAssignments'>,
     assignments: { companyId: number; unitIds: number[] }[],
     pendingVerification = false,
   ) {
@@ -411,7 +500,7 @@ export class WorkspaceUsersService {
     if (!result.success) throw result.error;
   }
 
-  private async validateAssignments(user: AuthUser, dto: CreateWorkspaceUserDto | UpdateWorkspaceUserDto) {
+  private async validateAssignments(user: AuthUser, dto: Pick<CreateWorkspaceUserDto, 'companyAssignments'>) {
     const assignments = dto.companyAssignments.map((assignment) => {
       const unitMap = new Map<number, number | null>();
       if (assignment.unitAssignments) {
@@ -696,6 +785,19 @@ export class WorkspaceUsersService {
 
     void this.authMailService.sendWorkspaceUserInvitation(user.email, user.name, actor.name, companyNames, activationUrl).catch((error: unknown) => {
       this.logger.warn(`Unable to queue workspace invitation email for user ${user.id}: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    });
+  }
+
+  private async sendUserAddedEmail(
+    actor: { email: string; name: string },
+    user: { id: number; email: string; name: string },
+    assignments: { companyId: number }[],
+  ) {
+    const companyNames = await this.getCompanyNamesForAssignments(assignments);
+    const signInUrl = new URL('/login', this.resolveFrontendUrl()).toString();
+
+    void this.authMailService.sendWorkspaceUserAddedToCompany(user.email, user.name, actor.name, companyNames, signInUrl).catch((error: unknown) => {
+      this.logger.warn(`Unable to queue workspace added email for user ${user.id}: ${error instanceof Error ? error.message : 'Unknown error'}`);
     });
   }
 
