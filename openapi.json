@@ -7039,7 +7039,7 @@
             "name": "search",
             "required": false,
             "in": "query",
-            "description": "Search vehicle type code, name, or description",
+            "description": "Search vehicle plate no., type name, or description",
             "schema": {
               "maxLength": 120,
               "example": "van",
@@ -9809,6 +9809,47 @@
           }
         ],
         "summary": "Get bank account options",
+        "tags": [
+          "Bank Accounts"
+        ]
+      }
+    },
+    "/api/v1/financial-setup/bank-accounts/used-check-numbers": {
+      "get": {
+        "operationId": "BankAccountsController_findUsedCheckNumbers_v1",
+        "parameters": [
+          {
+            "name": "side",
+            "required": true,
+            "in": "query",
+            "description": "ISSUED: checks this bank pays out (Cash and Disbursement Vouchers). RECEIVED: payer checks deposited to this bank (receipts).",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ISSUED",
+                "RECEIVED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankUsedCheckNumbersListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get used check numbers per bank account, for suggesting the next free check number",
         "tags": [
           "Bank Accounts"
         ]
@@ -24142,6 +24183,35 @@
           }
         ],
         "summary": "Update a sales invoice",
+        "tags": [
+          "Sales Invoice"
+        ]
+      }
+    },
+    "/api/v1/sales/sales-invoice/{id}/receipt-balance": {
+      "get": {
+        "operationId": "SalesInvoiceController_getReceiptBalance_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sales invoice receipt balance retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get the unpaid balance Official, Acknowledgement and Provisional Receipts can still collect on a sales invoice",
         "tags": [
           "Sales Invoice"
         ]
@@ -48251,6 +48321,44 @@
           "banks"
         ]
       },
+      "BankUsedCheckNumbersResponseDto": {
+        "type": "object",
+        "properties": {
+          "bankId": {
+            "type": "string"
+          },
+          "accountCode": {
+            "type": "string",
+            "description": "Chart of accounts code of the bank, as Disbursement Vouchers store it."
+          },
+          "checkNumbers": {
+            "description": "Used check numbers, normalized: digits without leading zeros, other values lowercased.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "bankId",
+          "accountCode",
+          "checkNumbers"
+        ]
+      },
+      "BankUsedCheckNumbersListResponseDto": {
+        "type": "object",
+        "properties": {
+          "banks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BankUsedCheckNumbersResponseDto"
+            }
+          }
+        },
+        "required": [
+          "banks"
+        ]
+      },
       "BankAccountContainerResponseDto": {
         "type": "object",
         "properties": {
@@ -57645,6 +57753,7 @@
           },
           "fromAccountNo": {
             "type": "string",
+            "maxLength": 80,
             "description": "From Account No. snapshot"
           },
           "toBank": {
@@ -57653,6 +57762,7 @@
           },
           "toAccountNo": {
             "type": "string",
+            "maxLength": 80,
             "description": "To Account No. for bank transfer"
           },
           "status": {
@@ -58834,6 +58944,7 @@
           },
           "fromAccountNo": {
             "type": "string",
+            "maxLength": 80,
             "description": "From Account No. snapshot"
           },
           "toBank": {
@@ -58842,6 +58953,7 @@
           },
           "toAccountNo": {
             "type": "string",
+            "maxLength": 80,
             "description": "To Account No. for bank transfer"
           },
           "status": {

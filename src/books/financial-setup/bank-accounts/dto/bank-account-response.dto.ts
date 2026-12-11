@@ -189,3 +189,19 @@ export class ImportBankAccountsResponseDto {
   @ApiProperty({ type: [BankAccountResponseDto] })
   bankAccounts!: BankAccountResponseDto[];
 }
+
+export class BankUsedCheckNumbersResponseDto {
+  @ApiProperty()
+  bankId!: string;
+
+  @ApiProperty({ description: 'Chart of accounts code of the bank, as Disbursement Vouchers store it.' })
+  accountCode!: string;
+
+  @ApiProperty({ type: [String], description: 'Used check numbers, normalized: digits without leading zeros, other values lowercased.' })
+  checkNumbers!: string[];
+}
+
+export class BankUsedCheckNumbersListResponseDto {
+  @ApiProperty({ type: [BankUsedCheckNumbersResponseDto] })
+  banks!: BankUsedCheckNumbersResponseDto[];
+}
