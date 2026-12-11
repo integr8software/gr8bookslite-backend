@@ -294,6 +294,7 @@ The current service supports these journal-backed and direct source modules:
 | `SI`           | Service Invoice                | `ServiceInvoiceStatus.POSTED`                                          | `ServiceInvoiceStatus.DISAPPROVED`                                                                        |
 | `OR`           | Official Receipt               | `OfficialReceiptStatus.POSTED`                                         | `OfficialReceiptStatus.DISAPPROVED`                                                                       |
 | `CR`           | Collection Receipt             | `CollectionReceiptStatus.POSTED`                                       | `CollectionReceiptStatus.DISAPPROVED`                                                                     |
+| `BD`           | Bank Deposit                   | `BankDepositStatus.POSTED` after source receipt revalidation          | `BankDepositStatus.DISAPPROVED`; source receipts released                                                 |
 | `AR`           | Acknowledgement Receipt        | `AcknowledgementReceiptStatus.POSTED`                                  | `AcknowledgementReceiptStatus.DISAPPROVED`                                                                |
 | `PVR`          | Provisional Receipt            | `ProvisionalReceiptStatus.POSTED`                                      | `ProvisionalReceiptStatus.DISAPPROVED`                                                                    |
 | `BI`           | Billing Invoice                | `BillingInvoiceStatus.POSTED`                                          | `BillingInvoiceStatus.DISAPPROVED`                                                                        |
@@ -303,6 +304,8 @@ The current service supports these journal-backed and direct source modules:
 Every source update is scoped by `companyId` and `referenceId`. If no source row is updated, the service throws `Source transaction not found.`
 
 Cash Voucher, Disbursement Voucher, Petty Cash Voucher, Petty Cash Replenishment, Revolving Fund, Revolving Fund Replenishment, Advances to Suppliers, and Cash Advance have an approval-aware save rule: when the frontend submits `FOR_APPROVAL`, the backend keeps the record `FOR_APPROVAL` only if the module has an active approval workflow with an active approver setup and at least one approver. If no such workflow exists, the backend saves the record as `POSTED`. CV and DV synchronize their journal entry header; PCV, PCR, RF, RFR, ATS, and CA do not create one.
+
+Bank Deposit submission checks the applicable `BD` approval path. With approvers, it creates a pending `BD` journal and enters `FOR_APPROVAL`; otherwise it posts the deposit and journal. Final approval revalidates the source receipts before posting.
 
 ---
 
