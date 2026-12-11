@@ -78,7 +78,7 @@
 **Files:**
 - Modify: `src/core/workspace/billing-subscriptions/dto/workspace-billing-subscription-response.dto.ts:209-248` (`WorkspaceBillingPaymentItemResponseDto`)
 - Modify: `src/core/workspace/billing-subscriptions/mappers/workspace-billing-subscription.mapper.ts:~502-545` (attempt rows) and `~560-575` (fallback invoice rows)
-- Modify: `docs/modules/billing/refunds-and-add-on-cancellation.md` (add an "Add-ons tab" section)
+- Modify: `docs/modules/billing/return-and-refund.md` (add an "Add-ons tab" section)
 - Modify: `openapi.json` (regenerated)
 - Test: `src/core/workspace/billing-subscriptions/mappers/workspace-billing-subscription.mapper.spec.ts`
 

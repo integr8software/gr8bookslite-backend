@@ -24,8 +24,11 @@ import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import {
   findTransactionNumberForCompanyBranch,
+  generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
+  resolveTransactionNumberSequenceForCompanyBranch,
+  suggestTemporaryTransactionNumberForCompanyBranch,
   suggestTransactionNumberForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreateBillingInvoiceDto } from './dto/create-billing-invoice.dto';
@@ -186,10 +189,20 @@ export class BillingInvoiceService {
       this.core.numberingReferences(),
     );
 
+    // Auto numbering shows the temporary number a new draft will get; the official number is issued on posting.
+    const transactionNo =
+      suggestion.inputMode === TransactionNumberInputMode.MANUAL
+        ? suggestion.transactionNumber
+        : await suggestTemporaryTransactionNumberForCompanyBranch(
+            this.prisma,
+            { branchUnitId, companyId, moduleCode: BillingInvoiceModuleCode },
+            this.core.numberingReferences(),
+          );
+
     return {
       branchUnitId,
       inputMode: suggestion.inputMode,
-      transactionNo: suggestion.transactionNumber,
+      transactionNo,
     };
   }
 
@@ -211,7 +224,7 @@ export class BillingInvoiceService {
     try {
       const invoice = await this.prisma.$transaction(async (tx) => {
         const references = await this.resolveInvoiceReferences(tx, companyId, dto);
-        const transactionNo = await this.resolveTransactionNumberForCreate(tx, {
+        const transactionNo = await this.resolveInitialTransactionNumber(tx, {
           branchUnitId,
           companyId,
           requestedTransactionNo: dto.transactionNo,
@@ -264,6 +277,7 @@ export class BillingInvoiceService {
 
         await this.replaceDetails(tx, created.id, companyId, branchUnitId, references.details);
         await this.replaceJournalEntries(tx, created.id, companyId, branchUnitId, normalized.currencyCode, normalized.exchangeRate, references.journalEntries);
+        await this.applySubmission(tx, created.id, companyId, user.id, dto.submitForApproval);
 
         const saved = await tx.billingInvoice.findUniqueOrThrow({ where: { id: created.id }, include: BillingInvoiceInclude });
         return (await this.attachJournalEntries([saved], tx))[0];
@@ -379,6 +393,7 @@ export class BillingInvoiceService {
           references.journalEntries,
         );
 
+        await this.applySubmission(tx, billingInvoiceId, companyId, user.id, dto.submitForApproval);
         const saved = await tx.billingInvoice.findUniqueOrThrow({ where: { id: billingInvoiceId }, include: BillingInvoiceInclude });
         return (await this.attachJournalEntries([saved], tx))[0];
       });
@@ -430,14 +445,31 @@ export class BillingInvoiceService {
       });
     }
 
-    const invoice = await this.prisma.billingInvoice.update({
-      where: { id: billingInvoiceId },
-      data: {
-        ...this.getStatusAuditData(targetStatus, user.id),
-        status: targetStatus,
-        updatedByUserId: user.id,
-      },
-      include: BillingInvoiceInclude,
+    const invoice = await this.prisma.$transaction(async (tx) => {
+      // Posting replaces a temporary BITMP number with the official number from the BI setup.
+      const transactionNo =
+        targetStatus === BillingInvoiceStatus.POSTED && isTemporaryTransactionNo(current.transactionNo)
+          ? await this.resolveTransactionNumberForCreate(tx, { branchUnitId: current.branchUnitId, companyId, requestedTransactionNo: null })
+          : current.transactionNo;
+      const updated = await tx.billingInvoice.update({
+        where: { id: billingInvoiceId },
+        data: {
+          ...this.getStatusAuditData(targetStatus, user.id),
+          status: targetStatus,
+          transactionNo,
+          updatedByUserId: user.id,
+        },
+        include: BillingInvoiceInclude,
+      });
+      // Keep the invoice journal in step with the invoice, as Approval Management does.
+      await tx.journalEntryHeader.updateMany({
+        where: { companyId, referenceId: billingInvoiceId, referenceType: BillingInvoiceReferenceType },
+        data: {
+          status: getBillingInvoiceJournalStatus(targetStatus),
+          ...(transactionNo !== current.transactionNo ? { referenceNo: transactionNo } : {}),
+        },
+      });
+      return updated;
     });
     const saved = (await this.attachJournalEntries([invoice]))[0];
     await this.writeDocumentAudit(
@@ -562,6 +594,19 @@ export class BillingInvoiceService {
     }
 
     return (await this.attachJournalEntries([invoice]))[0];
+  }
+
+  /** Save and submit: the invoice and its journal go to For Approval so Approval Management lists them. */
+  private async applySubmission(tx: Prisma.TransactionClient, billingInvoiceId: bigint, companyId: number, userId: number, submitForApproval?: boolean) {
+    if (!submitForApproval) return;
+    await tx.billingInvoice.update({
+      where: { id: billingInvoiceId },
+      data: { status: BillingInvoiceStatus.FOR_APPROVAL, updatedByUserId: userId },
+    });
+    await tx.journalEntryHeader.updateMany({
+      where: { companyId, referenceId: billingInvoiceId, referenceType: BillingInvoiceReferenceType },
+      data: { status: getBillingInvoiceJournalStatus(BillingInvoiceStatus.FOR_APPROVAL) },
+    });
   }
 
   private async attachJournalEntries(
@@ -754,6 +799,31 @@ export class BillingInvoiceService {
     });
 
     return (latest._max.jeno ?? 0n) + 1n;
+  }
+
+  /** Manual numbering keeps the typed number; auto numbering gives a draft a temporary BITMP number until it is posted. */
+  private async resolveInitialTransactionNumber(
+    tx: Prisma.TransactionClient,
+    args: { branchUnitId: number; companyId: number; requestedTransactionNo?: string | null },
+  ) {
+    const sequence = await resolveTransactionNumberSequenceForCompanyBranch(
+      tx,
+      { branchUnitId: args.branchUnitId, companyId: args.companyId, moduleCode: BillingInvoiceModuleCode, createDefaultIfMissing: true },
+      this.core.numberingReferences(),
+    );
+    if (sequence.inputMode === TransactionNumberInputMode.MANUAL) {
+      return this.resolveTransactionNumberForCreate(tx, args);
+    }
+    return generateTemporaryTransactionNumberForCompanyBranch(
+      tx,
+      {
+        branchUnitId: args.branchUnitId,
+        companyId: args.companyId,
+        moduleCode: BillingInvoiceModuleCode,
+        isUsed: (transactionNo, context) => this.isTransactionNoIssued(tx, args.companyId, args.branchUnitId, transactionNo, context.scope),
+      },
+      this.core.numberingReferences(),
+    );
   }
 
   private async resolveTransactionNumberForCreate(
@@ -1206,4 +1276,23 @@ function roundToDecimal(value: number, decimalPlaces: number) {
   const multiplier = 10 ** decimalPlaces;
 
   return Math.round(Number(value || 0) * multiplier) / multiplier;
+}
+
+function isTemporaryTransactionNo(transactionNo: string) {
+  return transactionNo.includes('TMP-');
+}
+
+function getBillingInvoiceJournalStatus(status: BillingInvoiceStatus) {
+  switch (status) {
+    case BillingInvoiceStatus.POSTED:
+      return 'Posted';
+    case BillingInvoiceStatus.FOR_APPROVAL:
+      return 'For Approval';
+    case BillingInvoiceStatus.DISAPPROVED:
+      return 'Disapproved';
+    case BillingInvoiceStatus.CANCELLED:
+      return 'Cancelled';
+    default:
+      return 'Draft';
+  }
 }

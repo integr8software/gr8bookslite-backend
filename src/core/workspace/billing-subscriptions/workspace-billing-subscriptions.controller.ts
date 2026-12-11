@@ -61,4 +61,46 @@ export class WorkspaceBillingSubscriptionsController {
   reactivateSubscription(@CurrentUser() user: AuthUser, @Param('companyId', ParseIntPipe) companyId: number) {
     return this.workspaceBillingSubscriptionsService.reactivateSubscription(user, companyId);
   }
+
+  @Post(':companyId/add-ons/users/:userId/cancel')
+  @ApiOperation({ summary: 'Schedule a user seat add-on to end with the current billing cycle' })
+  @ApiOkResponse({ type: WorkspaceBillingCompanySubscriptionItemResponseDto })
+  cancelUserAddOn(@CurrentUser() user: AuthUser, @Param('companyId', ParseIntPipe) companyId: number, @Param('userId', ParseIntPipe) userId: number) {
+    return this.workspaceBillingSubscriptionsService.setUserCancelAtPeriodEnd(user, companyId, userId, true);
+  }
+
+  @Post(':companyId/add-ons/users/:userId/undo-cancel')
+  @ApiOperation({ summary: 'Undo a scheduled user seat add-on cancellation' })
+  @ApiOkResponse({ type: WorkspaceBillingCompanySubscriptionItemResponseDto })
+  undoCancelUserAddOn(@CurrentUser() user: AuthUser, @Param('companyId', ParseIntPipe) companyId: number, @Param('userId', ParseIntPipe) userId: number) {
+    return this.workspaceBillingSubscriptionsService.setUserCancelAtPeriodEnd(user, companyId, userId, false);
+  }
+
+  @Post(':companyId/add-ons/units/:unitId/cancel')
+  @ApiOperation({ summary: 'Schedule a branch or satellite add-on to end with the current billing cycle' })
+  @ApiOkResponse({ type: WorkspaceBillingCompanySubscriptionItemResponseDto })
+  cancelUnitAddOn(@CurrentUser() user: AuthUser, @Param('companyId', ParseIntPipe) companyId: number, @Param('unitId', ParseIntPipe) unitId: number) {
+    return this.workspaceBillingSubscriptionsService.setUnitCancelAtPeriodEnd(user, companyId, unitId, true);
+  }
+
+  @Post(':companyId/add-ons/units/:unitId/undo-cancel')
+  @ApiOperation({ summary: 'Undo a scheduled branch or satellite add-on cancellation' })
+  @ApiOkResponse({ type: WorkspaceBillingCompanySubscriptionItemResponseDto })
+  undoCancelUnitAddOn(@CurrentUser() user: AuthUser, @Param('companyId', ParseIntPipe) companyId: number, @Param('unitId', ParseIntPipe) unitId: number) {
+    return this.workspaceBillingSubscriptionsService.setUnitCancelAtPeriodEnd(user, companyId, unitId, false);
+  }
+
+  @Post(':companyId/add-ons/modules/:grantId/cancel')
+  @ApiOperation({ summary: 'Schedule a module add-on to end with the current billing cycle' })
+  @ApiOkResponse({ type: WorkspaceBillingCompanySubscriptionItemResponseDto })
+  cancelModuleAddOn(@CurrentUser() user: AuthUser, @Param('companyId', ParseIntPipe) companyId: number, @Param('grantId', ParseIntPipe) grantId: number) {
+    return this.workspaceBillingSubscriptionsService.setModuleCancelAtPeriodEnd(user, companyId, grantId, true);
+  }
+
+  @Post(':companyId/add-ons/modules/:grantId/undo-cancel')
+  @ApiOperation({ summary: 'Undo a scheduled module add-on cancellation' })
+  @ApiOkResponse({ type: WorkspaceBillingCompanySubscriptionItemResponseDto })
+  undoCancelModuleAddOn(@CurrentUser() user: AuthUser, @Param('companyId', ParseIntPipe) companyId: number, @Param('grantId', ParseIntPipe) grantId: number) {
+    return this.workspaceBillingSubscriptionsService.setModuleCancelAtPeriodEnd(user, companyId, grantId, false);
+  }
 }

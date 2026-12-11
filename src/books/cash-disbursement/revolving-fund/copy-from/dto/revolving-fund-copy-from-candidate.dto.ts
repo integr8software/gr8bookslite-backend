@@ -108,6 +108,9 @@ export class RevolvingFundCopyFromCandidateDto {
   @ApiProperty({ description: 'Document date in YYYY-MM-DD format', example: '2026-09-07' })
   documentDate: string;
 
+  @ApiPropertyOptional({ description: 'Fund the voucher is paid from', example: '1' })
+  fundId?: string | null;
+
   @ApiPropertyOptional({ description: 'Party primary key ID', example: '1' })
   partyId?: string | null;
 

@@ -34,7 +34,8 @@ export const CashDisbursementProfiles = defineAiModuleProfiles([
     name: 'Petty Cash Voucher',
     area: 'Cash Disbursement',
     aliases: ['petty cash vouchers', 'petty cash fund', 'petty cash funds'],
-    summary: 'Records supported petty cash voucher activity and detail lines.',
+    summary:
+      'Records petty cash expenses paid from a fund: the fund sets the custodian, and each line is a supplier expense with VAT/EWT. Once approved and its cash released, a PCV is copied into a Petty Cash Replenishment.',
   },
   {
     moduleCode: 'PCR',
@@ -42,15 +43,29 @@ export const CashDisbursementProfiles = defineAiModuleProfiles([
     name: 'Petty Cash Replenishment',
     area: 'Cash Disbursement',
     aliases: ['petty cash replenishment', 'replenish petty cash'],
-    summary: 'Prepares replenishment of a petty cash fund based on supported fund activity.',
+    summary:
+      'Restores a petty cash fund by copying its released Petty Cash Vouchers. Once approved, it is paid by a Cash Voucher or Disbursement Voucher that copies the PCR; the fund is replenished when that payment is received.',
   },
   {
-    moduleCode: 'CHKR',
-    name: 'Payment / Check Release',
+    moduleCode: 'CCR',
+    name: 'Cash and Check Release',
     area: 'Cash Disbursement',
-    aliases: ['check releasing', 'payment release', 'check release', 'release check', 'check register', 'checks', 'clear check', 'cancel check'],
+    aliases: [
+      'cash and check release',
+      'payment / check release',
+      'check releasing',
+      'payment release',
+      'cash release',
+      'release cash',
+      'check release',
+      'release check',
+      'check register',
+      'checks',
+      'clear check',
+      'cancel check',
+    ],
     summary:
-      'Lists checks issued by Disbursement Vouchers and records their release, clearing or cancellation. A Cash Advance paid by check moves forward only when all its checks are released.',
+      'Lists the cash of Cash Vouchers and the checks issued by Disbursement Vouchers, and records their release (and check clearing or cancellation). A Cash Advance, fund payment or Request for Payment moves forward only when its cash or all its checks are released.',
   },
   {
     moduleCode: 'PRCS',

@@ -4,13 +4,14 @@ import {
   DisbursementVoucherCheckReleaseSelect,
   getDisbursementVoucherCheckReleaseState,
 } from '../../disbursement-voucher/utils/disbursement-voucher-check-status.util';
+import { isCashVoucherReleased } from '../../cash-voucher/utils/cash-voucher-cash-release.util';
 
 /**
  * Request for Payment balances. A Request for Payment has no stored "paid" column: like the APV
  * balance, it is always computed from the vouchers that copied its lines.
  * - Reserved: every voucher that is not cancelled, disapproved or deleted (Draft and For Approval
  *   included), so the same balance cannot be used twice.
- * - Paid: posted Cash Vouchers, posted Disbursement Vouchers whose checks are all released (as in the Cash
+ * - Paid: posted Cash Vouchers whose cash is released, posted Disbursement Vouchers whose checks are all released (as in the Cash
  *   Advance flow), and saved Petty Cash Vouchers (closed ones included).
  *   Only paid amounts close the request.
  */
@@ -61,7 +62,7 @@ export async function getRequestForPaymentLineConsumption(
         requestForPaymentDetail: sourceLine,
         voucher: { deletedAt: null, status: { in: RfpReservingCashVoucherStatuses }, ...excludeId('CV') },
       },
-      select: { requestForPaymentDetailId: true, netPayableAmount: true, voucher: { select: { status: true } } },
+      select: { requestForPaymentDetailId: true, netPayableAmount: true, voucher: { select: { status: true, releasedAt: true } } },
     }),
     client.disbursementVoucherDetail.findMany({
       where: {
@@ -92,7 +93,8 @@ export async function getRequestForPaymentLineConsumption(
     });
   };
   for (const line of cashLines) {
-    add(line.requestForPaymentDetailId, line.netPayableAmount, PaidCashVoucherStatuses.includes(line.voucher.status));
+    // A posted CV pays the request only once its cash is released (decision 2026-12-02).
+    add(line.requestForPaymentDetailId, line.netPayableAmount, PaidCashVoucherStatuses.includes(line.voucher.status) && isCashVoucherReleased(line.voucher));
   }
   for (const line of disbursementLines) {
     // A posted DV pays the request only once every check is released (a DV without checks counts as released).
@@ -147,7 +149,7 @@ export type RequestForPaymentVoucherReference = {
   documentDate: string;
   /** Sum of this voucher's lines copied from the request (net payable). */
   amount: number;
-  /** Posted Disbursement Voucher whose checks are not all released yet. */
+  /** Posted Cash Voucher whose cash is not released, or posted Disbursement Voucher whose checks are not all released yet. */
   awaitingCheckRelease: boolean;
 };
 
@@ -162,7 +164,7 @@ export async function getRequestForPaymentVouchers(
   const [cashLines, disbursementLines, pettyCashLines] = await Promise.all([
     client.cashVoucherDetail.findMany({
       where: { companyId, requestForPaymentDetail: sourceLine, voucher: { deletedAt: null, status: { in: RfpReservingCashVoucherStatuses } } },
-      select: { netPayableAmount: true, voucher: { select: header } },
+      select: { netPayableAmount: true, voucher: { select: { ...header, releasedAt: true } } },
     }),
     client.disbursementVoucherDetail.findMany({
       where: { companyId, requestForPaymentDetail: sourceLine, voucher: { deletedAt: null, status: { in: RfpReservingDisbursementVoucherStatuses } } },
@@ -199,7 +201,8 @@ export async function getRequestForPaymentVouchers(
     });
     createdAt.set(key, voucher.createdAt.getTime());
   };
-  for (const line of cashLines) add('CV', line.voucher, line.netPayableAmount);
+  for (const line of cashLines)
+    add('CV', line.voucher, line.netPayableAmount, line.voucher.status === CashVoucherStatus.POSTED && !isCashVoucherReleased(line.voucher));
   for (const line of disbursementLines) {
     const awaitingCheckRelease = line.voucher.status === DisbursementVoucherStatus.POSTED && !getDisbursementVoucherCheckReleaseState(line.voucher).allReleased;
     add('DV', line.voucher, line.netPayableAmount, awaitingCheckRelease);

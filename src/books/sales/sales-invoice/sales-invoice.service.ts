@@ -1,5 +1,4 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { isDeepStrictEqual } from 'node:util';
 import { Prisma, TransactionNumberInputMode } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
@@ -16,8 +15,12 @@ import { SaveSalesInvoiceDto } from './dto/save-sales-invoice.dto';
 import { assertSalesInvoiceReceiptBalance } from './sales-invoice-receipt-balance';
 import { assertSalesInvoiceEntriesBalanced, setSalesInvoiceJournalStatus, syncSalesInvoiceJournal } from './sales-invoice-journal';
 import { assertFirstReceiptForInvoice } from '../sales-flow-fifo';
+import { assertDateWithinNumberNeighbors, assertNotBackdated } from '../sales-document-number-order';
 import { SalesInvoiceSettingsService } from './settings/sales-invoice-settings.service';
 import { calculateTermDueDate } from '../../maintenance/terms-maintenance/terms-due-date.util';
+import { receivableAmount, salesInvoiceReceivableEntry } from '../../cash-receipt/collection-receipt/collection-receipt-invoice-balance';
+import { findSalesInvoiceOtherReceiptCollections } from '../../cash-receipt/sales-invoice-other-receipts';
+import { findSalesInvoicePostedCollections } from '../../cash-receipt/sales-invoice-receipt-guard';
 
 const SalesInvoiceStatuses = new Set(['Active', 'Posted', 'Cancelled', 'Closed', 'Disapproved', 'Draft', 'Pending']);
 
@@ -47,6 +50,39 @@ export class SalesInvoiceService {
     return { invoice: this.map(await this.findRecord(companyId, parsePositiveBigIntId(id))) };
   }
 
+  /** Unpaid balance an Official, Acknowledgement or Provisional Receipt can still collect, shared with Collection Receipts. */
+  async getReceiptBalance(user: AuthUser, id: string) {
+    const companyId = await this.getCompanyId(user);
+    const invoice = await this.findRecord(companyId, parsePositiveBigIntId(id));
+    const [collectionReceipts, otherReceipts] = await Promise.all([
+      findSalesInvoicePostedCollections(this.prisma, companyId, invoice.branchUnitId, [invoice.transactionNo]),
+      findSalesInvoiceOtherReceiptCollections(this.prisma, companyId, invoice.branchUnitId, [invoice.transactionNo]),
+    ]);
+    const values =
+      invoice.formValues && typeof invoice.formValues === 'object' && !Array.isArray(invoice.formValues) ? (invoice.formValues as Record<string, unknown>) : {};
+    const text = (key: string) => (typeof values[key] === 'string' ? values[key].trim() : '');
+    const receivable = salesInvoiceReceivableEntry(invoice.formValues);
+    const totalAmount = Number(receivableAmount(invoice));
+    const collectedAmount = Math.round(((collectionReceipts.get(invoice.transactionNo) ?? 0) + (otherReceipts.get(invoice.transactionNo) ?? 0)) * 100) / 100;
+    return {
+      id: invoice.id.toString(),
+      transactionNo: invoice.transactionNo,
+      status: invoice.status,
+      branchUnitId: invoice.branchUnitId,
+      invoiceDate: invoice.invoiceDate.toISOString().slice(0, 10),
+      partyCode: text('vceCode') || text('billToCode'),
+      partyName: invoice.customerName,
+      currency: invoice.currencyCode || text('currency') || 'PHP',
+      exchangeRate: Number(invoice.exchangeRate) || 1,
+      remarks: text('remarks'),
+      accountCode: typeof receivable?.accountCode === 'string' ? receivable.accountCode.trim() : '',
+      accountTitle: typeof receivable?.accountTitle === 'string' ? receivable.accountTitle.trim() : '',
+      totalAmount,
+      collectedAmount,
+      remainingAmount: Math.max(0, Math.round((totalAmount - collectedAmount) * 100) / 100),
+    };
+  }
+
   async create(user: AuthUser, dto: SaveSalesInvoiceDto) {
     const companyId = await this.getCompanyId(user);
     const branchUnitId = await this.resolveBranch(companyId, dto.branchUnitId);
@@ -64,6 +100,8 @@ export class SalesInvoiceService {
           const headerReferences = await this.resolveHeaderReferences(tx, companyId, dto);
           const initialNumber = await this.resolveInitialNumber(tx, companyId, branchUnitId, dto.formValues);
           const officialNumber = dto.status === 'Posted' ? await this.issueOfficialNumber(tx, companyId, branchUnitId, initialNumber) : null;
+          // SI number order = date order: no official number for a date before the last numbered SI.
+          if (officialNumber) await assertNotBackdated(tx, { kind: 'SI', companyId, branchUnitId, documentDate: new Date(dto.invoiceDate) });
           const temporaryNumber = officialNumber ?? initialNumber;
           if (officialNumber) issuedNumber = { from: initialNumber, to: officialNumber };
           const formValues = {
@@ -127,14 +165,11 @@ export class SalesInvoiceService {
     const existing = await this.findRecord(companyId, recordId);
     const branchUnitId = await this.resolveBranch(companyId, dto.branchUnitId);
     this.validateStatus(dto.status);
-    const status = existing.status === 'Approved' || existing.status === 'Posted' ? existing.status : dto.status;
+    // Editing an approved invoice sends it back to approval (Pending = For Approval). It keeps its SI No,
+    // and its journal stays unposted until it is approved again.
+    const wasApproved = existing.status === 'Approved' || existing.status === 'Posted' || existing.status === 'Closed';
+    const status = wasApproved ? 'Pending' : dto.status;
     if (this.requiresBalancedEntries(status)) assertSalesInvoiceEntriesBalanced(dto.formValues);
-    if (
-      (existing.status === 'Approved' || existing.status === 'Posted' || existing.status === 'Closed') &&
-      !isDeepStrictEqual(this.receiptAllocations(existing.formValues), this.receiptAllocations(dto.formValues))
-    ) {
-      throw new BadRequestException('Delivery Receipt references and invoiced quantities cannot change after approval.');
-    }
     let issuedNumber: { from: string; to: string } | null = null;
     const record = await this.prisma.$transaction(
       async (tx) => {
@@ -145,10 +180,9 @@ export class SalesInvoiceService {
         const headerReferences = await this.resolveHeaderReferences(tx, companyId, dto);
         // A MANUAL-numbered draft may change its SI No; numbers never change after approval.
         const typedNumber = this.getText(dto.formValues, 'transNo');
-        const isLocked = existing.status === 'Approved' || existing.status === 'Posted' || existing.status === 'Closed';
         let transactionNo = existing.transactionNo;
         if (
-          !isLocked &&
+          !wasApproved &&
           typedNumber &&
           typedNumber !== existing.transactionNo &&
           !this.isTemporaryNumber(existing.transactionNo) &&
@@ -160,9 +194,23 @@ export class SalesInvoiceService {
         if (status === 'Posted' || status === 'Approved') {
           const officialNumber = await this.issueOfficialNumber(tx, companyId, branchUnitId, transactionNo, recordId);
           if (officialNumber) {
+            // SI number order = date order: no official number for a date before the last numbered SI.
+            await assertNotBackdated(tx, { kind: 'SI', companyId, branchUnitId, recordId, documentDate: new Date(dto.invoiceDate) });
             issuedNumber = { from: transactionNo, to: officialNumber };
             transactionNo = officialNumber;
           }
+        }
+        // An issued SI keeps its number when edited; a changed date must stay between its neighbor numbers.
+        const hasIssuedNumber = !this.isTemporaryNumber(existing.transactionNo) && !['Draft', 'Active'].includes(existing.status);
+        if (hasIssuedNumber && existing.invoiceDate.toISOString().slice(0, 10) !== new Date(dto.invoiceDate).toISOString().slice(0, 10)) {
+          await assertDateWithinNumberNeighbors(tx, {
+            kind: 'SI',
+            companyId,
+            branchUnitId,
+            recordId,
+            transactionNo: existing.transactionNo,
+            documentDate: new Date(dto.invoiceDate),
+          });
         }
         const saved = await tx.salesInvoice.update({
           where: { id: recordId },
@@ -175,6 +223,7 @@ export class SalesInvoiceService {
             invoiceDate: new Date(dto.invoiceDate),
             status,
             ...(status === 'Posted' && existing.status !== 'Posted' ? { approvedAt: new Date() } : {}),
+            ...(wasApproved ? { approvedAt: null } : {}),
             transactionNo,
             attachments: (dto.attachments ?? existing.attachments) as Prisma.InputJsonValue,
             updatedByUserId: user.id,
@@ -239,7 +288,11 @@ export class SalesInvoiceService {
         }
         const officialNumber =
           status === 'Posted' ? await this.issueOfficialNumber(tx, companyId, existing.branchUnitId, existing.transactionNo, recordId) : null;
-        if (officialNumber) issuedNumber = { from: existing.transactionNo, to: officialNumber };
+        if (officialNumber) {
+          // SI number order = date order: no official number for a date before the last numbered SI.
+          await assertNotBackdated(tx, { kind: 'SI', companyId, branchUnitId: existing.branchUnitId, recordId, documentDate: existing.invoiceDate });
+          issuedNumber = { from: existing.transactionNo, to: officialNumber };
+        }
         const transactionNo = officialNumber ?? existing.transactionNo;
         const reactivated = existing.status === 'Cancelled' && status !== 'Cancelled';
         const updated = await tx.salesInvoice.update({
@@ -349,31 +402,6 @@ export class SalesInvoiceService {
 
   private validateStatus(status: string) {
     if (!SalesInvoiceStatuses.has(status)) throw new BadRequestException('Select a valid sales invoice status.');
-  }
-
-  private receiptAllocations(value: unknown) {
-    const values = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-    const references =
-      typeof values.drNo === 'string'
-        ? values.drNo
-            .split(/[,;\r\n]+/)
-            .map((item) => item.trim())
-            .filter(Boolean)
-            .sort()
-        : [];
-    const items = Array.isArray(values.lineItems) ? values.lineItems : [];
-    const lines = items
-      .flatMap((raw) => {
-        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
-        const item = raw as Record<string, unknown>;
-        const refNo = typeof item.refNo === 'string' ? item.refNo.trim() : '';
-        if (!references.includes(refNo)) return [];
-        return [
-          { refNo, sourceId: item.sourceDeliveryReceiptLineId ?? '', itemCode: item.itemCode ?? '', uom: item.uom ?? '', quantity: Number(item.quantity) },
-        ];
-      })
-      .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
-    return { references, lines };
   }
 
   private async validateReferencedDeliveryReceipts(tx: Prisma.TransactionClient, companyId: number, branchUnitId: number, formValues: Record<string, unknown>) {

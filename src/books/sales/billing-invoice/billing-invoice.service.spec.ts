@@ -54,4 +54,100 @@ describe('BillingInvoiceService', () => {
     expect(executeRaw.mock.calls[0][1]).toBe((9081n << 32n) + 4n);
     expect(executeRaw.mock.invocationCallOrder[0]).toBeLessThan(aggregate.mock.invocationCallOrder[0]);
   });
+
+  describe('save and submit', () => {
+    type SubmissionInternals = {
+      applySubmission: (tx: Prisma.TransactionClient, id: bigint, companyId: number, userId: number, submit?: boolean) => Promise<void>;
+    };
+    const createTx = () => ({
+      billingInvoice: { update: jest.fn().mockResolvedValue({}) },
+      journalEntryHeader: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    });
+
+    it('moves a submitted invoice and its journal to For Approval', async () => {
+      const tx = createTx();
+      await (service as unknown as SubmissionInternals).applySubmission(tx as unknown as Prisma.TransactionClient, 5n, 3, 9, true);
+
+      expect(tx.billingInvoice.update).toHaveBeenCalledWith({
+        where: { id: 5n },
+        data: { status: BillingInvoiceStatus.FOR_APPROVAL, updatedByUserId: 9 },
+      });
+      expect(tx.journalEntryHeader.updateMany).toHaveBeenCalledWith({
+        where: { companyId: 3, referenceId: 5n, referenceType: 'BI' },
+        data: { status: 'For Approval' },
+      });
+    });
+
+    it('keeps a draft save as Draft', async () => {
+      const tx = createTx();
+      await (service as unknown as SubmissionInternals).applySubmission(tx as unknown as Prisma.TransactionClient, 5n, 3, 9, false);
+
+      expect(tx.billingInvoice.update).not.toHaveBeenCalled();
+      expect(tx.journalEntryHeader.updateMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('updateStatus journal sync', () => {
+    const createStatusService = (currentStatus: BillingInvoiceStatus, currentTransactionNo = 'BI-1') => {
+      const journalUpdateMany = jest.fn().mockResolvedValue({ count: 1 });
+      const invoiceUpdate = jest
+        .fn()
+        .mockImplementation(({ data }: { data: { status: BillingInvoiceStatus } }) => Promise.resolve({ id: 5n, transactionNo: 'BI-1', status: data.status }));
+      const tx = { billingInvoice: { update: invoiceUpdate }, journalEntryHeader: { updateMany: journalUpdateMany } };
+      const persistence = { $transaction: jest.fn((run: (client: typeof tx) => unknown) => run(tx)) };
+      const statusService = new BillingInvoiceService(
+        { persistence } as never,
+        {} as never,
+        { validatePersistedPayload: jest.fn() } as unknown as BillingInvoiceAccountingService,
+      );
+      const internals = statusService as unknown as Record<string, unknown>;
+      internals.getActiveCompanyId = () => 3;
+      internals.ensureCompanyAccess = jest.fn().mockResolvedValue(undefined);
+      internals.ensureCan = jest.fn();
+      internals.findInvoiceOrThrow = jest
+        .fn()
+        .mockResolvedValue({ id: 5n, branchUnitId: 2, transactionNo: currentTransactionNo, status: currentStatus, details: [], journalEntries: [] });
+      internals.resolveTransactionNumberForCreate = jest.fn().mockResolvedValue('BI000007');
+      internals.attachJournalEntries = jest.fn((invoices: unknown[]) => Promise.resolve(invoices));
+      internals.mapInvoicesWithAuditUsers = jest.fn((invoices: unknown[]) => Promise.resolve(invoices));
+      internals.writeDocumentAudit = jest.fn().mockResolvedValue(undefined);
+      internals.getPermissions = jest.fn().mockReturnValue({});
+      return { invoiceUpdate, journalUpdateMany, statusService };
+    };
+
+    it.each([
+      [BillingInvoiceStatus.FOR_APPROVAL, BillingInvoiceStatus.POSTED, 'Posted'],
+      [BillingInvoiceStatus.DRAFT, BillingInvoiceStatus.CANCELLED, 'Cancelled'],
+      [BillingInvoiceStatus.DRAFT, BillingInvoiceStatus.FOR_APPROVAL, 'For Approval'],
+    ])('moves the BI journal header from %s to %s as %s', async (currentStatus, targetStatus, journalStatus) => {
+      const { journalUpdateMany, statusService } = createStatusService(currentStatus);
+
+      await statusService.updateStatus({ id: 1 } as never, '5', { status: targetStatus });
+
+      expect(journalUpdateMany).toHaveBeenCalledWith({
+        where: { companyId: 3, referenceId: 5n, referenceType: 'BI' },
+        data: { status: journalStatus },
+      });
+    });
+
+    it('replaces a temporary number with the official BI number when posted', async () => {
+      const { invoiceUpdate, journalUpdateMany, statusService } = createStatusService(BillingInvoiceStatus.FOR_APPROVAL, 'BITMP-000002');
+
+      await statusService.updateStatus({ id: 1 } as never, '5', { status: BillingInvoiceStatus.POSTED });
+
+      expect(invoiceUpdate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ transactionNo: 'BI000007' }) }));
+      expect(journalUpdateMany).toHaveBeenCalledWith({
+        where: { companyId: 3, referenceId: 5n, referenceType: 'BI' },
+        data: { status: 'Posted', referenceNo: 'BI000007' },
+      });
+    });
+
+    it('keeps a temporary number while the invoice waits for approval', async () => {
+      const { invoiceUpdate, statusService } = createStatusService(BillingInvoiceStatus.DRAFT, 'BITMP-000002');
+
+      await statusService.updateStatus({ id: 1 } as never, '5', { status: BillingInvoiceStatus.FOR_APPROVAL });
+
+      expect(invoiceUpdate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ transactionNo: 'BITMP-000002' }) }));
+    });
+  });
 });

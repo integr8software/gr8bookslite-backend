@@ -66,6 +66,7 @@ import { UpdateCashVoucherStatusDto } from './dto/update-cash-voucher-status.dto
 import { mapCashVoucher } from './mappers/cash-voucher.mapper';
 import { CashVoucherInclude } from './prisma/cash-voucher.include';
 import { CashVoucherAccountingService, CashVoucherReferenceType, isSourceDetailRow } from './services/cash-voucher-accounting.service';
+import { ClearedCashRelease } from './utils/cash-voucher-cash-release.util';
 export const CashVoucherModuleCode = 'CV';
 import type { CashVoucherJournalEntry, CashVoucherWithDetails } from './types/cash-voucher-with-details.type';
 import { roundCurrency } from './utils/cash-voucher-totals.util';
@@ -928,6 +929,8 @@ export class CashVoucherService {
       auditData.cancelledByUserId = userId;
       auditData.cancelledAt = now;
     }
+    // A voucher leaving Posted no longer holds released cash; it is released again after it is posted again.
+    if (current.status === CashVoucherStatus.POSTED) Object.assign(auditData, ClearedCashRelease);
 
     const voucher = await this.prisma.$transaction(async (tx) => {
       // Leaving Disapproved/Cancelled makes the voucher reserve its RFP lines again: re-check them under the lock.

@@ -25,9 +25,10 @@ describe('payment voucher receipt time', () => {
     expect(isReceivedBy(received, new Date('2026-11-27T15:00:00+08:00'))).toBe(true);
   });
 
-  it('receives a check-free DV and a CV when posted, and never a draft', () => {
+  it('receives a check-free DV when posted, a CV when its cash is released, and never a draft', () => {
     expect(getDisbursementVoucherReceivedAt(dv({ paymentDetails: {} }))).toEqual(new Date('2026-11-27T01:00:00+08:00'));
-    expect(getCashVoucherReceivedAt({ status: 'POSTED', postedAt: new Date('2026-11-27T09:00:00+08:00') })).toEqual(new Date('2026-11-27T09:00:00+08:00'));
-    expect(getCashVoucherReceivedAt({ status: 'DRAFT', postedAt: null })).toBeNull();
+    expect(getCashVoucherReceivedAt({ status: 'POSTED', releasedAt: new Date('2026-11-27T09:00:00+08:00') })).toEqual(new Date('2026-11-27T09:00:00+08:00'));
+    expect(getCashVoucherReceivedAt({ status: 'POSTED', releasedAt: null })).toBeNull();
+    expect(getCashVoucherReceivedAt({ status: 'DRAFT', releasedAt: null })).toBeNull();
   });
 });

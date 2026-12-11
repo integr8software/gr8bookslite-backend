@@ -7,12 +7,16 @@ export const FundInclude = {
   responsibilityCenter: { select: { id: true, code: true, name: true } },
   project: { select: { id: true, projectCode: true, projectName: true } },
   fundAccount: { select: { id: true, accountCode: true, accountTitle: true } },
-  cashOverShortAccount: { select: { id: true, accountCode: true, accountTitle: true } },
+  cashOverAccount: { select: { id: true, accountCode: true, accountTitle: true } },
+  cashShortAccount: { select: { id: true, accountCode: true, accountTitle: true } },
 } satisfies Prisma.FundInclude;
 
 export type FundWithRelations = Prisma.FundGetPayload<{ include: typeof FundInclude }>;
 
 export function mapFundReference(fund: FundWithRelations) {
+  const cashOverAccount = fund.cashOverAccount
+    ? { id: fund.cashOverAccount.id.toString(), code: fund.cashOverAccount.accountCode, title: fund.cashOverAccount.accountTitle }
+    : null;
   return {
     id: fund.id.toString(),
     fundCode: fund.fundCode,
@@ -29,16 +33,18 @@ export function mapFundReference(fund: FundWithRelations) {
       name: fund.responsibilityCenter.name,
     },
     fundAccount: { id: fund.fundAccount.id.toString(), code: fund.fundAccount.accountCode, title: fund.fundAccount.accountTitle },
-    cashOverShortAccount: fund.cashOverShortAccount
-      ? { id: fund.cashOverShortAccount.id.toString(), code: fund.cashOverShortAccount.accountCode, title: fund.cashOverShortAccount.accountTitle }
+    cashOverAccount,
+    cashOverShortAccount: cashOverAccount,
+    cashShortAccount: fund.cashShortAccount
+      ? { id: fund.cashShortAccount.id.toString(), code: fund.cashShortAccount.accountCode, title: fund.cashShortAccount.accountTitle }
       : null,
+    project: fund.project ? { id: fund.project.id.toString(), code: fund.project.projectCode, name: fund.project.projectName } : null,
   };
 }
 
 export function mapFund(fund: FundWithRelations, userNames: Map<number, string>) {
   return {
     ...mapFundReference(fund),
-    project: fund.project ? { id: fund.project.id.toString(), code: fund.project.projectCode, name: fund.project.projectName } : null,
     remarks: fund.remarks ?? '',
     activatedAt: fund.activatedAt,
     closedAt: fund.closedAt,

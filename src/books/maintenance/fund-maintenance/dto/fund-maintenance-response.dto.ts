@@ -28,7 +28,13 @@ export class FundMaintenanceReferenceResponseDto {
   @ApiProperty({ type: FundMaintenanceAccountResponseDto, description: 'Posting account debited by fund establishment and increase payments' })
   fundAccount!: FundMaintenanceAccountResponseDto;
   @ApiProperty({ type: FundMaintenanceAccountResponseDto, nullable: true, description: 'Credited when a count sheet overage is recognized' })
+  cashOverAccount!: FundMaintenanceAccountResponseDto | null;
+  @ApiProperty({ type: FundMaintenanceAccountResponseDto, nullable: true, description: 'Expense account debited for shortage write-offs' })
+  cashShortAccount!: FundMaintenanceAccountResponseDto | null;
+  @ApiProperty({ type: FundMaintenanceAccountResponseDto, nullable: true, deprecated: true, description: 'Legacy alias for cashOverAccount' })
   cashOverShortAccount!: FundMaintenanceAccountResponseDto | null;
+  @ApiProperty({ type: FundMaintenanceCodeNameResponseDto, nullable: true, description: 'Copied to documents that pick the fund' })
+  project!: FundMaintenanceCodeNameResponseDto | null;
 }
 
 /** Fund balance as of a cutoff. Only received funding, released vouchers and received replenishment move cash. */
@@ -71,7 +77,6 @@ export class FundClosureLinksResponseDto {
 }
 
 export class FundMaintenanceResponseDto extends FundMaintenanceReferenceResponseDto {
-  @ApiProperty({ type: FundMaintenanceCodeNameResponseDto, nullable: true }) project!: FundMaintenanceCodeNameResponseDto | null;
   @ApiProperty() remarks!: string;
   @ApiProperty({ nullable: true, type: Date }) activatedAt!: Date | null;
   @ApiProperty({ nullable: true, type: Date }) closedAt!: Date | null;
