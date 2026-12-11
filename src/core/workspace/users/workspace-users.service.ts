@@ -74,7 +74,12 @@ export class WorkspaceUsersService {
       orderBy: [{ user: { name: 'asc' } }, { companyId: 'asc' }],
     });
 
-    return mapWorkspaceUserMemberships(memberships);
+    const sharedUserIds = await this.findSharedUserIds(
+      memberships.map(({ userId }) => userId),
+      manageableCompanyIds,
+    );
+
+    return mapWorkspaceUserMemberships(memberships, sharedUserIds);
   }
 
   async findAvailableEmployeeParties(user: AuthUser, companyId: number, branchUnitId: number) {
@@ -162,7 +167,7 @@ export class WorkspaceUsersService {
       return workspaceUser;
     });
 
-    const memberships = await this.findUserMemberships(createdUser.id);
+    const memberships = await this.findUserMemberships(createdUser.id, manageableCompanyIds);
     await this.recordUserAssignmentLogs({
       action: 'CREATE',
       actorUserId: user.id,
@@ -248,7 +253,7 @@ export class WorkspaceUsersService {
       );
     });
 
-    const memberships = await this.findUserMemberships(target.id);
+    const memberships = await this.findUserMemberships(target.id, manageableCompanyIds);
     await this.recordUserAssignmentLogs({
       action: 'CREATE',
       actorUserId: user.id,
@@ -263,7 +268,7 @@ export class WorkspaceUsersService {
       await this.sendUserAddedEmail(actor, target, assignments);
     }
 
-    return mapWorkspaceUserMemberships(memberships)[0];
+    return mapWorkspaceUserMemberships(memberships, await this.findSharedUserIds([target.id], manageableCompanyIds))[0];
   }
 
   async update(user: AuthUser, userId: number, dto: UpdateWorkspaceUserDto) {
@@ -271,12 +276,16 @@ export class WorkspaceUsersService {
     const normalizedEmail = normalizeEmail(dto.email) as string;
     const existingUser = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, email: true, status: true },
+      select: { id: true, email: true, name: true, contactNumber: true, status: true },
     });
 
     if (!existingUser) {
       throw new NotFoundException('Workspace user not found.');
     }
+
+    // A shared account also belongs to another workspace, so its name and contact are not this admin's to change.
+    const sharedUserIds = await this.findSharedUserIds([userId], manageableCompanyIds);
+    const isSharedAccount = sharedUserIds.has(userId);
 
     const emailChanged = normalizedEmail !== existingUser.email;
 
@@ -316,8 +325,8 @@ export class WorkspaceUsersService {
         where: { id: userId },
         data: {
           email: emailChanged ? normalizedEmail : undefined,
-          name: dto.name.trim(),
-          contactNumber: cleanOptional(dto.contactNumber),
+          name: isSharedAccount ? undefined : dto.name.trim(),
+          contactNumber: isSharedAccount ? undefined : cleanOptional(dto.contactNumber),
         },
       });
 
@@ -335,12 +344,13 @@ export class WorkspaceUsersService {
         assignments,
       });
 
-      await this.syncEmployeeParties(tx, workspaceUser.id, dto, assignments, workspaceUser.status === UserStatus.PENDING_VERIFICATION);
+      const partyDto = isSharedAccount ? { ...dto, name: existingUser.name, contactNumber: existingUser.contactNumber ?? undefined } : dto;
+      await this.syncEmployeeParties(tx, workspaceUser.id, partyDto, assignments, workspaceUser.status === UserStatus.PENDING_VERIFICATION);
 
       return workspaceUser;
     });
 
-    const memberships = await this.findUserMemberships(updatedUser.id);
+    const memberships = await this.findUserMemberships(updatedUser.id, manageableCompanyIds);
     await this.recordUserAssignmentLogs({
       action: 'UPDATE',
       actorUserId: user.id,
@@ -354,7 +364,7 @@ export class WorkspaceUsersService {
       await this.sendUserInvitationEmail(actor, updatedUser, assignments);
     }
 
-    return mapWorkspaceUserMemberships(memberships)[0];
+    return mapWorkspaceUserMemberships(memberships, sharedUserIds)[0];
   }
 
   async resendInvitation(user: AuthUser, userId: number) {
@@ -672,10 +682,11 @@ export class WorkspaceUsersService {
     }
   }
 
-  private async findUserMemberships(userId: number) {
+  private async findUserMemberships(userId: number, companyIds: number[]) {
     return this.prisma.membership.findMany({
       where: {
         userId,
+        companyId: { in: companyIds },
         status: { not: MembershipStatus.REMOVED },
       },
       include: WorkspaceUserMembershipInclude,
@@ -721,6 +732,23 @@ export class WorkspaceUsersService {
         },
       });
     }
+  }
+
+  private async findSharedUserIds(userIds: number[], manageableCompanyIds: number[]) {
+    if (userIds.length === 0) {
+      return new Set<number>();
+    }
+
+    const outsideMemberships = await this.prisma.membership.findMany({
+      where: {
+        userId: { in: [...new Set(userIds)] },
+        companyId: { notIn: manageableCompanyIds },
+        status: { not: MembershipStatus.REMOVED },
+      },
+      select: { userId: true },
+    });
+
+    return new Set(outsideMemberships.map(({ userId }) => userId));
   }
 
   private async getManageableCompanyIds(user: AuthUser) {

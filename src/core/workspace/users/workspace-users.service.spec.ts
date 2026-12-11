@@ -197,6 +197,106 @@ describe('WorkspaceUsersService', () => {
     );
   });
 
+  describe('shared accounts', () => {
+    const adminActor = { id: 7, role: AppRole.ADMIN } as AuthUser;
+
+    function buildMembershipRecord(userId: number) {
+      return {
+        userId,
+        companyId: 20,
+        role: MembershipRole.USER,
+        companyRoleId: null,
+        lastAccessedAt: null,
+        unitAccess: [],
+        user: {
+          id: userId,
+          name: 'Shared Person',
+          email: 'shared@example.com',
+          contactNumber: '+63 912 345 6789',
+          status: UserStatus.ACTIVE,
+          avatarPublicUrl: null,
+          createdAt: new Date('2026-01-01T00:00:00.000Z'),
+          updatedAt: null,
+        },
+      };
+    }
+
+    // Answers each membership query by its shape: the admin's own companies, other workspaces, or the scoped list.
+    function arrangeMemberships(ctx: ReturnType<typeof createService>, sharedUserIds: number[]) {
+      ctx.prisma.membership.findMany.mockImplementation(async (args: { where: Record<string, any>; include?: unknown }) => {
+        if (args.where.userId === 7) return [{ companyId: 20 }];
+        if (args.where.companyId?.notIn) return sharedUserIds.map((userId) => ({ userId }));
+        if (!args.include) return [{ companyId: 20 }];
+        return [buildMembershipRecord(50)];
+      });
+    }
+
+    function arrangeUpdate(ctx: ReturnType<typeof createService>, sharedUserIds: number[]) {
+      ctx.prisma.company.findMany.mockResolvedValueOnce([buildCompany({ subscriptions: [{ status: SubscriptionStatus.ACTIVE }] })]);
+      ctx.prisma.companyUnit.findMany
+        .mockResolvedValueOnce([
+          { id: 10, companyId: 20, type: CompanyUnitType.HEAD_OFFICE },
+          { id: 11, companyId: 20, type: CompanyUnitType.BRANCH },
+        ])
+        .mockResolvedValueOnce([{ id: 10, name: 'Head Office' }]);
+      ctx.prisma.user.findUnique.mockResolvedValue({
+        id: 50,
+        email: 'shared@example.com',
+        name: 'Shared Person',
+        contactNumber: '+63 912 345 6789',
+        status: UserStatus.ACTIVE,
+      });
+      ctx.tx.user.update.mockResolvedValue({ id: 50, email: 'shared@example.com', name: 'Shared Person', status: UserStatus.ACTIVE });
+      arrangeMemberships(ctx, sharedUserIds);
+    }
+
+    function buildUpdateDto() {
+      return { ...buildCreateDto(), name: 'Renamed', email: 'shared@example.com', contactNumber: '+63 900 000 0000' };
+    }
+
+    it('returns only memberships in the actor workspace after update', async () => {
+      const ctx = createService();
+      arrangeUpdate(ctx, []);
+
+      await ctx.service.update(adminActor, 50, buildUpdateDto());
+
+      expect(ctx.prisma.membership.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: expect.objectContaining({ userId: 50, companyId: { in: [20] } }) }),
+      );
+    });
+
+    it('does not change name or contact for a shared account', async () => {
+      const ctx = createService();
+      arrangeUpdate(ctx, [50]);
+
+      const result = await ctx.service.update(adminActor, 50, buildUpdateDto());
+
+      const data = ctx.tx.user.update.mock.calls[0][0].data;
+      expect(data.name).toBeUndefined();
+      expect(data.contactNumber).toBeUndefined();
+      expect(ctx.tx.membership.upsert).toHaveBeenCalled();
+      expect(result.isSharedAccount).toBe(true);
+    });
+
+    it('still lets the admin rename an account that only belongs to this workspace', async () => {
+      const ctx = createService();
+      arrangeUpdate(ctx, []);
+
+      await ctx.service.update(adminActor, 50, buildUpdateDto());
+
+      expect(ctx.tx.user.update.mock.calls[0][0].data.name).toBe('Renamed');
+    });
+
+    it('marks shared accounts in findAll', async () => {
+      const ctx = createService();
+      arrangeMemberships(ctx, [50]);
+
+      const [listed] = await ctx.service.findAll(adminActor);
+
+      expect(listed.isSharedAccount).toBe(true);
+    });
+  });
+
   describe('addExisting', () => {
     function arrangeAddExisting(ctx: ReturnType<typeof createService>, target: Record<string, unknown> | null) {
       ctx.prisma.company.findMany
@@ -523,6 +623,7 @@ function createService() {
     defaultAccount: { findMany: jest.fn().mockResolvedValue([]) },
     user: {
       create: jest.fn(),
+      update: jest.fn(),
     },
     membership: {
       deleteMany: jest.fn().mockResolvedValue({ count: 0 }),

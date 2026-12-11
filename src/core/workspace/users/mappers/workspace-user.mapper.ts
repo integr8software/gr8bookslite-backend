@@ -1,7 +1,7 @@
 import type { WorkspaceUserResponse } from '../interfaces/workspace-user-response.interface';
 import type { WorkspaceUserMembershipRecord } from '../prisma/workspace-user.include';
 
-export function mapWorkspaceUserMemberships(memberships: WorkspaceUserMembershipRecord[]): WorkspaceUserResponse[] {
+export function mapWorkspaceUserMemberships(memberships: WorkspaceUserMembershipRecord[], sharedUserIds: Set<number> = new Set()): WorkspaceUserResponse[] {
   const usersById = new Map<number, WorkspaceUserResponse>();
 
   for (const membership of memberships) {
@@ -39,6 +39,7 @@ export function mapWorkspaceUserMemberships(memberships: WorkspaceUserMembership
       lastLogin: membership.lastAccessedAt?.toISOString() ?? null,
       profileImageUrl: membership.user.avatarPublicUrl,
       companyAssignments: [assignment],
+      isSharedAccount: sharedUserIds.has(membership.user.id),
       createdAt: membership.user.createdAt,
       updatedAt: membership.user.updatedAt,
     });
