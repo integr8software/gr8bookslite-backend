@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -18,6 +18,8 @@ import { GetChartAccountListQueryDto } from './dto/get-chart-account-list-query.
 import { GetNextChartAccountCodeQueryDto } from './dto/get-next-chart-account-code-query.dto';
 import { UpdateChartAccountStatusDto } from './dto/update-chart-account-status.dto';
 import { UpdateChartAccountDto } from './dto/update-chart-account.dto';
+import { AnalyzeChartAccountImportDto, AnalyzeChartAccountImportResponseDto } from './dto/analyze-chart-account-import.dto';
+import { ChartAccountImportAnalysisService } from './chart-account-import-analysis.service';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -30,7 +32,16 @@ export class ChartOfAccountsController {
   constructor(
     private readonly chartOfAccountsService: ChartOfAccountsService,
     private readonly chartOfAccountsLookupService: ChartOfAccountsLookupService,
+    private readonly chartAccountImportAnalysisService: ChartAccountImportAnalysisService,
   ) {}
+
+  @Post('import/analyze')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Suggest chart account import column mappings for review' })
+  @ApiOkResponse({ type: AnalyzeChartAccountImportResponseDto })
+  analyzeImport(@CurrentUser() user: AuthUser, @Body() dto: AnalyzeChartAccountImportDto) {
+    return this.chartAccountImportAnalysisService.analyze(user, dto.headers);
+  }
 
   @Get()
   @ApiOperation({ summary: 'Get list of chart of account records' })

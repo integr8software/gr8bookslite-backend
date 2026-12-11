@@ -79,4 +79,22 @@ describe('ImportHistoryService', () => {
       }),
     ).resolves.toEqual({ id: '43' });
   });
+
+  it('records transaction upload summaries using TU permission', async () => {
+    const core = {
+      assertCompanyAccess: jest.fn(),
+      users: jest.fn().mockResolvedValue([{ id: 5, name: 'Ava Smith', email: 'ava@example.com' }]),
+      createAuditLog: jest.fn().mockResolvedValue({ id: 44n }),
+    };
+    const service = new ImportHistoryService(core as never);
+    await expect(service.record({ ...user, permissions: ['TU:create'] } as never, 'transaction-uploader', {
+      fileName: 'transactions.xlsx', mode: 'all-rows', attemptedCount: 2, records: ['JV: 1001'], failureReason: '1 failed',
+    })).resolves.toEqual({ id: '44' });
+    expect(core.createAuditLog).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ action: 'UPLOAD_PARTIAL', entityId: 'transaction-uploader' }),
+    }));
+    await expect(service.record(user as never, 'transaction-uploader', {
+      fileName: 'transactions.xlsx', mode: 'all-rows', attemptedCount: 1, records: [],
+    })).rejects.toBeInstanceOf(ForbiddenException);
+  });
 });

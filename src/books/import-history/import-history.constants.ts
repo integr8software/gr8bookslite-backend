@@ -14,6 +14,7 @@ export const ImportHistoryModules = {
   'vehicle-types': { code: 'DVT', name: 'Vehicle Types' },
   'vehicle-repair-maintenance': { code: 'DVMR', name: 'Vehicle Repair Maintenance' },
   'material-request': { code: 'MR', name: 'Material Request' },
+  'transaction-uploader': { code: 'TU', name: 'Transaction Uploader' },
 } as const;
 
 export type ImportHistoryModuleKey = keyof typeof ImportHistoryModules;

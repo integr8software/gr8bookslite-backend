@@ -4,14 +4,24 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../core/auth/guards/jwt-auth.guard';
 import { RecordImportHistoryDto } from './dto/record-import-history.dto';
+import { AnalyzeTransactionUploadHeadersDto } from './dto/analyze-transaction-upload-headers.dto';
 import { ImportHistoryService } from './import-history.service';
+import { TransactionUploadHeaderAnalysisService } from './transaction-upload-header-analysis.service';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
 @ApiTags('Import History')
 @Controller({ path: 'maintenance/import-history', version: '1' })
 export class ImportHistoryController {
-  constructor(private readonly service: ImportHistoryService) {}
+  constructor(
+    private readonly service: ImportHistoryService,
+    private readonly headerAnalysis: TransactionUploadHeaderAnalysisService,
+  ) {}
+
+  @Post('transaction-uploader/analyze')
+  analyzeTransactionHeaders(@CurrentUser() user: AuthUser, @Body() dto: AnalyzeTransactionUploadHeadersDto) {
+    return this.headerAnalysis.analyze(user, dto);
+  }
 
   @Get(':moduleKey')
   findAll(@CurrentUser() user: AuthUser, @Param('moduleKey') moduleKey: string) {

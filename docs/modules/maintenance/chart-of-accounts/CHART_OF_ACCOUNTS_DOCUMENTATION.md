@@ -37,6 +37,7 @@ Base path:
 | `GET` | `/next-code` | Suggests the next account code from query context. |
 | `GET` | `/:id` | Returns one chart account. |
 | `POST` | `/` | Creates a chart account. |
+| `POST` | `/import/analyze` | Suggests import header mappings from headers only. |
 | `PATCH` | `/:id` | Updates a chart account. |
 | `PATCH` | `/:id/status` | Updates chart account status. |
 
@@ -72,6 +73,10 @@ Option response:
 ```
 
 ## Main Workflows
+
+### Spreadsheet import
+
+The frontend reads `.xlsx`, `.csv`, `.tsv`, and `.txt`, asks `POST /import/analyze` to suggest header mappings, and lets the user review every mapping and row. Only header names are sent to the analysis endpoint or AI provider. Rules are used when AI is unavailable. `Source Account Code` is a reference for resolving parent rows, not a requested new account code. The frontend creates validated rows in hierarchy order through the normal create endpoint, which generates new codes and enforces permissions and bank-sync rules. The import is not atomic: a failed row leaves earlier successful creates in place and reports the row that stopped the upload.
 
 ### List And Tree
 

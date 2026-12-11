@@ -133,7 +133,7 @@ export const AccountingSidebarTemplate = [
     key: 'others',
     label: 'Others',
     iconName: 'asset',
-    children: [link('others-fixed-asset', 'FA', 'asset'), link('others-beginning-balance-uploader', 'BBU', 'journal')],
+    children: [link('others-fixed-asset', 'FA', 'asset'), link('others-beginning-balance-uploader', 'BBU', 'journal'), link('others-query-generator', 'QG', 'journal'), link('others-transaction-uploader', 'TU', 'journal')],
   },
   reportsSection(AccountingReportLinks),
   {
