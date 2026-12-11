@@ -1,0 +1,186 @@
+import { booksPersistence } from '../../../../test/helpers/books-persistence';
+import { ConflictException } from '@nestjs/common';
+import { ChartOfAccountsService } from './chart-of-accounts.service';
+
+describe('ChartOfAccountsService account title ownership', () => {
+  function createService() {
+    const prisma = {
+      chartAccount: {
+        findFirst: jest.fn(),
+      },
+    };
+
+    return {
+      prisma,
+      service: new ChartOfAccountsService(...booksPersistence(prisma)),
+    };
+  }
+
+  it('checks a normalized account title under the selected company parent', async () => {
+    const { prisma, service } = createService();
+    prisma.chartAccount.findFirst.mockResolvedValue(null);
+
+    await expect(
+      callPrivate(service, 'assertUniqueAccountTitleUnderParent', {
+        companyId: 11,
+        parentAccountId: 100n,
+        accountTitle: '  Office Supplies  ',
+        excludeAccountId: 205n,
+      }),
+    ).resolves.toBeUndefined();
+
+    expect(prisma.chartAccount.findFirst).toHaveBeenCalledWith({
+      where: {
+        companyId: 11,
+        parentAccountId: 100n,
+        accountTitle: { equals: 'Office Supplies', mode: 'insensitive' },
+        id: { not: 205n },
+      },
+      select: { id: true },
+    });
+  });
+
+  it('rejects a duplicate account title under the same parent', async () => {
+    const { prisma, service } = createService();
+    prisma.chartAccount.findFirst.mockResolvedValue({ id: 206n });
+
+    await expect(
+      callPrivate(service, 'assertUniqueAccountTitleUnderParent', {
+        companyId: 11,
+        parentAccountId: 100n,
+        accountTitle: 'Office Supplies',
+      }),
+    ).rejects.toThrow(ConflictException);
+  });
+});
+
+describe('ChartOfAccountsService update and status', () => {
+  const user = { id: 7, companyId: 11 } as never;
+
+  function account(overrides: Record<string, unknown> = {}) {
+    return {
+      id: 300n,
+      companyId: 11,
+      parentAccountId: 200n,
+      accountCode: '1010200000',
+      accountTitle: 'Receivables',
+      accountLevel: 'SUB2',
+      status: 'ACTIVE',
+      whoCreated: null,
+      bankAccounts: [],
+      ...overrides,
+    };
+  }
+
+  function createService(accounts: Record<string, ReturnType<typeof account>>) {
+    const prisma = {
+      $transaction: jest.fn((callback: (tx: unknown) => unknown) => callback(prisma)),
+      chartAccount: {
+        findFirst: jest.fn(({ where }: { where: { id?: bigint } }) => Promise.resolve(where.id ? (accounts[String(where.id)] ?? null) : null)),
+        findMany: jest.fn().mockResolvedValue([]),
+        create: jest.fn().mockResolvedValue(account()),
+        update: jest.fn().mockResolvedValue(account()),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+      bankAccount: {
+        create: jest.fn(),
+        update: jest.fn(),
+        updateMany: jest.fn(),
+      },
+    };
+    const service = new ChartOfAccountsService(...booksPersistence(prisma));
+    const internals = service as unknown as { authorizeManage: () => Promise<void>; mapChartAccountsWithAuditUsers: () => Promise<unknown[]> };
+    jest.spyOn(internals, 'authorizeManage').mockResolvedValue();
+    jest.spyOn(internals, 'mapChartAccountsWithAuditUsers').mockResolvedValue([{}]);
+
+    return { prisma, service };
+  }
+
+  it('lets a seeded account (no creator) be edited', async () => {
+    const { prisma, service } = createService({ '300': account() });
+
+    await service.update(user, '300', { accountTitle: 'Trade Receivables' });
+
+    expect(prisma.chartAccount.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 300n } }));
+  });
+
+  it('moves an account and rewrites its own and its descendants codes', async () => {
+    const { prisma, service } = createService({
+      '300': account(),
+      '400': account({ id: 400n, parentAccountId: 100n, accountCode: '1030000000', accountLevel: 'SUB1' }),
+    });
+    prisma.chartAccount.findMany
+      .mockResolvedValueOnce([{ id: 301n, accountCode: '1010201000' }]) // children of 300
+      .mockResolvedValueOnce([{ id: 302n, accountCode: '1010201005' }]) // grandchildren
+      .mockResolvedValueOnce([]) // end of descendants
+      .mockResolvedValueOnce([]); // siblings under the new parent
+
+    await service.update(user, '300', { parentAccountId: '400' });
+
+    expect(prisma.chartAccount.update).toHaveBeenCalledWith({ where: { id: 301n }, data: { accountCode: '1030101000', whoModified: '7' } });
+    expect(prisma.chartAccount.update).toHaveBeenCalledWith({ where: { id: 302n }, data: { accountCode: '1030101005', whoModified: '7' } });
+    expect(prisma.chartAccount.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 300n }, data: expect.objectContaining({ accountCode: '1030100000', parentAccountId: 400n }) }),
+    );
+  });
+
+  it('creates a plain active account under any parent without a bank record', async () => {
+    const { prisma, service } = createService({ '300': account() });
+
+    await service.create(user, {
+      parentAccountId: '300',
+      accountTitle: 'BDO Savings',
+      accountLevel: 'SPECIFIC',
+      accountType: 'ASSET',
+      accountNature: 'DEBIT',
+      isPostingAccount: true,
+    } as never);
+
+    expect(prisma.chartAccount.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'ACTIVE', deletedAt: null }) }));
+    expect(prisma.bankAccount.create).not.toHaveBeenCalled();
+  });
+
+  it('activates an account without needing a linked bank', async () => {
+    const { prisma, service } = createService({ '300': account({ accountLevel: 'SPECIFIC', status: 'INACTIVE' }) });
+    prisma.chartAccount.findFirst.mockImplementation(({ where }: { where: { id?: bigint } }) =>
+      Promise.resolve(
+        where.id === 200n ? account({ id: 200n, parentAccountId: null }) : where.id === 300n ? account({ accountLevel: 'SPECIFIC', status: 'INACTIVE' }) : null,
+      ),
+    );
+
+    await service.updateStatus(user, '300', { status: 'ACTIVE' } as never);
+
+    expect(prisma.chartAccount.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 300n }, data: expect.objectContaining({ status: 'ACTIVE' }) }),
+    );
+    expect(prisma.bankAccount.update).not.toHaveBeenCalled();
+  });
+
+  it('deactivates every descendant with the parent', async () => {
+    const { prisma, service } = createService({ '300': account() });
+    prisma.chartAccount.findMany.mockResolvedValueOnce([{ id: 301n, accountCode: '1010201000' }]).mockResolvedValueOnce([]);
+
+    await service.updateStatus(user, '300', { status: 'INACTIVE' } as never);
+
+    expect(prisma.chartAccount.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { companyId: 11, id: { in: [301n] }, status: 'ACTIVE' }, data: expect.objectContaining({ status: 'INACTIVE' }) }),
+    );
+    expect(prisma.bankAccount.updateMany).toHaveBeenCalledWith({ where: { companyId: 11, coaId: { in: [300n, 301n] } }, data: { status: 'INACTIVE' } });
+  });
+
+  it('activates only the parent and blocks a child under an inactive parent', async () => {
+    const { prisma, service } = createService({
+      '200': account({ id: 200n, parentAccountId: null, status: 'INACTIVE' }),
+      '300': account({ status: 'INACTIVE' }),
+    });
+
+    await expect(service.updateStatus(user, '300', { status: 'ACTIVE' } as never)).rejects.toThrow('Activate the parent account first.');
+    await service.updateStatus(user, '200', { status: 'ACTIVE' } as never);
+
+    expect(prisma.chartAccount.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+function callPrivate(service: ChartOfAccountsService, methodName: string, ...args: unknown[]) {
+  return (service as never as Record<string, (...values: unknown[]) => Promise<unknown>>)[methodName](...args);
+}

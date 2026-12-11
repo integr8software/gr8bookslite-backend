@@ -22,7 +22,7 @@ All maintenance seeders support existing records and existing IDs:
 | Maintenance Module | Strategy for Existing Data | How Existing IDs are Handled |
 |---|---|---|
 | **Chart of Accounts** | `upsert` | Upserts by `[companyId, accountCode]`. Returns the existing `savedAccount.id` and maps it in memory so child accounts and tax mappings link to existing parent account IDs. |
-| **Bank Masterfile** | `findFirst` + update/skip | Looks up `tx.bankAccount.findFirst({ where: { companyId, coaId: account.id } })`. If an existing bank record is found, it reuses its existing `id` to sync/update instead of creating duplicates. |
+| **Bank Accounts** | `findFirst` + update/skip | Looks up `tx.bankAccount.findFirst({ where: { companyId, coaId: account.id } })`. If an existing bank record is found, it reuses its existing `id` to sync/update instead of creating duplicates. |
 | **Collection Types** | `upsert` | Upserts by `[companyId, type, name]`. Resolves `revenueCoaId` dynamically from the company's existing chart of accounts. |
 | **Disbursement Types** | `upsert` | Upserts by `[companyId, type, name]`. Resolves `expenseCoaId` dynamically from the company's existing chart of accounts. |
 | **Discounts** | Query filter + `skipDuplicates` | Queries existing discounts by name, filters them out, resolves existing chart account ID, and inserts missing with `skipDuplicates: true`. |
@@ -82,17 +82,16 @@ Script: `scripts/books/seed-default-maintenance.ts`
 
 | Module | pnpm command (`:local`, `:shared`, `:staging`, `:production`) | Runner Script | Books Seeder Function |
 |---|---|---|---|
-| **Banks** | `pnpm run db:seed:default-banks:<env>` | `scripts/books/seed-default-bank-accounts.ts` | `seedCompanyBankAccountDefaults` |
 | **Chart of Accounts** | `pnpm run db:seed:default-chart-of-accounts:<env>`<br>*(alias: `db:seed:default-coa:<env>`)* | `scripts/books/seed-default-chart-of-accounts.ts` | `seedCompanyChartAccountDefaults` |
 | **Collection Types** | `pnpm run db:seed:default-collection-types:<env>` | `scripts/books/seed-default-collection-types.ts` | `seedCompanyCollectionTypes` |
 | **Disbursement Types** | `pnpm run db:seed:default-disbursement-types:<env>` | `scripts/books/seed-default-disbursement-types.ts` | `seedCompanyDisbursementTypes` |
-| **Discounts** | `pnpm run db:seed:default-discounts:<env>` | `scripts/books/seed-default-discounts.ts` | `seedCompanyDiscountMaintenanceDefaults` |
+| **Discounts** | `pnpm run db:seed:default-discounts:<env>` | `scripts/books/seed-default-discounts.ts` | `seedCompanyDiscountsDefaults` |
 | **Item Categories** | `pnpm run db:seed:default-item-categories:<env>` | `scripts/books/seed-default-item-categories.ts` | `seedCompanyItemCategoryDefaults` |
 | **Item Variations** | `pnpm run db:seed:default-item-variations:<env>` | `scripts/books/seed-default-item-variations.ts` | `seedCompanyItemVariationDefaults` |
-| **Payment Types** | `pnpm run db:seed:default-payment-types:<env>` | `scripts/books/seed-default-payment-types.ts` | `seedCompanyPaymentTypeMaintenanceDefaults` |
+| **Payment Types** | `pnpm run db:seed:default-payment-types:<env>` | `scripts/books/seed-default-payment-types.ts` | `seedCompanyPaymentMethodsDefaults` |
 | **Responsibility Centers** | `pnpm run db:seed:default-responsibility-centers:<env>` | `scripts/books/seed-default-responsibility-centers.ts` | `seedCompanyResponsibilityCenterDefaults` |
-| **Services** | `pnpm run db:seed:default-services:<env>` | `scripts/books/seed-default-services.ts` | `seedCompanyServicesMaintenanceDefaults` |
-| **Terms** | `pnpm run db:seed:default-terms:<env>` | `scripts/books/seed-default-terms.ts` | `seedCompanyTermsMaintenanceDefaults` |
+| **Services** | `pnpm run db:seed:default-services:<env>` | `scripts/books/seed-default-services.ts` | `seedCompanyServicesDefaults` |
+| **Terms** | `pnpm run db:seed:default-terms:<env>` | `scripts/books/seed-default-terms.ts` | `seedCompanyPaymentTermsDefaults` |
 | **Units of Measurement** | `pnpm run db:seed:default-units-of-measurement:<env>`<br>*(alias: `db:seed:default-uom:<env>`)* | `scripts/books/seed-default-units-of-measurement.ts` | `seedCompanyUnitOfMeasurementDefaults` |
 | **Warehouses** | `pnpm run db:seed:default-warehouses:<env>` | `scripts/books/seed-default-warehouses.ts` | `seedCompanyWarehouseMaintenanceDefaults` |
 
@@ -104,11 +103,11 @@ Some maintenance modules depend on other records existing:
 
 ```mermaid
 flowchart TD
-    COA[Chart of Accounts] --> Banks[Bank Masterfile]
+    COA[Chart of Accounts] --> Banks[Bank Accounts]
     COA --> CT[Collection Types]
     COA --> DT[Disbursement Types]
     COA --> Disc[Discounts]
-    COA --> Svc[Services Maintenance]
+    COA --> Svc[Services]
     COA --> IC[Item Categories]
     HO[Head Office Unit] --> WH[Warehouse Maintenance]
     Standalone[Independent Seeders: Terms, Variations, Payment Types, RC, UOM]

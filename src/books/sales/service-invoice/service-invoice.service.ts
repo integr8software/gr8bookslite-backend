@@ -29,7 +29,7 @@ import {
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
   suggestTransactionNumberForCompanyBranch,
-} from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+} from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreateServiceInvoiceDto } from './dto/create-service-invoice.dto';
 import { GetServiceInvoiceListQueryDto } from './dto/get-service-invoice-list-query.dto';
 import { ServiceInvoiceDetailDto } from './dto/service-invoice-detail.dto';

@@ -20,7 +20,7 @@ import { CorePrismaService } from '../../prisma/core-prisma.service';
 import { BooksCompanyProvisioningService } from '../../books/company-provisioning/books-company-provisioning.service';
 import { BillingService } from '../billing/billing.service';
 import { AuthMailService } from '../auth/services/auth-mail.service';
-import { seedCompanyDefaultRoles } from '../../core/master/default-roles/seed/master-default-roles.seed';
+import { seedCompanyDefaultRoles } from '../master/default-roles/seed/master-default-roles.seed';
 import { SaveOnboardingBillingDto } from './dto/save-onboarding-billing.dto';
 import { SaveOnboardingCompanyDetailsDto } from './dto/save-onboarding-company-details.dto';
 import { SelectOnboardingPlanDto } from './dto/select-onboarding-plan.dto';
@@ -30,7 +30,7 @@ import type { UploadedLogoFile } from './types/uploaded-logo-file.type';
 import { getOnboardingDateParts, getSyncedReportEndDate, isValidOnboardingDateValue } from './utils/OnboardingDate.util';
 import { buildCompanyLogoStoragePath, buildCompanyDisplayName, buildSlugBase } from './utils/OnboardingFinalize.util';
 import { validateOnboardingLogoFile } from './utils/OnboardingLogoUpload.util';
-import { ReferenceService } from '../../core/reference/reference.service';
+import { ReferenceService } from '../reference/reference.service';
 
 const subscriptionPlanInclude = Prisma.validator<Prisma.SubscriptionPlanInclude>()({
   prices: {

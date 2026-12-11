@@ -3,10 +3,10 @@ import { AccessControlModule } from '../../../common/access/access-control.modul
 import { CompanyCurrencyModule } from '../../../common/currency/company-currency.module';
 import { PrismaModule } from '../../../prisma/prisma.module';
 import { AuthModule } from '../../../core/auth/auth.module';
-import { ChartOfAccountsModule } from '../../../books/maintenance/chart-of-accounts/chart-of-accounts.module';
-import { PartyMaintenanceModule } from '../../../books/maintenance/party-maintenance/party-maintenance.module';
-import { ResponsibilityCenterModule } from '../../../books/maintenance/responsibility-center/responsibility-center.module';
-import { TransactionNumberSequencesModule } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequences.module';
+import { ChartOfAccountsModule } from '../../financial-setup/chart-of-accounts/chart-of-accounts.module';
+import { PartiesModule } from '../../parties/parties.module';
+import { ResponsibilityCentersModule } from '../../financial-setup/responsibility-centers/responsibility-centers.module';
+import { TransactionNumberSequencesModule } from '../../system-administration/transaction-number-sequences/transaction-number-sequences.module';
 import { CreditMemoController } from './credit-memo.controller';
 import { CreditMemoService } from './credit-memo.service';
 import { CreditMemoAccountingService } from './services/credit-memo-accounting.service';
@@ -19,8 +19,8 @@ import { CreditMemoLookupService } from './services/credit-memo-lookup.service';
     AccessControlModule,
     AuthModule,
     ChartOfAccountsModule,
-    PartyMaintenanceModule,
-    ResponsibilityCenterModule,
+    PartiesModule,
+    ResponsibilityCentersModule,
     TransactionNumberSequencesModule,
   ],
   controllers: [CreditMemoController],

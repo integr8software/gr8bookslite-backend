@@ -10,7 +10,7 @@ import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import {
   resolveTransactionNumberForCompanyBranch,
   suggestTransactionNumberForCompanyBranch,
-} from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+} from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreatePurchaseJournalDto } from './dto/create-purchase-journal.dto';
 import { GetPurchaseJournalListQueryDto } from './dto/get-purchase-journal-list-query.dto';
 import { PurchaseJournalLineDto } from './dto/purchase-journal-line.dto';
@@ -296,7 +296,7 @@ export class PurchaseJournalService {
     const party = await tx.party.findFirst({
       where: { companyId, partyCodeNo: code, deletedAt: null, status: PartyStatus.ACTIVE },
     });
-    if (!party) throw new BadRequestException('Select a valid supplier from Party Management.');
+    if (!party) throw new BadRequestException('Select a valid supplier from Parties.');
     return party;
   }
 

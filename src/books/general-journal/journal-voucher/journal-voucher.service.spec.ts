@@ -1,7 +1,7 @@
 import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { BadRequestException } from '@nestjs/common';
 import { JournalVoucherStatus, Prisma } from '#gr8neo/prisma/books';
-import { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
+import { CashAdvanceSettlementService } from '../../cash-disbursements/cash-advance/cash-advance-settlement.service';
 import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
 
 import { JournalVoucherService } from './journal-voucher.service';

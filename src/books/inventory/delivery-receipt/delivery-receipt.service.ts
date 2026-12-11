@@ -7,7 +7,7 @@ import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { ApprovalManagementService } from '../../system-administration/approval-management/approval-management.service';
-import { generateTemporaryTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+import { generateTemporaryTransactionNumberForCompanyBranch } from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { SaveDeliveryReceiptDto } from './dto/save-delivery-receipt.dto';
 import { UpdateDeliveryReceiptStatusDto } from './dto/update-delivery-receipt-status.dto';
 import { assertFirstOrderForReceipt } from '../../sales/sales-flow-fifo';

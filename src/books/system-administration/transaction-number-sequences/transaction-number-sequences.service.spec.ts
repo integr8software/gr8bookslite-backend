@@ -6,9 +6,9 @@ import { TransactionNumberSequencesService } from './transaction-number-sequence
 
 describe('TransactionNumberSequencesService', () => {
   it.each([
-    ['CATM', 'Cash Advance Type Maintenance'],
+    ['CATM', 'Cash Advance Types'],
     ['CA', 'Cash Advance'],
-    ['PM', 'Party Management'],
+    ['PM', 'Parties'],
   ])('rejects branch-specific numbering for %s', async (moduleCode, moduleName) => {
     const core = {
       findFirstModule: jest.fn<() => Promise<{ id: number; code: string; name: string }>>().mockResolvedValue({

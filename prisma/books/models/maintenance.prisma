@@ -384,7 +384,7 @@ model BankAccount {
   seriesEnd               String?                  @map("series_end") @db.VarChar(50)
   seriesDigits            Int?                     @map("series_digits")
   currencyCode            String?                  @map("currency_code") @db.VarChar(10)
-  currencyExchangeRate    Decimal?                 @map("currency_exchange_rate") @db.Decimal(18, 2)
+  currencyExchangeRate    Decimal?                 @map("currency_exchange_rate") @db.Decimal(18, 6)
   isDefault               Boolean                  @default(false) @map("is_default")
   status                  ChartAccountStatus       @default(ACTIVE)
   createdByUserId         Int?                     @map("created_by_user_id")
@@ -462,6 +462,7 @@ model Term {
   deliveryReceipts        DeliveryReceipt[]
   salesInvoices           SalesInvoice[]
 
+  @@unique([companyId, name], map: "terms_company_name_key")
   @@index([companyId], map: "terms_company_id_idx")
   @@index([companyId, status], map: "terms_company_status_idx")
   @@index([companyId, termType], map: "terms_company_term_type_idx")

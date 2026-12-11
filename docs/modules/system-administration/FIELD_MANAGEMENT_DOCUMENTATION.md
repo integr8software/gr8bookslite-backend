@@ -79,7 +79,7 @@ model ModuleField {
           "moduleId": 1,
           "fieldKey": "account_number",
           "label": "Account Number",
-          "sourcePath": "financial-maintenance/charts-of-accounts/ChartsOfAccountsAccountFields.tsx",
+          "sourcePath": "financial-setup/chart-of-accounts/ChartOfAccountsAccountFields.tsx",
           "fieldType": "text",
           "sortOrder": 0,
           "isVisible": true,

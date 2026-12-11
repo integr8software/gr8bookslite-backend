@@ -1,0 +1,104 @@
+# Chart of Accounts Backend Documentation
+
+Chart of Accounts (`COA`) is the company's account masterfile. It defines the five-level account hierarchy, the generated 10-digit account codes, the posting flag, type and nature, report metadata, and active/inactive status. Every journal-producing module and most Financial Setup modules reference its accounts. The controller, services, DTOs, code utilities and seeds live in `src/books/financial-setup/chart-of-accounts/`.
+
+## Persistence and API
+
+The Books Prisma schema at `prisma/books/models/maintenance.prisma` defines the following records.
+
+| Record | Storage and constraints |
+| --- | --- |
+| `ChartAccount` (`chart_accounts`) | One row per account per company. `companyId` and `accountCode` are unique together (`chart_accounts_company_account_code_key`). `parentAccountId` is a self relation (`ChartAccountHierarchy`, `onDelete: Restrict`). Stores `accountCode` (VarChar 20; generated as 10 digits), `accountTitle` (250), `accountLevel`, optional `accountType`, `accountNature`, `accountGroup` (JSON array of system tags), `statementSection`, `reportAlias`, `description` (500), the flags `isPostingAccount`, `withSubsidiary`, `contraAccount` and `showTotal`, `orderNo`, `status`, `currencyCode`, and audit fields `whoCreated`, `whoModified`, `deletedAt`, `createdAt`, `updatedAt`. Indexed by parent, status, and company plus status. |
+| `CompanyAccountMapping` (`company_account_mappings`) | Maps a module role to a chart account; `companyId`, `moduleCode` and `accountRole` are unique together. Written by the seed and read by modules that need a system account (tax, defaults). |
+| Enums | `ChartAccountLevel` = `MAJOR`, `SUB1`, `SUB2`, `SUB3`, `SPECIFIC`. `ChartAccountType` = `ASSET`, `LIABILITY`, `EQUITY`, `REVENUE`, `EXPENSE`. `AccountNature` = `DEBIT`, `CREDIT`. `ChartAccountStatus` = `ACTIVE`, `INACTIVE`. |
+
+`ChartAccount` is referenced by Bank Accounts, Discounts, Parties (receivable, payable and advance defaults), Default Account, Services, Item Category, Cash Advance Type, journal entry details, and the detail lines of JV, PJ, APV, OR, CR, AR, PVR, bank deposits and billing documents. Transactions store their own account code and title snapshots, so later edits do not rewrite posted documents.
+
+JWT-protected version 1 API under `/financial-setup/chart-of-accounts`. Paths are relative to the controller `chart-of-accounts.controller.ts`.
+
+| Endpoint | Contract and owner |
+| --- | --- |
+| `GET /` | Flat list for the management screen (`ChartOfAccountsService.findAll`). Query `GetChartAccountListQueryDto`: `search` (code or title, case-insensitive, max 120), `accountLevel`, `status`, `accountType`, `accountNature`, `postingOnly`, `parentAccountId`. Includes inactive accounts unless `status` is given. Ordered by code, order number, title. Returns `{ accounts }` with linked bank accounts and resolved audit user names. |
+| `GET /tree` | The same rows nested by `parentAccountId` (`findTree`). An orphan whose parent is missing is returned as a root. |
+| `GET /:id` | One account, `{ account }`. 404 `Chart account not found.` outside the active company. |
+| `GET /options`, `GET /options/all-accounts` | Picker options from `ChartOfAccountsLookupService.findAllOptionsForCompanyUser`: active, non-deleted accounts only, all levels. Returns `{ accounts: [{ id, accountCode, accountTitle, accountType, accountNature, status }] }`. Both routes call the same method. |
+| `GET /options/posting-accounts` | The same options with `isPostingAccount = true` forced. |
+| `GET /next-code` | `GetNextChartAccountCodeQueryDto` (`accountLevel`, optional `parentAccountId`). Validates the level under the parent and returns `{ accountCode }`, the code the next create would get. Requires an active parent. |
+| `POST /` | Create (`CreateChartAccountDto`). The code is always generated; a client cannot send one. Returns `{ message: 'Chart account created.', account }`. |
+| `PATCH /:id` | Update (`UpdateChartAccountDto` = partial create). Moving to a new `parentAccountId` regenerates codes. Returns `{ message: 'Chart account updated.', account }`. |
+| `PATCH /:id/status` | `{ status }`. Returns `Chart account activated.` or `Chart account deactivated.` |
+
+There is no delete endpoint. Deactivation is the only removal.
+
+## Account code and hierarchy
+
+Codes are 10 digits split into segments: Major (1 digit), Sub1 (2), Sub2 (2), Sub3 (2), Specific (3). `utils/chart-account-code.util.ts` owns parsing, building, level inference and prefix rewriting; reuse it instead of string slicing.
+
+| Parent level | Allowed child levels |
+| --- | --- |
+| none | `MAJOR` only (`Only Major Account can omit a parent.`) |
+| `MAJOR` | `SUB1` |
+| `SUB1` | `SUB2`, `SPECIFIC` |
+| `SUB2` | `SUB3`, `SPECIFIC` |
+| `SUB3` | `SPECIFIC` |
+| `SPECIFIC` | none |
+
+- **Generation.** `generateNextAccountCodeFromSiblings` copies the parent's segments and fills the first unused positive sequence among siblings of the same parent and level, so gaps are reused. Maximums: Major 9, Sub levels 99, Specific 999. A full level returns 400 `No account code is available at this level.`
+- **Uniqueness.** The code is unique per company (database key; a race returns 409 `A chart account with this code already exists.`). The title is unique per parent, case-insensitive after trim (409 `An account with this title already exists under the selected parent.`). The same title may exist under different parents.
+- **Level is fixed.** Changing `accountLevel` on update returns 400 `Account level cannot be changed after the account is created.`
+
+## Lifecycle and status rules (decision 2026-12-09)
+
+1. **Create.** Requires an active parent unless the level is `MAJOR`. Status defaults to `ACTIVE`. Creating with `INACTIVE` also stamps `deletedAt`. Chart of Accounts creates plain accounts only, Cash in Banks included; it never creates a Bank Accounts record.
+2. **Edit.** Seeded accounts (`whoCreated` null, reported as `isSystemDefault`) can be edited, moved and deactivated like user-created accounts. Editing an account never changes a linked `BankAccount`.
+3. **Move.** Changing the parent runs inside one transaction: the new parent must be active, cannot be the account itself (`An account cannot be its own parent.`) or one of its descendants (`An account cannot be moved under its own child account.`), and must accept the account's level. The account gets a newly generated code, and every descendant's code prefix is rewritten with `replaceChartAccountCodePrefix`. Posted transactions keep their `accountCodeSnapshot`. Bank links do not restrict moves.
+4. **Deactivate.** Deactivates the account and every active descendant (breadth-first walk of `parentAccountId`), stamps `deletedAt`, and sets every `BankAccount` linked to any of those accounts to `INACTIVE`. The frontend warns with the number of active children before it calls the endpoint.
+5. **Activate.** Activates only that account and clears `deletedAt`. It fails with `Activate the parent account first.` while the parent is inactive. Linked bank accounts are not reactivated and no linked bank is required.
+
+`deletedAt` doubles as the inactive marker for option lookups; nothing hard-deletes chart accounts through this API.
+
+## Business rules
+
+- **Posting flag.** `isPostingAccount` marks accounts that may receive journal lines. Option pickers in transactions use `options/posting-accounts`. The backend stores the flag for any level; the frontend allows it only on `SPECIFIC` accounts (see Frontend notes).
+- **Account groups.** `accountGroup` holds system tags from `SystemAccountGroupTags` in `utils/system-account-groups.util.ts` (for example `Cash in Bank`, `Default Account Expense Parent`, `Parties Default Employee Advance Account`, tax account tags). Other modules find their parent or default account by tag and required level through `SystemAccountGroups`, not by fixed code. The DTO accepts a string or a string array; blanks are dropped.
+- **Currency.** `currencyCode` is optional and normalized by `cleanCurrencyCode`. When set, a linked bank account must use the same currency to be activated (`ChartAccountBankSyncService.validateCurrencyMatchOrThrow`).
+- **Bank link rules.** `services/chart-account-bank-sync.service.ts` is used by Bank Accounts, not by COA writes. It allows any active posting account to back a bank (it no longer has to sit under Cash in Banks). See `docs/agents/modules/bank-master/coa_bank_masterfile_sync_rules.md`.
+- **Seeding.** `seed/chart-of-accounts.seed.ts` `seedCompanyChartAccountDefaults` runs during company provisioning (`src/books/company-provisioning/books-company-provisioning.service.ts` and `prisma/company-bootstrap/company-bootstrap.registry.ts`). It loads the standard chart in `seed/chart-of-accounts-defaults.seed.ts`, applies group tags, writes `CompanyAccountMapping` rows for tax roles and clears legacy item category tags. Seeded rows have no `whoCreated`.
+
+## Permissions and access (decision 2026-12-09)
+
+- Create needs `COA:create`; update and status change need `COA:update` (`ensureModuleAction` in `authorizeManage`). Admin and Super Admin pass through the reserved-role bypass.
+- Reads (`/`, `/tree`, `/:id`, options, `/next-code`) check only active-company access (`CoreLookupService.assertCompanyAccess`). This is intentional: every transaction module needs account pickers.
+- Chart accounts are company-wide; there is no branch scope.
+
+## Frontend notes
+
+Screens and hooks are in `gr8bookslite-frontend/packages/src/products/books/{ui,hooks,services,validations,data}/financial-setup/chart-of-accounts/`; the route is `gr8bookslite-frontend/app/books/financial-setup/chart-of-accounts/page.tsx`.
+
+- Page actions use `HasAuthProfileModulePermission(profile, 'COA', action)` for create, update and export. Every quick-add "Add Account Title" from another module (`useChartAccountQuickAdd`, `useCashAdvanceTypeAdvanceAccount`) needs `COA:create`.
+- `ChartOfAccountsValidation.ts` requires account type, statement section, account level, normal balance, status and title, and a parent for every non-Major level. It checks the duplicate title under the same parent before submit and shows the backend message `An account with this title already exists under the selected parent.`
+- The Posting Account checkbox is enabled only for `SPECIFIC` accounts, and a new Specific child defaults to posting.
+- A quick add from a posting-account picker (`postingAccountType`: Fund Account ASSET, Cash Over REVENUE, Cash Short EXPENSE) prefills type, section, nature and Specific level. A parent that cannot hold a Specific account is rejected in the form (decision 2026-12-02).
+
+## Regression checks and verification limits
+
+| Spec | Covers |
+| --- | --- |
+| `chart-of-accounts.service.spec.ts` | Title uniqueness under a parent; editing a seeded account; moving an account and rewriting descendant codes; creating a plain account without a bank; activating without a bank; deactivating descendants; activating only the parent and blocking a child under an inactive parent. |
+| `utils/chart-account-code.util.spec.ts` | Code parsing and rejection, level inference, gap-filling generation per level, allowed child levels, descendant prefix rewrite. |
+| `lookups/chart-of-accounts-lookup.service.spec.ts` | Filter parsing, search trim, ID mapping, posting-only and all-account variants. |
+| `seed/chart-of-accounts-system-groups.seed.spec.ts` | The sales creditable withholding tax maps to the receivable (asset) account. |
+
+These are mocked unit tests. No database or browser test covers a move with many descendants, concurrent creates under one parent, or the bank-account cascade on deactivation.
+
+## Known gaps and open items
+
+- **Suspected Bug (open since 2026-12-09).** Seeded accounts can now be moved or deactivated, but some code still finds system accounts by fixed code: `bank-deposit.service.ts` falls back to `accountCode '1010101000'` (Cash on Hand parent), and `cash-voucher.service.ts` falls back to `'1010101001'` or the `10101` prefix. A moved account breaks these fallbacks; they should use `accountGroup` tags or `CompanyAccountMapping`.
+- **Suspected Bug.** Deactivation does not check whether the account or a descendant is used by open transactions, defaults, Parties, Services, Item Categories or Cash Advance Types. Those records keep pointing at an inactive account. No rule says whether this should be blocked; it needs a decision.
+- **Current Implementation.** Backend accepts `isPostingAccount = true` on non-Specific levels and does not require `accountType`, `accountNature` or `statementSection`; only the frontend enforces them. Direct API callers can store accounts the UI cannot.
+- **Current Implementation.** `GET /options` and `GET /options/all-accounts` are identical. `ChartOfAccountsService.findPostingAccountOptions` and `findAllAccountOptions` are not called by any route (the lookup service serves them).
+- **Documentation Mismatch (fixed here).** The previous doc said status updates "coordinate with bank-account sync". Deactivation updates `bankAccount` rows directly; `ChartAccountBankSyncService` is used only by Bank Accounts activation.
+
+## Spreadsheet import
+
+The frontend reads .xlsx, .csv, .tsv, and .txt, asks POST /import/analyze to suggest header mappings, and lets the user review every mapping and row. Only header names are sent to the analysis endpoint or AI provider. Rules are used when AI is unavailable. Source Account Code resolves parent rows; the create endpoint generates new codes and enforces permissions. Bank details in an import row block that row in the preview because Bank Accounts requires check series fields that the chart import does not provide. Users can add bank details in Bank Accounts after creating the chart account. The import is not atomic: a failed row leaves earlier successful creates in place and reports the row that stopped the upload.

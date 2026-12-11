@@ -38,7 +38,7 @@ import {
   findTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
-} from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+} from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { AccountsPayableVoucherDetailsDto } from './dto/accounts-payable-voucher-details.dto';
 import { CreateAccountsPayableVoucherDto } from './dto/create-accounts-payable-voucher.dto';
 import { GetAccountsPayableVoucherListQueryDto } from './dto/get-accounts-payable-voucher-list-query.dto';

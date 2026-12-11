@@ -1,14 +1,14 @@
 import 'reflect-metadata';
 import { validateSync } from 'class-validator';
 import { AccountsPayableVoucherDetailsDto } from '../../../accounts-payable/accounts-payable-voucher/dto/accounts-payable-voucher-details.dto';
-import { RequestForPaymentDetailDto } from '../../../cash-disbursement/request-for-payment/dto/request-for-payment-detail.dto';
-import { CashVoucherDetailDto } from '../../../cash-disbursement/cash-voucher/dto/cash-voucher-detail.dto';
-import { DisbursementVoucherDetailDto } from '../../../cash-disbursement/disbursement-voucher/dto/disbursement-voucher-detail.dto';
-import { PettyCashVoucherDetailDto } from '../../../cash-disbursement/petty-cash-voucher/dto/petty-cash-voucher-detail.dto';
-import { PettyCashReplenishmentDetailDto } from '../../../cash-disbursement/petty-cash-replenishment/dto/petty-cash-replenishment-detail.dto';
-import { RevolvingFundDetailDto } from '../../../cash-disbursement/revolving-fund/dto/revolving-fund-detail.dto';
-import { RevolvingFundReplenishmentDetailDto } from '../../../cash-disbursement/revolving-fund-replenishment/dto/revolving-fund-replenishment-detail.dto';
-import { CreatePartyDto } from '../../../maintenance/party-maintenance/dto/create-party.dto';
+import { RequestForPaymentDetailDto } from '../../../cash-disbursements/request-for-payment/dto/request-for-payment-detail.dto';
+import { CashVoucherDetailDto } from '../../../cash-disbursements/cash-voucher/dto/cash-voucher-detail.dto';
+import { DisbursementVoucherDetailDto } from '../../../cash-disbursements/disbursement-voucher/dto/disbursement-voucher-detail.dto';
+import { PettyCashVoucherDetailDto } from '../../../cash-disbursements/petty-cash-voucher/dto/petty-cash-voucher-detail.dto';
+import { PettyCashReplenishmentDetailDto } from '../../../cash-disbursements/petty-cash-replenishment/dto/petty-cash-replenishment-detail.dto';
+import { RevolvingFundDetailDto } from '../../../cash-disbursements/revolving-fund/dto/revolving-fund-detail.dto';
+import { RevolvingFundReplenishmentDetailDto } from '../../../cash-disbursements/revolving-fund-replenishment/dto/revolving-fund-replenishment-detail.dto';
+import { CreatePartyDto } from '../../../parties/dto/create-party.dto';
 import { JournalVoucherSourceDetailDto } from './create-journal-voucher.dto';
 
 describe('EWT treatment contract', () => {

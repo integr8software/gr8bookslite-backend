@@ -24,7 +24,7 @@ import { AuthService } from '../../auth/auth.service';
 import { AuthMailService } from '../../auth/services/auth-mail.service';
 import { BillingService } from '../../billing/billing.service';
 import { BooksCompanyProvisioningService } from '../../../books/company-provisioning/books-company-provisioning.service';
-import { WorkspaceAuditLogsService } from '../../../core/workspace/audit-logs/workspace-audit-logs.service';
+import { WorkspaceAuditLogsService } from '../audit-logs/workspace-audit-logs.service';
 import { CreateWorkspaceUserDto } from './dto/create-workspace-user.dto';
 import { UpdateWorkspaceUserDto } from './dto/update-workspace-user.dto';
 import { mapWorkspaceUserMemberships } from './mappers/workspace-user.mapper';

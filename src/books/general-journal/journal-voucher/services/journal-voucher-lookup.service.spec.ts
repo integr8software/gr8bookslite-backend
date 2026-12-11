@@ -5,9 +5,9 @@ import { MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import { AppRole } from '../../../../common/enums/app-role.enum';
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
-import { ChartOfAccountsLookupService } from '../../../../books/maintenance/chart-of-accounts/lookups/chart-of-accounts-lookup.service';
-import { PartyLookupService } from '../../../../books/maintenance/party-maintenance/lookups/party-lookup.service';
-import { ResponsibilityCenterLookupService } from '../../../../books/maintenance/responsibility-center/lookups/responsibility-center-lookup.service';
+import { ChartOfAccountsLookupService } from '../../../financial-setup/chart-of-accounts/lookups/chart-of-accounts-lookup.service';
+import { PartyLookupService } from '../../../parties/lookups/party-lookup.service';
+import { ResponsibilityCenterLookupService } from '../../../financial-setup/responsibility-centers/lookups/responsibility-center-lookup.service';
 import { JournalVoucherLookupService } from './journal-voucher-lookup.service';
 
 describe('JournalVoucherLookupService', () => {

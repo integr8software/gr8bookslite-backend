@@ -1,10 +1,10 @@
-# Bank Masterfile Module Requirements
+# Bank Accounts Module Requirements
 
 ## 1. Module Name
-**Bank Masterfile Module**
+**Bank Accounts Module**
 
 ## 2. Purpose
-The Bank Masterfile module is used to maintain company bank accounts. It stores bank details, branch, account number, account code, currency, check series, and status.
+The Bank Accounts module is used to maintain company bank accounts. It stores bank details, branch, account number, account code, currency, check series, and status.
 
 When a new bank record is created, the system must automatically create a corresponding **Chart of Accounts** record using the existing Chart of Accounts module. The created account must be placed under the existing **Cash in Bank** group.
 
@@ -12,7 +12,7 @@ When a new bank record is created, the system must automatically create a corres
 
 ## 3. Database Fields
 
-### Table: `BankMasterfile`
+### Table: `BankAccounts`
 
 | Field | Data Type | Required | Description |
 |---|---:|---:|---|
@@ -42,7 +42,7 @@ When a new bank record is created, the system must automatically create a corres
 Users must be able to create a new bank record by entering the required bank details.
 
 #### Expected behavior
-- Save the bank information in the Bank Masterfile table.
+- Save the bank information in the Bank Accounts table.
 - Set default status to **Active** if no status is provided.
 - Auto-fill audit fields:
   - `DateCreated`
@@ -180,10 +180,10 @@ Users must be able to mark a bank as **Inactive**.
 
 | Action | Permission |
 |---|---|
-| View Bank Masterfile | Bank Masterfile - View |
-| Create Bank | Bank Masterfile - Create |
-| Edit Bank | Bank Masterfile - Edit |
-| Inactive Bank | Bank Masterfile - Inactive |
+| View Bank Accounts | Bank Accounts - View |
+| Create Bank | Bank Accounts - Create |
+| Edit Bank | Bank Accounts - Edit |
+| Inactive Bank | Bank Accounts - Inactive |
 
 ---
 
@@ -193,7 +193,7 @@ Users must be able to mark a bank as **Inactive**.
 - Inactive banks cannot be used in new transactions.
 - Banks with existing transactions cannot be deleted.
 - AccountCode linked to existing transactions should be locked or restricted from editing.
-- Chart of Accounts must stay synchronized with the bank masterfile where applicable.
+- Chart of Accounts must stay synchronized with the bank accounts where applicable.
 
 ---
 
@@ -230,6 +230,6 @@ Users must be able to mark a bank as **Inactive**.
 
 - Deleting bank records is not recommended. Use **Inactive** instead.
 - Chart of Accounts creation should be handled in the same database transaction as bank creation.
-- The Chart of Accounts record created from Bank Masterfile must always be under the existing **Cash in Bank** group.
+- The Chart of Accounts record created from Bank Accounts must always be under the existing **Cash in Bank** group.
 - The system should keep historical transactions intact even if the bank becomes inactive.
 - Company-specific account code series should be considered before finalizing auto-generated AccountCode rules.

@@ -1,5 +1,5 @@
-import { seedCompanyChartAccountDefaults } from '../../src/books/maintenance/chart-of-accounts/seed/chart-of-accounts.seed';
-import { seedCompanyItemCategoryDefaults } from '../../src/books/maintenance/item-category/seed/item-category.seed';
+import { seedCompanyChartAccountDefaults } from '../../src/books/financial-setup/chart-of-accounts/seed/chart-of-accounts.seed';
+import { seedCompanyItemCategoryDefaults } from '../../src/books/item-management/item-category/seed/item-category.seed';
 import { corePrisma, booksPrisma } from '../../prisma/seeds/prismaClient';
 import { runSeedTask } from '../../prisma/scripts/runSeedTask';
 

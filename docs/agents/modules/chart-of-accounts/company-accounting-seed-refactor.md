@@ -4,17 +4,16 @@
 
 The accounting setup should move away from Super Admin-maintained default data and become system-owned, hardcoded company provisioning.
 
-Chart of Accounts remains the core accounting structure. Default Accounts, Bank Masterfile, and Discount Management must all resolve their generated accounts from the company Chart of Accounts created by the system seed.
+Chart of Accounts remains the core accounting structure. Default Accounts, Bank Accounts, and Discount Management must all resolve their generated accounts from the company Chart of Accounts created by the system seed.
 
 Target seed files:
 
 ```text
-src/books/maintenance/chart-of-accounts/seed/chart-of-accounts.seed.ts
+src/books/financial-setup/chart-of-accounts/seed/chart-of-accounts.seed.ts
 src/books/maintenance/default-account/seed/default-accounts.seed.ts
-src/books/maintenance/bank-masterfile/seed/bank-masterfile.seed.ts
 ```
 
-Discount Management may keep its own seed helper, but it must depend on the Chart of Accounts seed in the same way Default Accounts and Bank Masterfile do.
+Discount Management may keep its own seed helper, but it must depend on the Chart of Accounts seed in the same way Default Accounts does.
 
 ## Current State To Remove
 
@@ -39,7 +38,7 @@ Target flow removes the Super Admin-maintained default COA template layer:
 
 1. System code seeds each company's `chart_accounts` directly.
 2. System code seeds company default account records directly.
-3. Bank Masterfile and Discount Management locate their parent COA groups directly from seeded company COA rows.
+3. Bank Accounts and Discount Management locate their parent COA groups directly from seeded company COA rows.
 4. No company-level mapping table is required.
 
 ## Target Prisma Direction
@@ -207,7 +206,7 @@ Instead, make the mapping a hardcoded resolver catalog in the backend:
 
 ```ts
 export const SystemAccountGroups = {
-  bankMasterfile: {
+  bankAccounts: {
     cashInBankParent: {
       accountGroupIncludes: 'Cash in Bank',
       requiredLevel: 'SUB3',
@@ -298,7 +297,7 @@ This is how the old table behavior is preserved without the table:
 
 | Old field | New source |
 |---|---|
-| `module_code` | The owning backend module/service, such as Bank Masterfile or Discount Management |
+| `module_code` | The owning backend module/service, such as Bank Accounts or Discount Management |
 | `account_role` | A code-level resolver key, such as `cashInBankParent` |
 | `default_chart_account_id` | No longer needed; resolved from company `chart_accounts` |
 | `required_level` | The hardcoded resolver definition |
@@ -319,8 +318,8 @@ BM + CASH_IN_BANK_PARENT
 becomes:
 
 ```text
-Bank Masterfile service calls:
-SystemAccountGroups.bankMasterfile.cashInBankParent
+Bank Accounts service calls:
+SystemAccountGroups.bankAccounts.cashInBankParent
 ```
 
 which resolves a company COA row matching:
@@ -349,7 +348,7 @@ This keeps the mapping system-owned while removing the extra table.
 It must create the base tree needed by:
 
 - Core accounting.
-- Bank Masterfile.
+- Bank Accounts.
 - Default Accounts.
 - Discount Management.
 
@@ -392,11 +391,10 @@ COLLECTION
 FIXED_ASSET
 ```
 
-### Bank Masterfile Seed
+### Bank Accounts Seed
 
-`bank-masterfile.seed.ts` must depend on the `Cash in Bank` group created by the COA seed.
+Removed (2026-12-09). Bank Accounts has no seed. The COA seed creates the `Cash in Bank - X` specific accounts as ACTIVE, and they stay in the Chart of Accounts.
 
-Bank Masterfile creates bank-owned specific posting accounts under `Cash in Bank`. The seed can create starter inactive bank records if product still wants defaults, but the source parent is the company COA group, not `company_default_accounts`.
 
 ## Protected Cash In Bank Rules
 
@@ -404,19 +402,19 @@ Bank Masterfile creates bank-owned specific posting accounts under `Cash in Bank
 
 Rules:
 
-- Bank Masterfile is the owner of specific posting accounts under `Cash in Bank`.
+- Bank Accounts is the owner of specific posting accounts under `Cash in Bank`.
 - Users cannot manually add a specific COA account under `Cash in Bank` from the COA screen.
 - Users cannot move a non-bank account into `Cash in Bank`.
-- Users cannot move a Bank Masterfile-linked account out of `Cash in Bank`.
+- Users cannot move a Bank Accounts-linked account out of `Cash in Bank`.
 - The `Cash in Bank` group cannot be reparented outside its seeded parent.
-- Specific child accounts under `Cash in Bank` can only be created, activated, inactivated, or renamed through Bank Masterfile rules.
+- Specific child accounts under `Cash in Bank` can only be created, activated, inactivated, or renamed through Bank Accounts rules.
 
 COA validation should detect this group directly from the seeded company COA row. It should not require `company_default_accounts`.
 
 Recommended error copy:
 
 ```text
-Cash in Bank accounts are managed through Bank Masterfile.
+Cash in Bank accounts are managed through Bank Accounts.
 ```
 
 ```text
@@ -648,7 +646,7 @@ When a module updates an account title:
 4. Rename the COA account in the same transaction as the module record update.
 5. Keep the `chart_account_id` stable unless the module intentionally relinks to a different valid COA account.
 
-This makes COA integration consistent for Bank Masterfile, Default Accounts, Discount Management, and later modules.
+This makes COA integration consistent for Bank Accounts, Default Accounts, Discount Management, and later modules.
 
 ## Migration Notes
 
@@ -656,7 +654,7 @@ Implementation should happen in phases:
 
 1. Create the new documentation-backed seed helpers.
 2. Add deterministic COA parent resolver helpers that do not use `company_default_accounts`.
-3. Update Bank Masterfile, Default Account, Discount Management, and COA Bank Sync to use those resolvers.
+3. Update Bank Accounts, Default Account, Discount Management, and COA Bank Sync to use those resolvers.
 4. Rename `default_account_templates` to `default_accounts`.
 5. Remove old platform-anchor `default_accounts`.
 6. Remove `company_default_accounts`.
@@ -666,8 +664,8 @@ Implementation should happen in phases:
 ```ts
 await seedCompanyChartAccounts(tx, companyId);
 await seedCompanyDefaultAccounts(tx, companyId);
-await seedCompanyBankMasterfileDefaults(tx, companyId);
-await seedCompanyDiscountMaintenanceDefaults(tx, companyId);
+await seedCompanyBankAccountsDefaults(tx, companyId);
+await seedCompanyDiscountsDefaults(tx, companyId);
 ```
 
 COA must run first.
@@ -676,7 +674,7 @@ COA must run first.
 
 - New company gets required Chart of Accounts rows.
 - Cash in Bank group exists and is protected.
-- Bank Masterfile can create a bank-specific account under Cash in Bank.
+- Bank Accounts can create a bank-specific account under Cash in Bank.
 - COA screen cannot manually create a specific account under Cash in Bank.
 - Default Account Expense Type requires an Expenses parent selection.
 - Expense generated accounts cannot move outside Expenses.

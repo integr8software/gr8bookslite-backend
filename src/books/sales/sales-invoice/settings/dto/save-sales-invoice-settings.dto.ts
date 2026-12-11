@@ -21,7 +21,7 @@ export class SaveSalesInvoiceSettingsDto {
   @IsBoolean()
   vatRegistered?: boolean;
 
-  @ApiPropertyOptional({ default: false, description: 'Allow typing line discounts; when off, discounts come from Discount Maintenance only.' })
+  @ApiPropertyOptional({ default: false, description: 'Allow typing line discounts; when off, discounts come from Discounts only.' })
   @IsOptional()
   @IsBoolean()
   allowManualDiscounts?: boolean;

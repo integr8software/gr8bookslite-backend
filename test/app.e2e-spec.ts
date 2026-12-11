@@ -1,8 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication, ValidationPipe, VersioningType } from '@nestjs/common';
-import { AppModule } from './../src/app.module';
-import { CorePrismaService } from './../src/prisma/core-prisma.service';
-import { BooksPrismaService } from './../src/prisma/books-prisma.service';
+import { AppModule } from '../src/app.module';
+import { CorePrismaService } from '../src/prisma/core-prisma.service';
+import { BooksPrismaService } from '../src/prisma/books-prisma.service';
 
 describe('App bootstrap (e2e)', () => {
   let app: INestApplication;

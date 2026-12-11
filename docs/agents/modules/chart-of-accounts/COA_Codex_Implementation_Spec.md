@@ -316,19 +316,19 @@ tblBankAccounts.CoaId
 
 Required:
 
-GET /api/v1/maintenance/chart-of-accounts
+GET /api/v1/financial-setup/chart-of-accounts
 
-GET /api/v1/maintenance/chart-of-accounts/tree
+GET /api/v1/financial-setup/chart-of-accounts/tree
 
-GET /api/v1/maintenance/chart-of-accounts/:id
+GET /api/v1/financial-setup/chart-of-accounts/:id
 
-GET /api/v1/maintenance/chart-of-accounts/next-code
+GET /api/v1/financial-setup/chart-of-accounts/next-code
 
-POST /api/v1/maintenance/chart-of-accounts
+POST /api/v1/financial-setup/chart-of-accounts
 
-PATCH /api/v1/maintenance/chart-of-accounts/:id
+PATCH /api/v1/financial-setup/chart-of-accounts/:id
 
-PATCH /api/v1/maintenance/chart-of-accounts/:id/status
+PATCH /api/v1/financial-setup/chart-of-accounts/:id/status
 
 ---
 

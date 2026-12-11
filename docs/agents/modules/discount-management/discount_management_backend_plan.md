@@ -213,7 +213,7 @@ enum DiscountStatus {
 }
 ```
 
-If the backend prefers to reuse `ChartAccountStatus` for status, keep it consistent with Terms and Bank Masterfile. A dedicated `DiscountStatus` is cleaner if the module may later have discount-specific states.
+If the backend prefers to reuse `ChartAccountStatus` for status, keep it consistent with Terms and Bank Accounts. A dedicated `DiscountStatus` is cleaner if the module may later have discount-specific states.
 
 ## Default Seed Data
 

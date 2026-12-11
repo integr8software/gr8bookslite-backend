@@ -3,11 +3,11 @@ import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import type { CoreLookupService } from '../../../core/access/core-lookup.service';
-import { ApprovalManagementService } from '../../../books/system-administration/approval-management/approval-management.service';
-import { generateTemporaryTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+import { ApprovalManagementService } from '../../system-administration/approval-management/approval-management.service';
+import { generateTemporaryTransactionNumberForCompanyBranch } from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { SalesOrderService } from './sales-order.service';
 
-jest.mock('../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper', () => ({
+jest.mock('../../system-administration/transaction-number-sequences/transaction-number-sequence.helper', () => ({
   generateTemporaryTransactionNumberForCompanyBranch: jest.fn(),
 }));
 jest.mock('../../../common/utils/audit-trail.util', () => ({
