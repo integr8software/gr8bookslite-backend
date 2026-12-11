@@ -1,4 +1,4 @@
-import { EmployeePartyLookupService } from '../../books/maintenance/party-maintenance/lookups/employee-party-lookup.service';
+import { EmployeePartyLookupService } from '../../books/parties/lookups/employee-party-lookup.service';
 import { BooksCompanyProvisioningService } from '../../books/company-provisioning/books-company-provisioning.service';
 import {
   BadRequestException,

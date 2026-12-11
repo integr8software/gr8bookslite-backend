@@ -1,8 +1,10 @@
-# Bank Masterfile COA Dependency
+# Bank Accounts COA Dependency
+
+> **Superseded 2026-12-09.** Bank Accounts no longer generates COA accounts. The user selects an existing posting account instead. See `docs/agents/modules/bank-master/coa_bank_masterfile_sync_rules.md`. The create flow below is historical.
 
 ## Purpose
 
-Bank Masterfile depends on Chart of Accounts, but it should not own the whole COA default seed. It should read the needed parent accounts from the default account mapping table.
+Bank Accounts depends on Chart of Accounts, but it should not own the whole COA default seed. It should read the needed parent accounts from the default account mapping table.
 
 ```text
 BM:CASH_IN_BANK_PARENT -> Cash in Banks
@@ -33,9 +35,9 @@ The `default_accounts` table must include:
 | `required_level` | `SUB3` |
 | `usage_type` | `PARENT` |
 
-When a company is created, the Cash in Banks row is copied into `chart_accounts`, and the mapping is copied into `company_default_accounts`. Bank Masterfile then uses the company-owned mapped row as the parent for generated bank accounts.
+When a company is created, the Cash in Banks row is copied into `chart_accounts`, and the mapping is copied into `company_default_accounts`. Bank Accounts then uses the company-owned mapped row as the parent for generated bank accounts.
 
-Optional Bank Masterfile mapping:
+Optional Bank Accounts mapping:
 
 | Field | Value |
 |---|---|
@@ -45,7 +47,7 @@ Optional Bank Masterfile mapping:
 | `required_level` | `SUB3` |
 | `usage_type` | `SELECTION_GROUP` |
 
-This is useful if Bank Masterfile or cash account setup later needs to derive cash-account choices, but bank account generation itself should use `CASH_IN_BANK_PARENT`.
+This is useful if Bank Accounts or cash account setup later needs to derive cash-account choices, but bank account generation itself should use `CASH_IN_BANK_PARENT`.
 
 ## Create Bank Flow
 
@@ -73,7 +75,7 @@ Generated COA row:
 
 ## Important Rule
 
-Bank Masterfile should not depend on pre-seeded Specific accounts like:
+Bank Accounts should not depend on pre-seeded Specific accounts like:
 
 ```text
 Cash in Bank - BDO
@@ -81,7 +83,7 @@ Cash in Bank - BPI
 Cash in Bank - Metrobank
 ```
 
-Those names in the default COA workbook are generic starting accounts only. Actual bank records must be created by Bank Masterfile and linked to their generated COA accounts.
+Those names in the default COA workbook are generic starting accounts only. Actual bank records must be created by Bank Accounts and linked to their generated COA accounts.
 
 ## Missing Parent Error
 
@@ -100,7 +102,7 @@ Cash disbursement credit accounts usually come from cash accounts:
 | Credit source | Selection source |
 |---|---|
 | Cash on Hand | Active posting Specific accounts under Cash on Hand |
-| Cash in Bank | Active Bank Masterfile records and their linked COA rows |
+| Cash in Bank | Active Bank Accounts records and their linked COA rows |
 | Petty Cash | Active petty cash COA account or petty cash module account |
 
 Debit account depends on the payment purpose:
@@ -116,11 +118,11 @@ Debit account depends on the payment purpose:
 | Asset purchase | Equipment or Furniture | Cash in Bank |
 | Tax payment | Tax Expense or Withholding Tax Payable | Cash in Bank |
 
-Bank Masterfile should expose/select only active banks for new cash disbursement transactions. Inactive banks remain available only for historical display and reports.
+Bank Accounts should expose/select only active banks for new cash disbursement transactions. Inactive banks remain available only for historical display and reports.
 
 ## Backend Adjustment After COA Anchors Exist
 
-Current Bank Masterfile behavior uses title/group fuzzy matching to find Cash in Bank. After `default_accounts` and `company_default_accounts` exist, update the lookup order:
+Current Bank Accounts behavior uses title/group fuzzy matching to find Cash in Bank. After `default_accounts` and `company_default_accounts` exist, update the lookup order:
 
 1. Find active `company_default_accounts` where `module_code = BM` and `account_role = CASH_IN_BANK_PARENT`.
 2. Fall back to title/group matching only for migrated old companies.

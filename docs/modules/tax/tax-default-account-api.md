@@ -264,5 +264,5 @@ npm run api:generate
 - Service: `src/books/tax/tax.service.ts`
 - Prisma payload types: `src/books/tax/types/tax-prisma-payload.type.ts`
 - Tax posting rule seed: `src/books/tax/seed/tax.seed.ts`
-- Company TXM mapping seed: `src/books/maintenance/chart-of-accounts/seed/chart-of-accounts.seed.ts`
-- Standard TXM mapping definitions: `src/books/maintenance/chart-of-accounts/seed/chart-of-accounts-system-groups.seed.ts`
+- Company TXM mapping seed: `src/books/financial-setup/chart-of-accounts/seed/chart-of-accounts.seed.ts`
+- Standard TXM mapping definitions: `src/books/financial-setup/chart-of-accounts/seed/chart-of-accounts-system-groups.seed.ts`

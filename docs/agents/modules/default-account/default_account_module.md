@@ -14,7 +14,7 @@ Default Account
 
 The Default Account Templates module is used to maintain company-owned predefined account templates that automatically create the required **Chart of Accounts** posting accounts.
 
-This module must follow the same design, coding standards, architecture, validation style, and behavior used by the existing **Bank Masterfile** module.
+This module must follow the same design, coding standards, architecture, validation style, and behavior used by the existing **Bank Accounts** module.
 
 When a Default Account Template record is created, the system must create the corresponding Chart of Accounts record or records using the existing Chart of Accounts service. Generated accounts must be placed under the correct company-owned parent accounts from `company_default_accounts`.
 
@@ -88,7 +88,7 @@ Do not rename the existing `DefaultAccount` Prisma model unless the whole COA an
 
 ## 5. Required Parent Account Mappings
 
-Default Account Templates must use company-owned COA anchors in `company_default_accounts`, following the Bank Masterfile pattern.
+Default Account Templates must use company-owned COA anchors in `company_default_accounts`, following the Bank Accounts pattern.
 
 Recommended module code:
 
@@ -106,7 +106,7 @@ Required platform `default_accounts` mappings:
 | `DA` | `ACCUMULATED_DEPRECIATION_PARENT` | Accumulated Depreciation parent/group | `SUB3` or configured parent level | `PARENT` |
 | `DA` | `DEPRECIATION_EXPENSE_PARENT` | Depreciation Expense or Expenses parent/group | `SUB3` or configured parent level | `PARENT` |
 
-When a company is created, these mappings must be copied into `company_default_accounts` the same way `BM:CASH_IN_BANK_PARENT` is copied for Bank Masterfile.
+When a company is created, these mappings must be copied into `company_default_accounts` the same way `BM:CASH_IN_BANK_PARENT` is copied for Bank Accounts.
 
 Fallback title matching may be used only for migrated old companies. New implementation should prefer `company_default_accounts`.
 
@@ -117,7 +117,7 @@ Update the standard default COA mapping seed to include the `DA:*` mappings.
 Current seed location:
 
 ```text
-gr8bookslite-backend/src/books/maintenance/chart-of-accounts/seed/chart-of-accounts-system-groups.seed.ts
+gr8bookslite-backend/src/books/financial-setup/chart-of-accounts/seed/chart-of-accounts-system-groups.seed.ts
 ```
 
 The implementation must add entries to `StandardDefaultAccountMappings` only after confirming the referenced account titles exist in `StandardDefaultChartAccounts`.
@@ -155,7 +155,7 @@ Users must be able to view and search Default Account Template records.
 
 Expected behavior:
 
-- Display records in the same list/table style as Bank Masterfile.
+- Display records in the same list/table style as Bank Accounts.
 - Support search by description and type.
 - Support type and status filters if the shared list component already supports filters.
 - Show linked generated Chart of Accounts codes or titles where useful.
@@ -378,7 +378,7 @@ Cannot update default account. One or more generated Chart of Accounts records a
 
 ## 10. API Endpoints
 
-Use the same controller/service/repository architecture and route style as Bank Masterfile.
+Use the same controller/service/repository architecture and route style as Bank Accounts.
 
 Recommended endpoints:
 
@@ -438,7 +438,7 @@ type DefaultAccountResponse = {
 - Parent Account
 - Status
 
-The UI should match the Bank Masterfile page structure:
+The UI should match the Bank Accounts page structure:
 
 - List page under Maintenance.
 - Add/edit dialog or form using shared form components.
@@ -462,7 +462,7 @@ gr8bookslite-frontend/app/src/ui/modules/maintenance/default-account
 
 ## 12. Permissions
 
-Use the same permission catalog pattern as Bank Masterfile.
+Use the same permission catalog pattern as Bank Accounts.
 
 | Action | Permission |
 |---|---|
@@ -560,8 +560,8 @@ Selected default account does not have a valid Chart of Accounts record.
 
 ## 15. Implementation Notes
 
-- Reuse the Chart of Accounts service method that Bank Masterfile uses for child account creation and next-code generation.
-- Add a shared helper if Bank Masterfile currently has private logic that should also support this module.
+- Reuse the Chart of Accounts service method that Bank Accounts uses for child account creation and next-code generation.
+- Add a shared helper if Bank Accounts currently has private logic that should also support this module.
 - Add tests for each type:
   - Expense Type creates one expense COA.
   - Collection Type creates one revenue COA.

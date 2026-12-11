@@ -52,7 +52,7 @@ describe('AccessControlService', () => {
 
   it('resolves active company access from plan defaults', async () => {
     const membership = buildMembership({
-      planModules: [buildEnabledModule(5, 'TM', 'Terms Maintenance')],
+      planModules: [buildEnabledModule(5, 'TM', 'Payment Terms')],
     });
     const service = createAccessControlService({
       user: buildResolvedUser(),
@@ -102,15 +102,15 @@ describe('AccessControlService', () => {
                 {
                   system: {
                     code: 'ACCOUNTING',
-                    modules: [buildEnabledModule(5, 'TM', 'Terms Maintenance')],
+                    modules: [buildEnabledModule(5, 'TM', 'Payment Terms')],
                     sidebarItems: [
                       {
                         id: 100,
                         parentId: null,
                         moduleId: null,
                         itemType: 'SECTION',
-                        key: 'financial-maintenance',
-                        label: 'Financial Maintenance',
+                        key: 'financial-setup',
+                        label: 'Financial Setup',
                         description: null,
                         iconName: 'accounting',
                         sortOrder: 0,
@@ -120,8 +120,8 @@ describe('AccessControlService', () => {
                         parentId: 100,
                         moduleId: 5,
                         itemType: 'LINK',
-                        key: 'financial-maintenance-terms-maintenance',
-                        label: 'Terms Maintenance',
+                        key: 'financial-setup-payment-terms',
+                        label: 'Payment Terms',
                         description: null,
                         iconName: 'calendar',
                         sortOrder: 0,
@@ -141,11 +141,11 @@ describe('AccessControlService', () => {
     expect(authUser.enabledModules).toEqual(['TM']);
     expect(authUser.userModules.items).toEqual([
       expect.objectContaining({
-        key: 'accounting-financial-maintenance',
+        key: 'accounting-financial-setup',
         moduleCode: null,
         children: [
           expect.objectContaining({
-            key: 'accounting-financial-maintenance-terms-maintenance',
+            key: 'accounting-financial-setup-payment-terms',
             moduleCode: 'TM',
           }),
         ],
@@ -164,15 +164,15 @@ describe('AccessControlService', () => {
                 {
                   system: {
                     code: 'ACCOUNTING_AND_INVENTORY',
-                    modules: [buildEnabledModule(5, 'TM', 'Terms Maintenance'), buildEnabledModule(6, 'COA', 'Chart of Accounts')],
+                    modules: [buildEnabledModule(5, 'TM', 'Payment Terms'), buildEnabledModule(6, 'COA', 'Chart of Accounts')],
                     sidebarItems: [
                       {
                         id: 100,
                         parentId: null,
                         moduleId: null,
                         itemType: 'SECTION',
-                        key: 'financial-maintenance',
-                        label: 'Financial Maintenance',
+                        key: 'financial-setup',
+                        label: 'Financial Setup',
                         description: null,
                         iconName: 'accounting',
                         sortOrder: 0,
@@ -182,7 +182,7 @@ describe('AccessControlService', () => {
                         parentId: 100,
                         moduleId: 6,
                         itemType: 'LINK',
-                        key: 'financial-maintenance-charts-of-accounts',
+                        key: 'financial-setup-chart-of-accounts',
                         label: 'Chart of Accounts',
                         description: null,
                         iconName: 'scale',
@@ -193,8 +193,8 @@ describe('AccessControlService', () => {
                         parentId: 100,
                         moduleId: 5,
                         itemType: 'LINK',
-                        key: 'financial-maintenance-terms-maintenance',
-                        label: 'Terms Maintenance',
+                        key: 'financial-setup-payment-terms',
+                        label: 'Payment Terms',
                         description: null,
                         iconName: 'calendar',
                         sortOrder: 1,
@@ -215,7 +215,7 @@ describe('AccessControlService', () => {
     expect(authUser.userModules.items).toHaveLength(1);
     expect(authUser.userModules.items[0]).toEqual(
       expect.objectContaining({
-        key: 'accounting_and_inventory-financial-maintenance',
+        key: 'accounting_and_inventory-financial-setup',
       }),
     );
     expect(authUser.userModules.items[0].children).toEqual(

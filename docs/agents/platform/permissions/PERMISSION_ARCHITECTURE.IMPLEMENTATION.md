@@ -159,7 +159,7 @@ Module/submodule mismatches: 0
 Role assignments to inactive permissions: 0
 Membership overrides to inactive permissions: 0
 Legacy permission columns: 0
-PCFR module code: cash-disbursement
+PCFR module code: cash-disbursements
 PCFR submodule code: PCFR
 ```
 
@@ -192,7 +192,7 @@ or extra entries.
 
 ## Intentionally Deferred
 
-Module codes remain descriptive lowercase slugs, such as `cash-disbursement`
+Module codes remain descriptive lowercase slugs, such as `cash-disbursements`
 and `system-administration`. Submodule and permission codes use globally unique
 uppercase abbreviations based on the submodule name, such as `COA` for Chart of
 Accounts and `PCFR` for Petty Cash Fund Replenishment.

@@ -326,9 +326,9 @@ Reuse existing company-scoped lookup APIs instead of duplicating lookup queries
 inside the frontend or adding redundant generic helpers:
 
 ```text
-GET /api/v1/maintenance/chart-of-accounts/options/posting-accounts
-GET /api/v1/maintenance/party-maintenance/options
-GET /api/v1/maintenance/financial-management/responsibility-centers/options
+GET /api/v1/financial-setup/chart-of-accounts/options/posting-accounts
+GET /api/v1/parties/options
+GET /api/v1/financial-setup/responsibility-centers/options
 ```
 
 The JV lookup service may coordinate these dependencies for one form bootstrap

@@ -16,7 +16,7 @@ import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import {
   resolveTransactionNumberForCompanyBranch,
   suggestTransactionNumberForCompanyBranch,
-} from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+} from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreateDebitMemoDto } from './dto/create-debit-memo.dto';
 import { GetDebitMemoListQueryDto } from './dto/get-debit-memo-list-query.dto';
 import { DebitMemoLineDto } from './dto/debit-memo-line.dto';

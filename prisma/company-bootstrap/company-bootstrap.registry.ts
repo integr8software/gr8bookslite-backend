@@ -1,52 +1,38 @@
 import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import type { BootstrapTransaction } from './company-bootstrap.types';
 import { EntitlementService } from '../../src/common/access/entitlements/entitlement.service';
-import { seedCompanyBankAccountDefaults } from '../../src/books/maintenance/bank-masterfile/seed/bank-masterfile.seed';
-import { seedCompanyChartAccountDefaults } from '../../src/books/maintenance/chart-of-accounts/seed/chart-of-accounts.seed';
-import { StandardDefaultChartAccounts } from '../../src/books/maintenance/chart-of-accounts/seed/chart-of-accounts-defaults.seed';
-import { seedCompanyCollectionTypes } from '../../src/books/maintenance/collection-type/seed/collection-types.seed';
-import { StandardCollectionTypeTemplates } from '../../src/books/maintenance/collection-type/seed/collection-type-defaults.seed';
-import { seedCompanyDisbursementTypes } from '../../src/books/maintenance/disbursement-type/seed/disbursement-types.seed';
-import { findSystemAccountGroupOrThrow, SystemAccountGroups } from '../../src/books/maintenance/chart-of-accounts/utils/system-account-groups.util';
-import { StandardDisbursementTypeTemplates } from '../../src/books/maintenance/disbursement-type/seed/disbursement-type-defaults.seed';
-import {
-  PaymentTypeMaintenanceSeedRecords,
-  seedCompanyPaymentTypeMaintenanceDefaults,
-} from '../../src/books/maintenance/payment-type-maintenance/seed/payment-type-maintenance.seed';
-import {
-  DiscountMaintenanceSeedRecords,
-  seedCompanyDiscountMaintenanceDefaults,
-} from '../../src/books/maintenance/discount-maintenance/seed/discount-maintenance.seed';
-import {
-  ServicesMaintenanceSeedRecords,
-  seedCompanyServicesMaintenanceDefaults,
-} from '../../src/books/maintenance/services-maintenance/seed/services-maintenance.seed';
+import { seedCompanyChartAccountDefaults } from '../../src/books/financial-setup/chart-of-accounts/seed/chart-of-accounts.seed';
+import { StandardDefaultChartAccounts } from '../../src/books/financial-setup/chart-of-accounts/seed/chart-of-accounts-defaults.seed';
+import { seedCompanyCollectionTypes } from '../../src/books/financial-setup/collection-types/seed/collection-types.seed';
+import { StandardCollectionTypeTemplates } from '../../src/books/financial-setup/collection-types/seed/collection-type-defaults.seed';
+import { seedCompanyDisbursementTypes } from '../../src/books/financial-setup/disbursement-types/seed/disbursement-types.seed';
+import { StandardDisbursementTypeTemplates } from '../../src/books/financial-setup/disbursement-types/seed/disbursement-type-defaults.seed';
+import { PaymentMethodsSeedRecords, seedCompanyPaymentMethodsDefaults } from '../../src/books/financial-setup/payment-methods/seed/payment-methods.seed';
+import { DiscountsSeedRecords, seedCompanyDiscountsDefaults } from '../../src/books/financial-setup/discounts/seed/discounts.seed';
+import { ServicesSeedRecords, seedCompanyServicesDefaults } from '../../src/books/financial-setup/services/seed/services.seed';
 import {
   ResponsibilityCenterSeedRecords,
   seedCompanyResponsibilityCenterDefaults,
-} from '../../src/books/maintenance/responsibility-center/seed/responsibility-center.seed';
-import { ItemVariationSeedRecords, seedCompanyItemVariationDefaults } from '../../src/books/maintenance/item-variations/seed/item-variations.seed';
+} from '../../src/books/financial-setup/responsibility-centers/seed/responsibility-center.seed';
+import { ItemVariationSeedRecords, seedCompanyItemVariationDefaults } from '../../src/books/item-management/item-variations/seed/item-variations.seed';
 import {
   ItemCategorySeedRecords,
   createItemCategorySeedPathName,
   flattenItemCategorySeedRecords,
   flattenItemCategorySeedPaths,
   seedCompanyItemCategoryDefaults,
-} from '../../src/books/maintenance/item-category/seed/item-category.seed';
-import { TermsMaintenanceSeedRecords, seedCompanyTermsMaintenanceDefaults } from '../../src/books/maintenance/terms-maintenance/seed/terms-maintenance.seed';
+} from '../../src/books/item-management/item-category/seed/item-category.seed';
+import { PaymentTermsSeedRecords, seedCompanyPaymentTermsDefaults } from '../../src/books/financial-setup/payment-terms/seed/payment-terms.seed';
 import {
   WarehouseMaintenanceSeedRecords,
   seedCompanyWarehouseMaintenanceDefaults,
-} from '../../src/books/maintenance/warehouse-maintenance/seed/warehouse-maintenance.seed';
+} from '../../src/books/warehouse-management/warehouses/seed/warehouse-maintenance.seed';
 import {
   UnitOfMeasurementSeedRecords,
   seedCompanyUnitOfMeasurementDefaults,
-} from '../../src/books/maintenance/unit-of-measurement/seed/unit-of-measurement.seed';
+} from '../../src/books/item-management/unit-of-measurement/seed/unit-of-measurement.seed';
 import type { CompanyBootstrapBackup, CompanyBootstrapHandler, CompanyBootstrapInspection } from './company-bootstrap.types';
-import {
-  CreditDebitMaintenanceDefaults,
-  seedCompanyCreditDebitMaintenanceDefaults,
-} from '../../src/books/maintenance/credit-debit-maintenance/seed/credit-debit-maintenance.seed';
+import { CreditDebitTypesDefaults, seedCompanyCreditDebitTypesDefaults } from '../../src/books/financial-setup/credit-debit-types/seed/credit-debit-types.seed';
 
 const UsableSubscriptionStatuses = EntitlementService.usableCompanySubscriptionStatuses();
 
@@ -435,7 +421,7 @@ export const CompanyBootstrapHandlers: CompanyBootstrapHandler[] = [
   },
   {
     key: 'disbursement-types',
-    label: 'Disbursement Type Maintenance defaults bootstrap',
+    label: 'Disbursement Types defaults bootstrap',
     async inspect(companyId, tx) {
       const existingDisbursementTypes = await tx.defaultAccount.findMany({
         where: {
@@ -467,7 +453,7 @@ export const CompanyBootstrapHandlers: CompanyBootstrapHandler[] = [
   },
   {
     key: 'collection-types',
-    label: 'Collection Type Maintenance defaults bootstrap',
+    label: 'Collection Types defaults bootstrap',
     async inspect(companyId, tx) {
       const existingCollectionTypes = await tx.defaultAccount.findMany({
         where: {
@@ -498,14 +484,14 @@ export const CompanyBootstrapHandlers: CompanyBootstrapHandler[] = [
     },
   },
   {
-    key: 'services-maintenance',
-    label: 'Services Maintenance defaults bootstrap',
+    key: 'services',
+    label: 'Services defaults bootstrap',
     async inspect(companyId, tx) {
       const existingServices = await tx.serviceMaintenance.findMany({
         where: {
           companyId,
           serviceName: {
-            in: ServicesMaintenanceSeedRecords.map((service) => service.serviceName),
+            in: ServicesSeedRecords.map((service) => service.serviceName),
           },
           deletedAt: null,
         },
@@ -519,19 +505,19 @@ export const CompanyBootstrapHandlers: CompanyBootstrapHandler[] = [
         },
       });
       const existingServiceNames = new Set(existingServices.map((service) => service.serviceName));
-      const missingServices = ServicesMaintenanceSeedRecords.filter((service) => !existingServiceNames.has(service.serviceName));
+      const missingServices = ServicesSeedRecords.filter((service) => !existingServiceNames.has(service.serviceName));
       const servicesWithWrongAccount = existingServices.filter((service) => {
-        const seedRecord = ServicesMaintenanceSeedRecords.find((record) => record.serviceName === service.serviceName);
+        const seedRecord = ServicesSeedRecords.find((record) => record.serviceName === service.serviceName);
 
         return seedRecord && service.revenueCoa.accountCode !== seedRecord.revenueAccountCode;
       });
 
       return missingServices.length === 0 && servicesWithWrongAccount.length === 0
-        ? ok('Services Maintenance defaults exist.', {
+        ? ok('Services defaults exist.', {
             count: existingServices.length,
           })
         : missing(
-            'Services Maintenance defaults are incomplete.',
+            'Services defaults are incomplete.',
             [
               missingServices.length > 0
                 ? `Seed ${missingServices.length} missing service records.`
@@ -539,23 +525,23 @@ export const CompanyBootstrapHandlers: CompanyBootstrapHandler[] = [
             ],
             {
               count: existingServices.length,
-              expectedCount: ServicesMaintenanceSeedRecords.length,
+              expectedCount: ServicesSeedRecords.length,
               missingNames: missingServices.map((service) => service.serviceName),
               wrongAccountNames: servicesWithWrongAccount.map((service) => service.serviceName),
             },
           );
     },
-    backup: (companyId, tx) => backupCounts('services-maintenance', companyId, tx),
+    backup: (companyId, tx) => backupCounts('services', companyId, tx),
     async apply(companyId, tx) {
-      await seedCompanyServicesMaintenanceDefaults(tx, companyId);
+      await seedCompanyServicesDefaults(tx, companyId);
     },
   },
   {
-    key: 'credit-debit-maintenance',
-    label: 'Credit & Debit Maintenance defaults bootstrap',
+    key: 'credit-debit-types',
+    label: 'Credit & Debit Types defaults bootstrap',
     async inspect(companyId, tx) {
       const records = await tx.creditDebitMaintenance.findMany({ where: { companyId }, select: { seedKey: true, memoKind: true, normalizedName: true } });
-      const missingDefaults = CreditDebitMaintenanceDefaults.filter(
+      const missingDefaults = CreditDebitTypesDefaults.filter(
         (row) =>
           !records.some((record) => record.seedKey === row.seedKey || (record.memoKind === row.memoKind && record.normalizedName === row.normalizedName)),
       );
@@ -566,10 +552,10 @@ export const CompanyBootstrapHandlers: CompanyBootstrapHandler[] = [
           });
     },
     async backup(companyId, tx) {
-      return { key: 'credit-debit-maintenance', data: { count: await tx.creditDebitMaintenance.count({ where: { companyId } }) } };
+      return { key: 'credit-debit-types', data: { count: await tx.creditDebitMaintenance.count({ where: { companyId } }) } };
     },
     async apply(companyId, tx) {
-      await seedCompanyCreditDebitMaintenanceDefaults(tx, companyId);
+      await seedCompanyCreditDebitTypesDefaults(tx, companyId);
     },
   },
   {
@@ -579,24 +565,24 @@ export const CompanyBootstrapHandlers: CompanyBootstrapHandler[] = [
       const existingTerms = await tx.term.findMany({
         where: {
           companyId,
-          name: { in: TermsMaintenanceSeedRecords.map((term) => term.name) },
+          name: { in: PaymentTermsSeedRecords.map((term) => term.name) },
         },
         select: { name: true },
       });
       const existingNames = new Set(existingTerms.map((term) => term.name));
-      const missingTerms = TermsMaintenanceSeedRecords.filter((term) => !existingNames.has(term.name));
+      const missingTerms = PaymentTermsSeedRecords.filter((term) => !existingNames.has(term.name));
 
       return missingTerms.length === 0
         ? ok('Terms exist.', { count: existingTerms.length })
         : missing('Default terms are incomplete.', [`Seed ${missingTerms.length} missing default term records.`], {
             count: existingTerms.length,
-            expectedCount: TermsMaintenanceSeedRecords.length,
+            expectedCount: PaymentTermsSeedRecords.length,
             missingNames: missingTerms.map((term) => term.name),
           });
     },
     backup: (companyId, tx) => backupCounts('terms', companyId, tx),
     async apply(companyId, tx) {
-      await seedCompanyTermsMaintenanceDefaults(tx, companyId);
+      await seedCompanyPaymentTermsDefaults(tx, companyId);
     },
   },
   {
@@ -703,25 +689,25 @@ export const CompanyBootstrapHandlers: CompanyBootstrapHandler[] = [
         where: {
           companyId,
           name: {
-            in: PaymentTypeMaintenanceSeedRecords.map((paymentType) => paymentType.name),
+            in: PaymentMethodsSeedRecords.map((paymentType) => paymentType.name),
           },
         },
         select: { name: true },
       });
       const existingNames = new Set(existingPaymentTypes.map((paymentType) => paymentType.name));
-      const missingPaymentTypes = PaymentTypeMaintenanceSeedRecords.filter((paymentType) => !existingNames.has(paymentType.name));
+      const missingPaymentTypes = PaymentMethodsSeedRecords.filter((paymentType) => !existingNames.has(paymentType.name));
 
       return missingPaymentTypes.length === 0
         ? ok('Payment types exist.', { count: existingPaymentTypes.length })
         : missing('Default payment types are incomplete.', [`Seed ${missingPaymentTypes.length} missing default payment type records.`], {
             count: existingPaymentTypes.length,
-            expectedCount: PaymentTypeMaintenanceSeedRecords.length,
+            expectedCount: PaymentMethodsSeedRecords.length,
             missingNames: missingPaymentTypes.map((paymentType) => paymentType.name),
           });
     },
     backup: (companyId, tx) => backupCounts('payment-types', companyId, tx),
     async apply(companyId, tx) {
-      await seedCompanyPaymentTypeMaintenanceDefaults(tx, companyId);
+      await seedCompanyPaymentMethodsDefaults(tx, companyId);
     },
   },
   {
@@ -732,25 +718,25 @@ export const CompanyBootstrapHandlers: CompanyBootstrapHandler[] = [
         where: {
           companyId,
           name: {
-            in: DiscountMaintenanceSeedRecords.map((discount) => discount.name),
+            in: DiscountsSeedRecords.map((discount) => discount.name),
           },
         },
         select: { name: true },
       });
       const existingNames = new Set(existingDiscounts.map((discount) => discount.name));
-      const missingDiscounts = DiscountMaintenanceSeedRecords.filter((discount) => !existingNames.has(discount.name));
+      const missingDiscounts = DiscountsSeedRecords.filter((discount) => !existingNames.has(discount.name));
 
       return missingDiscounts.length === 0
         ? ok('Discount defaults exist.', { count: existingDiscounts.length })
         : missing('Default discounts are incomplete.', [`Seed ${missingDiscounts.length} missing default discount records using system COA groups.`], {
             count: existingDiscounts.length,
-            expectedCount: DiscountMaintenanceSeedRecords.length,
+            expectedCount: DiscountsSeedRecords.length,
             missingNames: missingDiscounts.map((discount) => discount.name),
           });
     },
     backup: (companyId, tx) => backupCounts('discounts', companyId, tx),
     async apply(companyId, tx) {
-      await seedCompanyDiscountMaintenanceDefaults(tx, companyId);
+      await seedCompanyDiscountsDefaults(tx, companyId);
     },
   },
   {
@@ -782,31 +768,6 @@ export const CompanyBootstrapHandlers: CompanyBootstrapHandler[] = [
     backup: (companyId, tx) => backupCounts('responsibility-centers', companyId, tx),
     async apply(companyId, tx) {
       await seedCompanyResponsibilityCenterDefaults(tx, companyId);
-    },
-  },
-  {
-    key: 'bank-defaults',
-    label: 'Bank masterfile defaults bootstrap',
-    async inspect(companyId, tx) {
-      const bankCount = await tx.bankAccount.count({ where: { companyId } });
-      try {
-        await findSystemAccountGroupOrThrow(tx, companyId, SystemAccountGroups.bankMasterfile.cashInBankParent);
-      } catch (error: unknown) {
-        return warning('Cash in Bank parent group is missing.', {
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
-
-      return bankCount > 0
-        ? ok('Bank masterfile records exist.', { bankCount })
-        : missing('No bank masterfile defaults found.', ['Create default bank records from Cash in Bank COA rows.'], { bankCount });
-    },
-    backup: (companyId, tx) => backupCounts('bank-defaults', companyId, tx),
-    async apply(companyId, tx) {
-      const bankCount = await tx.bankAccount.count({ where: { companyId } });
-      if (bankCount === 0) {
-        await seedCompanyBankAccountDefaults(tx, companyId);
-      }
     },
   },
   {

@@ -9,7 +9,7 @@ Use short uppercase business codes instead of long slug codes.
 Example:
 
 - Use PCFR for Petty Cash Fund Replenishment.
-- Do not use cash-disbursement-petty-cash-fund-replenishment.
+- Do not use cash-disbursements-petty-cash-fund-replenishment.
 - Do not use CDPCFR unless needed for uniqueness.
 - The module relationship already identifies that PCFR belongs under Cash Disbursement.
 
@@ -183,7 +183,7 @@ PCA
 ### Avoid
 
 ```txt
-cash-disbursement-petty-cash-fund-replenishment
+cash-disbursements-petty-cash-fund-replenishment
 CDPCFR
 ```
 
@@ -606,7 +606,7 @@ PCA
 ### Avoid
 
 ```txt
-cash-disbursement-petty-cash-fund-replenishment
+cash-disbursements-petty-cash-fund-replenishment
 CDPCFR
 ```
 

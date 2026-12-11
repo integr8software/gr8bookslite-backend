@@ -36,7 +36,7 @@ Examples:
 
 ```txt
 Module code: COA
-Current DB route: /maintenance/charts-of-accounts
+Current DB route: /maintenance/chart-of-accounts
 Meaning today: frontend href
 ```
 
@@ -44,7 +44,7 @@ This should become:
 
 ```txt
 Module code: COA
-Frontend route map: COA -> /maintenance/charts-of-accounts
+Frontend route map: COA -> /maintenance/chart-of-accounts
 ```
 
 ## Architecture Rule
@@ -65,8 +65,8 @@ Backend should prefer returning module identity and metadata:
 
 ```ts
 {
-  code: "BANK_MASTERFILE",
-  name: "Bank Masterfile",
+  code: "BANK_ACCOUNTS",
+  name: "Bank Accounts",
   iconKey: "bank",
   groupCode: "FINANCIAL_MANAGEMENT",
   sortOrder: 10,
@@ -90,9 +90,9 @@ Create a frontend-owned route map, for example:
 export const MODULE_ROUTE_FALLBACK = "/not-found";
 
 export const MODULE_ROUTE_MAP = {
-  CHART_OF_ACCOUNTS: "/maintenance/chart-of-accounts",
+  CHART_OF_ACCOUNTS: "/financial-setup/chart-of-accounts",
   TERMS: "/maintenance/financial-management/terms",
-  BANK_MASTERFILE: "/maintenance/financial-management/bank-masterfile",
+  BANK_ACCOUNTS: "/financial-setup/bank-accounts",
   APPROVAL_MANAGEMENT: "/system-administration/approval-management",
   TRANSACTION_NUMBER_SEQUENCES: "/system-administration/transaction-number-sequences",
   SIDEBAR_CUSTOMIZATION: "/system-administration/sidebar-customization",
@@ -283,8 +283,8 @@ Good:
 
 ```ts
 {
-  code: "BANK_MASTERFILE",
-  name: "Bank Masterfile",
+  code: "BANK_ACCOUNTS",
+  name: "Bank Accounts",
   iconKey: "bank",
   groupCode: "FINANCIAL_MANAGEMENT",
   sortOrder: 10,
@@ -295,8 +295,8 @@ Avoid long-term:
 
 ```ts
 {
-  code: "BANK_MASTERFILE",
-  route: "/maintenance/financial-management/bank-masterfile",
+  code: "BANK_ACCOUNTS",
+  route: "/financial-setup/bank-accounts",
 }
 ```
 
@@ -326,8 +326,8 @@ Add tests for:
 Example test cases:
 
 ```ts
-expect(getModuleRoute("BANK_MASTERFILE")).toBe(
-  "/maintenance/financial-management/bank-masterfile",
+expect(getModuleRoute("BANK_ACCOUNTS")).toBe(
+  "/financial-setup/bank-accounts",
 );
 
 expect(getModuleRoute("UNKNOWN_MODULE")).toBe("/not-found");
@@ -451,10 +451,10 @@ After the refactor:
 
 ```txt
 Backend says:
-User can access BANK_MASTERFILE.
+User can access BANK_ACCOUNTS.
 
 Frontend says:
-BANK_MASTERFILE opens /maintenance/financial-management/bank-masterfile.
+BANK_ACCOUNTS opens /financial-setup/bank-accounts.
 ```
 
 This keeps backend authorization dynamic while keeping frontend routing maintainable and code-owned.

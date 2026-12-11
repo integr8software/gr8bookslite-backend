@@ -2,7 +2,7 @@ import {
   generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
   suggestTransactionNumberForCompanyBranch,
-} from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+} from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { AdvancesToSuppliers, Party, PartyStatus, Prisma, PurchaseOrderStatus, ProjectMaintenanceStatus, PurchaseRequestStatus } from '#gr8neo/prisma/books';
 import { resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';

@@ -30,7 +30,7 @@ describe('request body limits', () => {
       return stream.body;
     }
 
-    await expect(parse('/api/v1/cash-receipt/bank-deposit', 6_800_000)).resolves.toMatchObject({ attachments: [{ dataUrl: expect.any(String) }] });
+    await expect(parse('/api/v1/cash-receipts/bank-deposit', 6_800_000)).resolves.toMatchObject({ attachments: [{ dataUrl: expect.any(String) }] });
     await expect(parse('/api/v1/other', 150_000)).rejects.toMatchObject({ status: 413 });
   });
 });

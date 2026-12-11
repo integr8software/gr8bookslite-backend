@@ -1,4 +1,4 @@
-import { seedCompanyPaymentTypeMaintenanceDefaults } from '../../src/books/maintenance/payment-type-maintenance/seed/payment-type-maintenance.seed';
+import { seedCompanyPaymentMethodsDefaults } from '../../src/books/financial-setup/payment-methods/seed/payment-methods.seed';
 import { corePrisma, booksPrisma } from '../../prisma/seeds/prismaClient';
 import { runSeedTask } from '../../prisma/scripts/runSeedTask';
 
@@ -9,7 +9,7 @@ void runSeedTask('Default payment type seed', async () => {
   });
 
   for (const company of companies) {
-    const createdCount = await booksPrisma.$transaction((tx) => seedCompanyPaymentTypeMaintenanceDefaults(tx, company.id));
+    const createdCount = await booksPrisma.$transaction((tx) => seedCompanyPaymentMethodsDefaults(tx, company.id));
 
     console.log(`Seeded ${createdCount} default payment type${createdCount === 1 ? '' : 's'} for ${company.name} (${company.id}).`);
   }

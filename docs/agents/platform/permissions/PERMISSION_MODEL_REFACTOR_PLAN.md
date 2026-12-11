@@ -93,11 +93,11 @@ Example:
 
 ```text
 platform_modules:
-  code = cash-disbursement
+  code = cash-disbursements
   name = Cash Disbursement
 
 permissions:
-  code = cash-disbursement-petty-cash-fund-replenishment
+  code = cash-disbursements-petty-cash-fund-replenishment
   name = Petty Cash Fund Replenishment
 ```
 
@@ -286,11 +286,11 @@ Example response:
 {
   "modules": [
     {
-      "code": "cash-disbursement",
+      "code": "cash-disbursements",
       "name": "Cash Disbursement",
       "submodules": [
         {
-          "code": "cash-disbursement-petty-cash-fund-replenishment",
+          "code": "cash-disbursements-petty-cash-fund-replenishment",
           "name": "Petty Cash Fund Replenishment",
           "actions": [
             "view",
@@ -315,7 +315,7 @@ Role write payload should preferably submit stable codes and actions only:
   "description": "Handles petty cash.",
   "permissions": [
     {
-      "permissionCode": "cash-disbursement-petty-cash-fund-replenishment",
+      "permissionCode": "cash-disbursements-petty-cash-fund-replenishment",
       "actions": ["view", "create", "update"]
     }
   ]

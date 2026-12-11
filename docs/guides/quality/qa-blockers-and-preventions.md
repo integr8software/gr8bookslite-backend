@@ -177,7 +177,7 @@ If non-trivial conditional branches are added or changed without a **colocated**
 
 ### Colocation Convention
 ```text
-src/books/maintenance/services-maintenance/utils/
+src/books/maintenance/services/utils/
 ├── service-maintenance-account.util.ts
 ├── service-maintenance-account.util.spec.ts  <-- Colocated test for account rules
 ├── service-maintenance-data.util.ts

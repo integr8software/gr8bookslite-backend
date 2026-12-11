@@ -8,11 +8,11 @@ Status: Planning and backend implementation design.
 
 The frontend Chart of Accounts module already exists under:
 
-- `gr8bookslite-frontend/app/src/ui/modules/maintenance/financial-management/charts-of-accounts/`
-- `gr8bookslite-frontend/app/src/hooks/modules/maintenance/financial-management/charts-of-accounts/`
-- `gr8bookslite-frontend/app/src/data/modules/maintenance/financial-management/charts-of-accounts/`
-- `gr8bookslite-frontend/app/src/constants/modules/maintenance/financial-management/charts-of-accounts/`
-- `gr8bookslite-frontend/app/src/types/modules/maintenance/financial-management/charts-of-accounts/`
+- `gr8bookslite-frontend/app/src/ui/modules/maintenance/financial-management/chart-of-accounts/`
+- `gr8bookslite-frontend/app/src/hooks/modules/maintenance/financial-management/chart-of-accounts/`
+- `gr8bookslite-frontend/app/src/data/modules/maintenance/financial-management/chart-of-accounts/`
+- `gr8bookslite-frontend/app/src/constants/modules/maintenance/financial-management/chart-of-accounts/`
+- `gr8bookslite-frontend/app/src/types/modules/maintenance/financial-management/chart-of-accounts/`
 
 The backend does not yet have a Chart of Accounts module or Prisma model. The implementation should be added before wiring the frontend away from mock/local data.
 
@@ -37,7 +37,7 @@ GET /api/chartofaccounts/next-code?parentCode=XXXX&level=Specific
 Proposed Nest route, following the existing backend route style:
 
 ```http
-GET /api/v1/maintenance/chart-of-accounts/next-code?parentCode=1010300000&level=Specific
+GET /api/v1/financial-setup/chart-of-accounts/next-code?parentCode=1010300000&level=Specific
 ```
 
 ## Important Repository Finding
@@ -109,7 +109,7 @@ The backend must:
 Follow the architecture modularity guide and place backend code in the maintenance domain:
 
 ```text
-gr8bookslite-backend/src/books/maintenance/chart-of-accounts/
+gr8bookslite-backend/src/books/financial-setup/chart-of-accounts/
   chart-of-accounts.module.ts
   chart-of-accounts.controller.ts
   chart-of-accounts.service.ts
@@ -193,7 +193,7 @@ Decision needed:
 Create pure utilities in:
 
 ```text
-src/books/maintenance/chart-of-accounts/utils/chart-account-code.util.ts
+src/books/financial-setup/chart-of-accounts/utils/chart-account-code.util.ts
 ```
 
 Recommended functions:
@@ -261,7 +261,7 @@ Increment `EEE`, preserve the selected parent prefix.
 Minimum endpoint from the prompt:
 
 ```http
-GET /api/v1/maintenance/chart-of-accounts/next-code?parentCode=1010300000&level=Specific
+GET /api/v1/financial-setup/chart-of-accounts/next-code?parentCode=1010300000&level=Specific
 ```
 
 Response:
@@ -275,11 +275,11 @@ Response:
 Likely additional endpoints needed for frontend wiring:
 
 ```http
-GET /api/v1/maintenance/chart-of-accounts
-GET /api/v1/maintenance/chart-of-accounts/:id
-POST /api/v1/maintenance/chart-of-accounts
-PATCH /api/v1/maintenance/chart-of-accounts/:id
-DELETE /api/v1/maintenance/chart-of-accounts/:id
+GET /api/v1/financial-setup/chart-of-accounts
+GET /api/v1/financial-setup/chart-of-accounts/:id
+POST /api/v1/financial-setup/chart-of-accounts
+PATCH /api/v1/financial-setup/chart-of-accounts/:id
+DELETE /api/v1/financial-setup/chart-of-accounts/:id
 ```
 
 Deletion should probably be soft delete or status update if accounts may be used by transactions later.

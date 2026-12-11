@@ -7,7 +7,7 @@ export class SalesInvoiceSettingsResponseDto {
   @ApiProperty({ default: true, description: 'Company is VAT-registered. When false, Sales Invoices carry no output VAT.' })
   vatRegistered!: boolean;
 
-  @ApiProperty({ default: false, description: 'Allow typing line discounts; when off, discounts come from Discount Maintenance only.' })
+  @ApiProperty({ default: false, description: 'Allow typing line discounts; when off, discounts come from Discounts only.' })
   allowManualDiscounts!: boolean;
 
   @ApiProperty({ default: 0, description: 'Highest line discount as a percent of the line gross; 0 means no limit.' })

@@ -136,7 +136,7 @@ Current expected catalog:
 
 | Table                 | Expected active rows | Code format                                             |
 | --------------------- | -------------------: | ------------------------------------------------------- |
-| `platform_modules`    |                   12 | descriptive lowercase slug, such as `cash-disbursement` |
+| `platform_modules`    |                   12 | descriptive lowercase slug, such as `cash-disbursements` |
 | `platform_submodules` |                   65 | globally unique uppercase abbreviation, such as `COA`   |
 | `permissions`         |                   65 | same abbreviation as its target submodule               |
 
@@ -158,8 +158,8 @@ Examples:
 | Module code             | Submodule name                | Submodule and permission code |
 | ----------------------- | ----------------------------- | ----------------------------- |
 | `maintenance`           | Chart of Accounts             | `COA`                         |
-| `cash-disbursement`     | Cash Advance                  | `CA`                          |
-| `cash-disbursement`     | Petty Cash Fund Replenishment | `PCFR`                        |
+| `cash-disbursements`     | Cash Advance                  | `CA`                          |
+| `cash-disbursements`     | Petty Cash Fund Replenishment | `PCFR`                        |
 | `system-administration` | User Role                     | `UR`                          |
 
 Collision-safe codes include:

@@ -3,8 +3,8 @@ import { defineAiModuleProfiles } from './profile.helpers';
 export const ItemManagementProfiles = defineAiModuleProfiles([
   {
     moduleCode: 'PM',
-    name: 'Party Management',
-    area: 'Party Management',
+    name: 'Parties',
+    area: 'Parties',
     aliases: ['parties', 'customers and suppliers', 'vendors and employees'],
     summary: 'Maintains customers, suppliers, vendors, members, employees, and other business parties.',
   },

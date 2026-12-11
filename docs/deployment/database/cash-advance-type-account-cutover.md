@@ -30,7 +30,7 @@ If the migration reports mixed payment sources, unrelated refund references, unr
 
 `cash_advance_types.advance_disbursement_type_id` references `default_accounts` with a restrictive foreign key. A companyâ€™s unique active, non-deleted **Advances To Employees** Disbursement Type is assigned to its existing types only when it links to an active posting asset account in that company. Missing, invalid or ambiguous defaults leave the mapping null. Configure those types through Cash Advance Type maintenance before use.
 
-Employee Payable remains on Party Management. Employees no longer supply advance accounts. New requests derive their account from Cash Advance Type and save it on every detail. Releases, liquidation and refunds use those saved transaction accounts after maintenance changes. There is no runtime employee-account fallback or historical transaction conversion.
+Employee Payable remains on Parties. Employees no longer supply advance accounts. New requests derive their account from Cash Advance Type and save it on every detail. Releases, liquidation and refunds use those saved transaction accounts after maintenance changes. There is no runtime employee-account fallback or historical transaction conversion.
 
 ## Verification
 

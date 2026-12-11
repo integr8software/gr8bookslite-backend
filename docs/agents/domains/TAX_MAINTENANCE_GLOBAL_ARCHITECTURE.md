@@ -313,7 +313,7 @@ authenticated application workflows, not anonymous public content.
 | `GET /tax/autocomplete`                | List Tax autocomplete options                                                      |
 | `GET /tax/transaction-types`           | List distinct Tax transaction types                                                |
 | `GET /tax/tax-types`                   | List distinct Tax types                                                            |
-| `GET /tax/party-default-classifications` | List Party Management tax default buckets                                        |
+| `GET /tax/party-default-classifications` | List Parties tax default buckets                                        |
 | `GET /tax/:sourceKey`                  | Get one global Tax definition                                                      |
 | `POST /tax`                            | Create a global Tax definition and initial rate                                    |
 | `PATCH /tax/:id`                       | Update definition metadata and version rate changes made through the legacy fields |
@@ -461,7 +461,7 @@ excluded with Tax.
 | `src/books/tax/tax-engine.service.ts`                                                  | Calculation, posting resolution, snapshots, and revisions |
 | `src/books/tax/seed/tax.seed.ts`                                                       | Global and company Tax defaults                           |
 | `src/books/tax/utils/tax-accounting-account.util.ts`                                   | Philippine-compatible account-role defaults               |
-| `src/books/maintenance/chart-of-accounts/seed/chart-of-accounts.seed.ts`               | Company accounts and missing Tax mappings                 |
+| `src/books/financial-setup/chart-of-accounts/seed/chart-of-accounts.seed.ts`               | Company accounts and missing Tax mappings                 |
 
 ## Verification checklist
 

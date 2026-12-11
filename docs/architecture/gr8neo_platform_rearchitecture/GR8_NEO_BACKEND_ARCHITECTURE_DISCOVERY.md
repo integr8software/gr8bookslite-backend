@@ -80,12 +80,12 @@ Controllers/services, DTOs, and mappers are primarily colocated by feature. Guar
 | `address`, `reference`, `health`, `dashboard`, `table-preferences` | Address/reference APIs, health, summary data and user/company preferences. Dashboard queries current business data. |
 | `maintenance`, `tax`, `system-administration` | Primarily Accounting & Inventory setup, approval, transaction numbering, report layouts and OCR configuration. These are not generic platform folders. |
 | `accounts-payable`, `purchasing` | AP vouchers, purchase requests and purchase orders. |
-| `cash-disbursement`, `cash-receipt` | Advances, vouchers, petty/revolving funds, requests for payment, and receipt workflows. |
+| `cash-disbursements`, `cash-receipts` | Advances, vouchers, petty/revolving funds, requests for payment, and receipt workflows. |
 | `sales`, `general-journal` | Customer invoices/billings/statements/receipts and journal vouchers/credit/debit memos. |
 | `ocr` | Accounting-document extraction, normalization, validation and company OCR policies. |
 | `ai-assistant` | AI chat/tool execution and optional voice transcription; tool profiles cover current ERP domains. |
 
-Maintenance features include chart of accounts, bank masterfile, party, items, categories/variations, units of measure, warehouses/access/storage, services, terms, projects, payment/collection/disbursement types, discounts, responsibility centers, and signatories. Inventory master data is present, but the inspected Prisma model list has no stock ledger or inventory transaction family; no broader inventory scope is inferred from catalog names alone.
+Maintenance features include chart of accounts, bank accounts, party, items, categories/variations, units of measure, warehouses/access/storage, services, terms, projects, payment/collection/disbursement types, discounts, responsibility centers, and signatories. Inventory master data is present, but the inspected Prisma model list has no stock ledger or inventory transaction family; no broader inventory scope is inferred from catalog names alone.
 
 No Payroll or CRM Nest module was found. `src/modules/billing` is platform subscription billing; similarly named `src/modules/sales/billing*` features are customer invoicing/accounting.
 
@@ -317,7 +317,7 @@ The repository supports local PostgreSQL and guarded shared/staging/production c
 | Address/reference/tax | `src/modules/address`, `reference`, `tax`; catalog models | Shared reference plus accounting tax policy | Company country/currency; TaxPostingRule and accounting | MEDIUM |
 | Accounting maintenance | `src/modules/maintenance`, `tax`, system administration | Accounting & Inventory | Company, CompanyUnit, chart, party, tax, permissions, plans | HIGH |
 | Purchasing/AP | `src/modules/purchasing`, `accounts-payable` | Accounting & Inventory | Company, units, users, party, item/service, terms, chart, project, approvals, journals | HIGH |
-| Cash/receipts/sales/journal | `cash-disbursement`, `cash-receipt`, `sales`, `general-journal` | Accounting & Inventory | Company/unit/user, party, tax, chart, defaults, sequences, approvals, cross-posting | CRITICAL |
+| Cash/receipts/sales/journal | `cash-disbursements`, `cash-receipts`, `sales`, `general-journal` | Accounting & Inventory | Company/unit/user, party, tax, chart, defaults, sequences, approvals, cross-posting | CRITICAL |
 | OCR | `src/modules/ocr`, system-administration OCR config | Accounting & Inventory integration | Company, modules/fields, access, AWS Textract, accounting normalizers | HIGH |
 | AI assistant | `src/modules/ai-assistant` | Cross-product capability, currently ERP-coupled | Auth/access, ERP profiles/executor, Gemini, Redis/BullMQ | HIGH |
 | File storage | `src/storage` | Shared platform infrastructure | Config, VPS/filesystem or Supabase; logos/avatars/files consumers | LOW–MEDIUM |

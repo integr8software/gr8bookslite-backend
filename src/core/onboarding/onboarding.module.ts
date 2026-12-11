@@ -9,7 +9,7 @@ import { getJwtExpiresInSeconds, getJwtSecret } from '../auth/utils/jwt-config.u
 import { OnboardingController } from './onboarding.controller';
 import { OnboardingLogoStorageService } from './services/onboarding-logo-storage.service';
 import { OnboardingService } from './onboarding.service';
-import { ReferenceModule } from '../../core/reference/reference.module';
+import { ReferenceModule } from '../reference/reference.module';
 import { BooksCompanyProvisioningModule } from '../../books/company-provisioning/books-company-provisioning.module';
 
 @Module({

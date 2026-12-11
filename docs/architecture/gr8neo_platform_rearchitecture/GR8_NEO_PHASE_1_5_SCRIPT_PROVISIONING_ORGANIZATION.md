@@ -88,7 +88,7 @@ The provisioning step order remains: `seedModules` → `seedModuleSystems` → `
 
 | Previous path | New path |
 |---|---|
-| `prisma/seeds/seedCreditDebitMaintenance.ts` | `prisma/books/seeds/seedCreditDebitMaintenance.ts` |
+| `prisma/seeds/seedCreditDebitTypes.ts` | `prisma/books/seeds/seedCreditDebitTypes.ts` |
 | `prisma/seeds/seedPartyEntityTypes.ts` | `prisma/books/seeds/seedPartyEntityTypes.ts` |
 | `prisma/seeds/seedTaxes.ts` | `prisma/books/seeds/seedTaxes.ts` |
 
@@ -113,7 +113,7 @@ The provisioning step order remains: `seedModules` → `seedModuleSystems` → `
 | `prisma/scripts/seed-default-bank-accounts.ts` | `scripts/books/seed-default-bank-accounts.ts` |
 | `prisma/scripts/seed-default-chart-of-accounts.ts` | `scripts/books/seed-default-chart-of-accounts.ts` |
 | `prisma/scripts/seed-default-collection-types.ts` | `scripts/books/seed-default-collection-types.ts` |
-| `prisma/scripts/seed-default-credit-debit-maintenance.ts` | `scripts/books/seed-default-credit-debit-maintenance.ts` |
+| `prisma/scripts/seed-default-credit-debit-types.ts` | `scripts/books/seed-default-credit-debit-types.ts` |
 | `prisma/scripts/seed-default-disbursement-types.ts` | `scripts/books/seed-default-disbursement-types.ts` |
 | `prisma/scripts/seed-default-discounts.ts` | `scripts/books/seed-default-discounts.ts` |
 | `prisma/scripts/seed-default-item-categories.ts` | `scripts/books/seed-default-item-categories.ts` |

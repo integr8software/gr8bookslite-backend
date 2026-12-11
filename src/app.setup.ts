@@ -36,7 +36,7 @@ export function configureRequestBodyParsers(app: INestApplication) {
     (request as Request & { rawBody?: Buffer }).rawBody = buffer;
   };
   app.use('/api/v1/purchasing/purchase-request', express.json({ limit: '15mb', verify: captureRawBody }));
-  app.use('/api/v1/cash-receipt/bank-deposit', express.json({ limit: '8mb', verify: captureRawBody }));
+  app.use('/api/v1/cash-receipts/bank-deposit', express.json({ limit: '8mb', verify: captureRawBody }));
   app.use(express.json({ verify: captureRawBody }));
   app.use(express.urlencoded({ extended: true, verify: captureRawBody }));
 }

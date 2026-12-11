@@ -69,7 +69,7 @@ describe('AiAssistantService', () => {
       type: 'open_form',
       target: 'transaction',
       moduleCode: 'CV',
-      route: '/books/cash-disbursement/cash-voucher/add?assistant=1',
+      route: '/books/cash-disbursements/cash-voucher/add?assistant=1',
       prefill: { amount: 500, purpose: 'office supplies', sourceModuleCode: 'PCR', sourceReferenceNo: 'PCR00042' },
     });
   });
@@ -135,13 +135,13 @@ describe('AiAssistantService', () => {
 
     expect(response.action).toBeNull();
     expect(response.message).toContain('Here are the modules available to you, grouped by area:');
-    expect(response.message).toContain('Financial Maintenance:\n• Terms Maintenance');
+    expect(response.message).toContain('Financial Setup:\n• Payment Terms');
     expect(response.message).toContain('Delivery Vehicle Management:\n• Vehicle Repair and Maintenance');
     expect(response.message).toContain('Accounts Payable:\n• Accounts Payable Voucher');
     expect(response.message).toContain('Sales:\n• Sales Invoice');
     expect(response.message).toContain('Purchasing:\n• Purchase Request');
-    expect(response.message).toContain('Others:\n• Fixed Asset\n• Beginning Balance Uploader');
-    expect(response.message.indexOf('Purchasing:')).toBeLessThan(response.message.indexOf('Others:'));
+    expect(response.message).toContain('Other Transactions:\n• Fixed Asset\n• Beginning Balance Uploader');
+    expect(response.message.indexOf('Purchasing:')).toBeLessThan(response.message.indexOf('Other Transactions:'));
     expect(response.message).not.toContain('Dashboard');
   });
 
@@ -153,14 +153,14 @@ describe('AiAssistantService', () => {
         enabledModules: cashDisbursementModuleCodes,
         permissions: cashDisbursementModuleCodes.map((moduleCode) => `${moduleCode}:view`),
       },
-      { message: 'what are the modules under Cash Disbursement?' },
+      { message: 'what are the modules under Cash Disbursements?' },
     );
 
     expect(response.action).toBeNull();
-    expect(response.message.match(/Cash Disbursement/g)).toHaveLength(1);
+    expect(response.message.match(/Cash Disbursements/g)).toHaveLength(1);
     expect(response.message).toBe(
       [
-        'Modules available under Cash Disbursement:',
+        'Modules available under Cash Disbursements:',
         '',
         '• Cash Voucher',
         '• Disbursement Voucher',
@@ -240,7 +240,7 @@ describe('AiAssistantService', () => {
     });
   });
 
-  it('normalizes generated Terms Maintenance actions', async () => {
+  it('normalizes generated Payment Terms actions', async () => {
     jest.spyOn(globalThis, 'fetch').mockResolvedValue({
       ok: true,
       json: jest.fn().mockResolvedValue({
@@ -252,10 +252,10 @@ describe('AiAssistantService', () => {
                   text: JSON.stringify({
                     message: 'Showing inactive terms.',
                     action: {
-                      type: 'terms_maintenance',
+                      type: 'payment_terms',
                       moduleCode: 'TM',
                       command: 'filter_status',
-                      label: 'Terms Maintenance',
+                      label: 'Payment Terms',
                       status: 'Inactive',
                     },
                   }),
@@ -274,10 +274,10 @@ describe('AiAssistantService', () => {
     expect(response).toEqual({
       message: 'Showing inactive terms.',
       action: {
-        type: 'terms_maintenance',
+        type: 'payment_terms',
         moduleCode: 'TM',
         command: 'filter_status',
-        label: 'Terms Maintenance',
+        label: 'Payment Terms',
         status: 'Inactive',
       },
     });
@@ -379,7 +379,7 @@ describe('AiAssistantService', () => {
     });
   });
 
-  it('blocks generated Terms Maintenance actions when the user lacks permission', async () => {
+  it('blocks generated Payment Terms actions when the user lacks permission', async () => {
     jest.spyOn(globalThis, 'fetch').mockResolvedValue({
       ok: true,
       json: jest.fn().mockResolvedValue({
@@ -391,7 +391,7 @@ describe('AiAssistantService', () => {
                   text: JSON.stringify({
                     message: 'Preparing a term edit preview.',
                     action: {
-                      type: 'terms_maintenance',
+                      type: 'payment_terms',
                       moduleCode: 'TM',
                       command: 'preview_edit',
                       targetTermName: 'Net 30',
@@ -416,7 +416,7 @@ describe('AiAssistantService', () => {
     );
 
     expect(response).toEqual({
-      message: 'You can view Terms Maintenance, but you do not have permission to edit terms.',
+      message: 'You can view Payment Terms, but you do not have permission to edit terms.',
       action: null,
     });
   });

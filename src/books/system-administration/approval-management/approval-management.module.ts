@@ -6,10 +6,10 @@ import { ApprovalManagementController } from './approval-management.controller';
 import { ApprovalManagementService } from './approval-management.service';
 import { ModuleSettingsModule } from '../module-settings/module-settings.module';
 import { RealtimeModule } from '../../../core/realtime/realtime.module';
-import { CashAdvanceModule } from '../../cash-disbursement/cash-advance/cash-advance.module';
+import { CashAdvanceModule } from '../../cash-disbursements/cash-advance/cash-advance.module';
 import { PurchaseOrderModule } from '../../purchasing/purchase-order/purchase-order.module';
-import { FundMaintenanceModule } from '../../maintenance/fund-maintenance/fund-maintenance.module';
-import { BankDepositModule } from '../../cash-receipt/bank-deposit/bank-deposit.module';
+import { FundsModule } from '../../financial-setup/funds/funds.module';
+import { BankDepositModule } from '../../cash-receipts/bank-deposit/bank-deposit.module';
 
 @Module({
   imports: [
@@ -20,7 +20,7 @@ import { BankDepositModule } from '../../cash-receipt/bank-deposit/bank-deposit.
     CashAdvanceModule,
     RealtimeModule,
     PurchaseOrderModule,
-    FundMaintenanceModule,
+    FundsModule,
     BankDepositModule,
   ],
   controllers: [ApprovalManagementController],

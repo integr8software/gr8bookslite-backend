@@ -1,25 +1,24 @@
 import { BadRequestException, ConflictException, Injectable, Optional } from '@nestjs/common';
 import { PartyClassification, PartyStatus, PartyType, Prisma, TransactionNumberInputMode, TransactionNumberStatus } from '#gr8neo/prisma/books';
 import { BooksPrismaService } from '../../prisma/books-prisma.service';
-import { PartyTransactionModuleCode } from '../maintenance/party-maintenance/constants/party-maintenance.constants';
-import { syncCompanyParty } from '../maintenance/party-maintenance/seed/company-party.seed';
-import { ensureUserParty } from '../maintenance/party-maintenance/seed/user-party.seed';
-import { findPartyAccountingAccountOptions } from '../maintenance/party-maintenance/utils/party-accounting-account.util';
-import { seedCompanyBankAccountDefaults } from '../maintenance/bank-masterfile/seed/bank-masterfile.seed';
-import { seedCompanyCashAdvanceTypeDefaults } from '../maintenance/cash-advance-type/seed/cash-advance-type.seed';
-import { seedCompanyChartAccountDefaults } from '../maintenance/chart-of-accounts/seed/chart-of-accounts.seed';
-import { seedCompanyCollectionTypes } from '../maintenance/collection-type/seed/collection-types.seed';
-import { seedCompanyCreditDebitMaintenanceDefaults } from '../maintenance/credit-debit-maintenance/seed/credit-debit-maintenance.seed';
-import { seedCompanyDisbursementTypes } from '../maintenance/disbursement-type/seed/disbursement-types.seed';
-import { seedCompanyDiscountMaintenanceDefaults } from '../maintenance/discount-maintenance/seed/discount-maintenance.seed';
-import { seedCompanyItemCategoryDefaults } from '../maintenance/item-category/seed/item-category.seed';
-import { seedCompanyItemVariationDefaults } from '../maintenance/item-variations/seed/item-variations.seed';
-import { seedCompanyPaymentTypeMaintenanceDefaults } from '../maintenance/payment-type-maintenance/seed/payment-type-maintenance.seed';
-import { seedCompanyResponsibilityCenterDefaults } from '../maintenance/responsibility-center/seed/responsibility-center.seed';
-import { seedCompanyServicesMaintenanceDefaults } from '../maintenance/services-maintenance/seed/services-maintenance.seed';
-import { seedCompanyTermsMaintenanceDefaults } from '../maintenance/terms-maintenance/seed/terms-maintenance.seed';
-import { seedCompanyUnitOfMeasurementDefaults } from '../maintenance/unit-of-measurement/seed/unit-of-measurement.seed';
-import { seedCompanyWarehouseMaintenanceDefaults } from '../maintenance/warehouse-maintenance/seed/warehouse-maintenance.seed';
+import { PartyTransactionModuleCode } from '../parties/constants/parties.constants';
+import { syncCompanyParty } from '../parties/seed/company-party.seed';
+import { ensureUserParty } from '../parties/seed/user-party.seed';
+import { findPartyAccountingAccountOptions } from '../parties/utils/party-accounting-account.util';
+import { seedCompanyCashAdvanceTypeDefaults } from '../financial-setup/cash-advance-types/seed/cash-advance-type.seed';
+import { seedCompanyChartAccountDefaults } from '../financial-setup/chart-of-accounts/seed/chart-of-accounts.seed';
+import { seedCompanyCollectionTypes } from '../financial-setup/collection-types/seed/collection-types.seed';
+import { seedCompanyCreditDebitTypesDefaults } from '../financial-setup/credit-debit-types/seed/credit-debit-types.seed';
+import { seedCompanyDisbursementTypes } from '../financial-setup/disbursement-types/seed/disbursement-types.seed';
+import { seedCompanyDiscountsDefaults } from '../financial-setup/discounts/seed/discounts.seed';
+import { seedCompanyItemCategoryDefaults } from '../item-management/item-category/seed/item-category.seed';
+import { seedCompanyItemVariationDefaults } from '../item-management/item-variations/seed/item-variations.seed';
+import { seedCompanyPaymentMethodsDefaults } from '../financial-setup/payment-methods/seed/payment-methods.seed';
+import { seedCompanyResponsibilityCenterDefaults } from '../financial-setup/responsibility-centers/seed/responsibility-center.seed';
+import { seedCompanyServicesDefaults } from '../financial-setup/services/seed/services.seed';
+import { seedCompanyPaymentTermsDefaults } from '../financial-setup/payment-terms/seed/payment-terms.seed';
+import { seedCompanyUnitOfMeasurementDefaults } from '../item-management/unit-of-measurement/seed/unit-of-measurement.seed';
+import { seedCompanyWarehouseMaintenanceDefaults } from '../warehouse-management/warehouses/seed/warehouse-maintenance.seed';
 import {
   findTransactionNumberForCompanyBranch,
   referenceReader,
@@ -98,21 +97,20 @@ export class BooksCompanyProvisioningService {
       await syncCompanyParty(db, input.company, input.headOfficeId, references);
 
       // Create posting accounts and Disbursement Types before Cash Advance Types.
-      await seedCompanyTermsMaintenanceDefaults(db, input.company.id);
+      await seedCompanyPaymentTermsDefaults(db, input.company.id);
       await seedCompanyItemVariationDefaults(db, input.company.id);
       await seedCompanyUnitOfMeasurementDefaults(db, input.company.id);
-      await seedCompanyPaymentTypeMaintenanceDefaults(db, input.company.id);
+      await seedCompanyPaymentMethodsDefaults(db, input.company.id);
       await seedCompanyChartAccountDefaults(db, input.company.id);
-      await seedCompanyServicesMaintenanceDefaults(db, input.company.id);
-      await seedCompanyCreditDebitMaintenanceDefaults(db, input.company.id);
+      await seedCompanyServicesDefaults(db, input.company.id);
+      await seedCompanyCreditDebitTypesDefaults(db, input.company.id);
       await seedCompanyDisbursementTypes(db, input.company.id);
       await seedCompanyCashAdvanceTypeDefaults(db, input.company.id);
       await ensureUserParty(db, input.company.id, input.userId, input.headOfficeId, userProfile ?? undefined, references);
       await seedCompanyCollectionTypes(db, input.company.id);
       await seedCompanyItemCategoryDefaults(db, input.company.id);
-      await seedCompanyDiscountMaintenanceDefaults(db, input.company.id);
+      await seedCompanyDiscountsDefaults(db, input.company.id);
       await seedCompanyResponsibilityCenterDefaults(db, input.company.id);
-      await seedCompanyBankAccountDefaults(db, input.company.id);
       await seedCompanyWarehouseMaintenanceDefaults(db, input.company.id, input.headOfficeId);
     });
   }

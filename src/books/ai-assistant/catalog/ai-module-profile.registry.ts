@@ -1,8 +1,8 @@
 import { AccountsPayableProfiles } from './profiles/accounts-payable.profiles';
-import { CashDisbursementProfiles } from './profiles/cash-disbursement.profiles';
-import { CashReceiptProfiles } from './profiles/cash-receipt.profiles';
+import { CashDisbursementProfiles } from './profiles/cash-disbursements.profiles';
+import { CashReceiptProfiles } from './profiles/cash-receipts.profiles';
 import { DeliveryVehicleManagementProfiles } from './profiles/delivery-vehicle-management.profiles';
-import { FinancialMaintenanceProfiles } from './profiles/financial-maintenance.profiles';
+import { FinancialSetupProfiles } from './profiles/financial-setup.profiles';
 import { GeneralJournalProfiles } from './profiles/general-journal.profiles';
 import { InventoryProfiles } from './profiles/inventory.profiles';
 import { ItemManagementProfiles } from './profiles/item-management.profiles';
@@ -16,7 +16,7 @@ import { AiModuleProfile } from './ai-module-profile.types';
 
 export const AiModuleProfiles: readonly AiModuleProfile[] = [
   ...OtherProfiles,
-  ...FinancialMaintenanceProfiles,
+  ...FinancialSetupProfiles,
   ...ItemManagementProfiles,
   ...WarehouseManagementProfiles,
   ...DeliveryVehicleManagementProfiles,

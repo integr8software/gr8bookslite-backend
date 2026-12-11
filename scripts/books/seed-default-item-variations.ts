@@ -1,4 +1,4 @@
-import { seedCompanyItemVariationDefaults } from '../../src/books/maintenance/item-variations/seed/item-variations.seed';
+import { seedCompanyItemVariationDefaults } from '../../src/books/item-management/item-variations/seed/item-variations.seed';
 import { corePrisma, booksPrisma } from '../../prisma/seeds/prismaClient';
 import { runSeedTask } from '../../prisma/scripts/runSeedTask';
 

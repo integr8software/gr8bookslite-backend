@@ -40,9 +40,9 @@ import {
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberSequenceForCompanyBranch,
   pickRequestedTransactionNumber,
-} from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+} from '../transaction-number-sequences/transaction-number-sequence.helper';
 import { ApprovalTransactionActionDto } from './dto/approval-transaction-action.dto';
-import { CashAdvanceSettingsService } from '../../cash-disbursement/cash-advance/settings/cash-advance-settings.service';
+import { CashAdvanceSettingsService } from '../../cash-disbursements/cash-advance/settings/cash-advance-settings.service';
 import { UpsertApprovalWorkflowDto } from './dto/upsert-approval-workflow.dto';
 import { ApprovalRuleInclude, ApprovalRulePayload, mapApprovalRulesToWorkflows } from './mappers/approval-workflow.mapper';
 import {
@@ -52,13 +52,13 @@ import {
   resolveSubmissionApproval,
   type RuleApprovalPathEntry,
 } from './utils/approval-rule-match.util';
-import { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
+import { CashAdvanceSettlementService } from '../../cash-disbursements/cash-advance/cash-advance-settlement.service';
 import { assertReceiptReadyForPosting } from '../../inventory/delivery-receipt/delivery-receipt-sales-order-balance';
-import { FundLifecycleSyncService } from '../../maintenance/fund-maintenance/services/fund-lifecycle-sync.service';
-import { FundOpeningService } from '../../maintenance/fund-maintenance/services/fund-opening.service';
+import { FundLifecycleSyncService } from '../../financial-setup/funds/services/fund-lifecycle-sync.service';
+import { FundOpeningService } from '../../financial-setup/funds/services/fund-opening.service';
 import { assertSalesInvoiceReceiptBalance } from '../../sales/sales-invoice/sales-invoice-receipt-balance';
 import { assertSalesInvoiceEntriesBalanced, setSalesInvoiceJournalStatus } from '../../sales/sales-invoice/sales-invoice-journal';
-import { assertCollectionReceiptInvoiceBalance } from '../../cash-receipt/collection-receipt/collection-receipt-invoice-balance';
+import { assertCollectionReceiptInvoiceBalance } from '../../cash-receipts/collection-receipt/utils/collection-receipt-invoice-balance';
 import {
   assertFirstQuotationForOrder,
   assertFirstOrderForReceipt,
@@ -66,7 +66,7 @@ import {
   assertFirstInvoiceForCollection,
 } from '../../sales/sales-flow-fifo';
 import { assertNotBackdated, isOfficialNumber } from '../../sales/sales-document-number-order';
-import { BankDepositService } from '../../cash-receipt/bank-deposit/bank-deposit.service';
+import { BankDepositService } from '../../cash-receipts/bank-deposit/bank-deposit.service';
 
 @Injectable()
 export class ApprovalManagementService {
@@ -4009,7 +4009,7 @@ function getApprovalStateReferenceNo(header: JournalEntryHeaderPayload) {
 function getApprovalModuleScope(referenceType: string) {
   if (referenceType === 'BILL') return 'B';
   if (referenceType === 'SALE') return 'SI';
-  // Fund openings use the Fund Maintenance rules; 'FOPN' is only the approval reference type.
+  // Fund openings use the Funds rules; 'FOPN' is only the approval reference type.
   if (referenceType === FundOpeningReferenceType) return 'FUND';
   return referenceType;
 }
