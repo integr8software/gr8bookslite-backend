@@ -108,7 +108,7 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
   },
   {
     code: 'PJM',
-    name: 'Project Maintenance',
+    name: 'Projects',
     icon: 'folder',
     type: MaintenanceRegistry,
   },
@@ -126,7 +126,7 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
   },
   {
     code: 'IC',
-    name: 'Item Category',
+    name: 'Item Categories',
     icon: 'tags',
     type: Maintenance,
   },
@@ -138,7 +138,7 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
   },
   {
     code: 'UOM',
-    name: 'Unit of Measurement',
+    name: 'Units of Measurement',
     icon: 'ruler',
     type: Maintenance,
   },
@@ -150,7 +150,7 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
   },
   {
     code: 'PLS',
-    name: 'Item Price List',
+    name: 'Item Price Lists',
     icon: 'tags',
     type: Maintenance,
   },
@@ -216,7 +216,7 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
   },
   {
     code: 'TT',
-    name: 'Inventory Transaction Type',
+    name: 'Inventory Transaction Types',
     icon: 'receipt',
     type: Maintenance,
   },
