@@ -176,6 +176,7 @@ describe('WorkspaceUsersService', () => {
       const ctx = createService();
       arrangeCreate(ctx);
       ctx.prisma.user.findUnique.mockReset().mockResolvedValue({ id: 50, email: 'new.user@example.com', status: UserStatus.ACTIVE });
+      ctx.prisma.membership.findFirst.mockResolvedValue({ companyId: 20 });
       ctx.billingService.getUsageAddOnAvailability.mockResolvedValue({ branch: true, user: false });
 
       await expect(ctx.service.update(buildActor(), 50, buildCreateDto())).rejects.toBeInstanceOf(ForbiddenException);
@@ -248,6 +249,7 @@ describe('WorkspaceUsersService', () => {
       });
       ctx.tx.user.update.mockResolvedValue({ id: 50, email: 'shared@example.com', name: 'Shared Person', status: UserStatus.ACTIVE });
       arrangeMemberships(ctx, sharedUserIds);
+      ctx.prisma.membership.findFirst.mockResolvedValue({ companyId: 20 });
     }
 
     function buildUpdateDto() {
@@ -285,6 +287,28 @@ describe('WorkspaceUsersService', () => {
       await ctx.service.update(adminActor, 50, buildUpdateDto());
 
       expect(ctx.tx.user.update.mock.calls[0][0].data.name).toBe('Renamed');
+    });
+
+    it('rejects an email change on a shared pending account', async () => {
+      const ctx = createService();
+      arrangeUpdate(ctx, [50]);
+      ctx.prisma.user.findUnique
+        .mockReset()
+        .mockResolvedValue({ id: 50, email: 'shared@example.com', name: 'Shared Person', contactNumber: null, status: UserStatus.PENDING_VERIFICATION });
+
+      await expect(ctx.service.update(adminActor, 50, { ...buildUpdateDto(), email: 'attacker@example.com' })).rejects.toThrow(
+        new BadRequestException("This account also belongs to another workspace, so its email can't be changed here."),
+      );
+      expect(ctx.prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('rejects updating a user with no access in the admin workspace', async () => {
+      const ctx = createService();
+      arrangeUpdate(ctx, [50]);
+      ctx.prisma.membership.findFirst.mockResolvedValue(null);
+
+      await expect(ctx.service.update(adminActor, 50, buildUpdateDto())).rejects.toThrow(new NotFoundException('Workspace user not found.'));
+      expect(ctx.prisma.$transaction).not.toHaveBeenCalled();
     });
 
     it('marks shared accounts in findAll', async () => {

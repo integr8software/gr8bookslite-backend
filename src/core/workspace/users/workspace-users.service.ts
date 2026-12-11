@@ -279,15 +279,27 @@ export class WorkspaceUsersService {
       select: { id: true, email: true, name: true, contactNumber: true, status: true },
     });
 
-    if (!existingUser) {
+    // Only users with access in this admin's workspace can be edited here.
+    const accessInWorkspace = existingUser
+      ? await this.prisma.membership.findFirst({
+          where: { userId, companyId: { in: manageableCompanyIds }, status: { not: MembershipStatus.REMOVED } },
+          select: { companyId: true },
+        })
+      : null;
+
+    if (!existingUser || !accessInWorkspace) {
       throw new NotFoundException('Workspace user not found.');
     }
 
-    // A shared account also belongs to another workspace, so its name and contact are not this admin's to change.
+    // A shared account also belongs to another workspace, so its profile and email are not this admin's to change.
     const sharedUserIds = await this.findSharedUserIds([userId], manageableCompanyIds);
     const isSharedAccount = sharedUserIds.has(userId);
 
     const emailChanged = normalizedEmail !== existingUser.email;
+
+    if (emailChanged && isSharedAccount) {
+      throw new BadRequestException("This account also belongs to another workspace, so its email can't be changed here.");
+    }
 
     if (emailChanged && existingUser.status !== UserStatus.PENDING_VERIFICATION) {
       throw new BadRequestException('Email can only be changed before the user activates the account.');
