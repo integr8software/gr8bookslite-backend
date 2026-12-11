@@ -10,6 +10,7 @@ import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CreateBankDepositDto } from './dto/bank-deposit.dto';
 import { selectCashReceiptDebit } from './utils/bank-deposit-eligibility';
+import { resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';
 
 type Db = BooksPrismaService['persistence'] | Prisma.TransactionClient;
 type SourceType = 'OR' | 'CR';
@@ -24,6 +25,8 @@ type Candidate = {
   exchangeRate: number;
   amount: number;
   sourceAccountId: string;
+  sourceAccountCode: string;
+  sourceAccountTitle: string;
 };
 
 @Injectable()
@@ -41,9 +44,9 @@ export class BankDepositService {
     const rows = await this.db.bankAccount.findMany({
       where: { companyId, status: ChartAccountStatus.ACTIVE },
       orderBy: { bankName: 'asc' },
-      select: { id: true, bankName: true, accountNumber: true, currencyCode: true },
+      select: { id: true, bankName: true, accountNumber: true, currencyCode: true, coa: { select: { accountCode: true, accountTitle: true } } },
     });
-    return rows.map((bank) => ({ ...bank, id: bank.id.toString() }));
+    return rows.map(({ coa, ...bank }) => ({ ...bank, id: bank.id.toString(), accountCode: coa.accountCode, accountTitle: coa.accountTitle }));
   }
 
   async list(user: AuthUser, branchUnitId: number) {
@@ -65,6 +68,66 @@ export class BankDepositService {
     return this.map(row);
   }
 
+  async getApprovalHistory(user: AuthUser, id: string) {
+    const companyId = await this.authorize(user, PermissionAction.VIEW);
+    const row = await this.db.bankDeposit.findFirst({ where: { id: parsePositiveBigIntId(id), companyId } });
+    if (!row) throw new NotFoundException('Bank deposit not found.');
+    this.assertBranchAccess(user, row.branchUnitId);
+    const approval = await this.db.approvalTransaction.findFirst({
+      where: { companyId, moduleScope: 'BD', referenceNo: `BD-${row.id}` },
+      include: { approvers: { orderBy: { sequence: 'asc' } } },
+    });
+    const journal = await this.db.journalEntryHeader.findFirst({
+      where: { companyId, referenceType: 'BD', referenceId: row.id },
+      select: { createdAt: true },
+    });
+    const names = await this.core.auditUserNames(approval?.approvers.map((item) => item.userId) ?? []);
+    return {
+      history: {
+        createdAt: row.createdAt.toISOString(),
+        submittedAt: approval ? (journal?.createdAt.toISOString() ?? null) : null,
+        status: row.status,
+        postedAt: row.postedAt?.toISOString() ?? null,
+        disapprovedAt: row.disapprovedAt?.toISOString() ?? null,
+        approvers:
+          approval?.approvers.map((item) => ({
+            name: names.get(item.userId) ?? 'System',
+            sequence: item.sequence,
+            status: item.status,
+            approvedAt: item.approvedAt?.toISOString() ?? null,
+            remarks: item.remarks,
+          })) ?? [],
+      },
+    };
+  }
+
+  async getAuditTrail(user: AuthUser, id: string) {
+    const companyId = await this.authorize(user, PermissionAction.VIEW);
+    const row = await this.db.bankDeposit.findFirst({ where: { id: parsePositiveBigIntId(id), companyId }, select: { id: true, branchUnitId: true } });
+    if (!row) throw new NotFoundException('Bank deposit not found.');
+    this.assertBranchAccess(user, row.branchUnitId);
+    const events = await this.core.findManyAuditLogs({
+      where: { companyId, entityType: 'Bank Deposit', entityId: row.id.toString() },
+      include: { actorUser: { select: { name: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+    return {
+      events: events.map((event) => ({
+        action: event.action,
+        description:
+          event.metadata &&
+          typeof event.metadata === 'object' &&
+          !Array.isArray(event.metadata) &&
+          'description' in event.metadata &&
+          typeof event.metadata.description === 'string'
+            ? event.metadata.description
+            : event.action,
+        actorName: event.actorUser?.name ?? 'System',
+        timestamp: event.createdAt.toISOString(),
+      })),
+    };
+  }
+
   async availableReceipts(user: AuthUser, branchUnitId: number) {
     const companyId = await this.authorize(user, PermissionAction.VIEW);
     await this.assertBranch(user, companyId, branchUnitId);
@@ -79,6 +142,7 @@ export class BankDepositService {
     if (Number.isNaN(date.getTime())) throw new BadRequestException('A valid deposit date is required.');
     const selected = new Set(dto.sources.map((source) => `${source.sourceType}:${source.sourceId}`));
     if (selected.size !== dto.sources.length) throw new BadRequestException('A receipt can only appear once in a deposit.');
+    this.assertAttachmentSize(dto.attachments ?? []);
 
     try {
       const result = await this.db.$transaction(async (tx) => {
@@ -108,6 +172,7 @@ export class BankDepositService {
             bankAccountId,
             depositSlipNo: dto.depositSlipNo?.trim() || null,
             remarks: dto.remarks?.trim() || null,
+            attachments: (dto.attachments ?? []) as Prisma.InputJsonValue,
             currencyCode: items[0].currencyCode,
             exchangeRate: items[0].exchangeRate,
             totalAmount,
@@ -131,6 +196,7 @@ export class BankDepositService {
           include: bankDepositInclude,
         });
       });
+      await this.recordAudit(user, companyId, result.id, result.depositNo, 'CREATE', `Bank Deposit ${result.depositNo} was created as a draft.`);
       return this.map(result);
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
@@ -150,79 +216,134 @@ export class BankDepositService {
       if (!row) throw new NotFoundException('Bank deposit not found.');
       this.assertBranchAccess(user, row.branchUnitId);
       if (row.status !== BankDepositStatus.DRAFT) throw new BadRequestException('Only a draft bank deposit can be posted.');
-      if (!row.items.length || row.items.some((item) => item.releasedAt)) throw new ConflictException('Deposit receipts are no longer reserved.');
-      const cashAccountIds = await this.cashAccountIds(tx, companyId);
-      for (const item of row.items) {
-        if (!cashAccountIds.has(item.sourceAccountId.toString())) throw new ConflictException('A receipt cash account changed. Refresh the deposit.');
-        const receipt =
-          item.sourceType === 'OR'
-            ? await tx.officialReceipt.findFirst({ where: { id: item.sourceId, companyId, branchUnitId: row.branchUnitId, status: 'POSTED' } })
-            : await tx.collectionReceipt.findFirst({ where: { id: item.sourceId, companyId, branchUnitId: row.branchUnitId, status: 'POSTED' } });
-        if (!receipt) throw new ConflictException('A source receipt is no longer posted.');
-        const journal = await tx.journalEntryHeader.findFirst({
-          where: { companyId, branchUnitId: row.branchUnitId, referenceType: item.sourceType, referenceId: item.sourceId, status: 'Posted' },
-          include: { details: true },
-        });
-        const cashDebit = selectCashReceiptDebit(journal?.details ?? [], cashAccountIds);
-        if (
-          cashDebit?.accountId !== item.sourceAccountId ||
-          Math.round(cashDebit.amount * 100) !== Math.round(Number(item.amount) * 100) ||
-          Number(journal?.exchangeRate) !== Number(row.exchangeRate)
-        )
-          throw new ConflictException('A source receipt amount or exchange rate changed. Refresh the deposit.');
-      }
+      await this.assertDepositReady(tx, companyId, row);
+      const { path } = await resolveSubmissionApproval(tx, companyId, 'BD', row.totalAmount);
+      const needsApproval = path.length > 0;
       const updatedCount = await tx.bankDeposit.updateMany({
         where: { id: depositId, companyId, status: BankDepositStatus.DRAFT },
-        data: { status: BankDepositStatus.POSTED, postedAt: new Date(), postedByUserId: user.id },
+        data: needsApproval ? { status: BankDepositStatus.FOR_APPROVAL } : { status: BankDepositStatus.POSTED, postedAt: new Date(), postedByUserId: user.id },
       });
       if (updatedCount.count !== 1) throw new ConflictException('Bank deposit changed. Refresh and try again.');
-      const lockKey = (9081n << 32n) + BigInt(companyId);
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${lockKey})`;
-      const latest = await tx.journalEntryHeader.aggregate({ where: { companyId }, _max: { jeno: true } });
-      const jeno = (latest._max.jeno ?? 0n) + 1n;
-      const total = Number(row.totalAmount);
-      await tx.journalEntryHeader.create({
-        data: {
-          jeno,
-          companyId,
-          branchUnitId: row.branchUnitId,
-          referenceType: 'BD',
-          referenceId: row.id,
-          referenceNo: row.depositNo,
-          transactionDate: row.depositDate,
-          currencyCode: row.currencyCode,
-          exchangeRate: row.exchangeRate,
-          remarks: row.remarks,
-          totalDebit: total,
-          totalCredit: total,
-          status: 'Posted',
-          details: {
-            create: [
-              {
-                lineNumber: 1,
-                accountId: row.bankAccount.coaId,
-                accountCodeSnapshot: row.bankAccount.coa.accountCode,
-                accountTitleSnapshot: row.bankAccount.coa.accountTitle,
-                debit: total,
-                credit: 0,
-                refNo: row.depositSlipNo,
-              },
-              ...row.items.map((item, index) => ({
-                lineNumber: index + 2,
-                accountId: item.sourceAccountId,
-                accountCodeSnapshot: item.sourceAccount.accountCode,
-                accountTitleSnapshot: item.sourceAccount.accountTitle,
-                debit: 0,
-                credit: Number(item.amount),
-                refNo: item.sourceNo,
-              })),
-            ],
-          },
-        },
+      const existingJournal = await tx.journalEntryHeader.findFirst({
+        where: { companyId, referenceType: 'BD', referenceId: row.id },
+        select: { id: true, status: true },
       });
+      if (existingJournal && existingJournal.status !== 'Draft') throw new ConflictException('Bank deposit journal already submitted.');
+      if (existingJournal) {
+        await tx.journalEntryHeader.update({ where: { id: existingJournal.id }, data: { status: needsApproval ? 'For Approval' : 'Posted' } });
+      } else {
+        const lockKey = (9081n << 32n) + BigInt(companyId);
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${lockKey})`;
+        const latest = await tx.journalEntryHeader.aggregate({ where: { companyId }, _max: { jeno: true } });
+        const jeno = (latest._max.jeno ?? 0n) + 1n;
+        const total = Number(row.totalAmount);
+        await tx.journalEntryHeader.create({
+          data: {
+            jeno,
+            companyId,
+            branchUnitId: row.branchUnitId,
+            referenceType: 'BD',
+            referenceId: row.id,
+            referenceNo: row.depositNo,
+            transactionDate: row.depositDate,
+            currencyCode: row.currencyCode,
+            exchangeRate: row.exchangeRate,
+            remarks: row.remarks,
+            totalDebit: total,
+            totalCredit: total,
+            status: needsApproval ? 'For Approval' : 'Posted',
+            details: {
+              create: [
+                {
+                  lineNumber: 1,
+                  accountId: row.bankAccount.coaId,
+                  accountCodeSnapshot: row.bankAccount.coa.accountCode,
+                  accountTitleSnapshot: row.bankAccount.coa.accountTitle,
+                  debit: total,
+                  credit: 0,
+                  refNo: row.depositSlipNo,
+                },
+                ...row.items.map((item, index) => ({
+                  lineNumber: index + 2,
+                  accountId: item.sourceAccountId,
+                  accountCodeSnapshot: item.sourceAccount.accountCode,
+                  accountTitleSnapshot: item.sourceAccount.accountTitle,
+                  debit: 0,
+                  credit: Number(item.amount),
+                  refNo: item.sourceNo,
+                })),
+              ],
+            },
+          },
+        });
+      }
       return tx.bankDeposit.findUniqueOrThrow({ where: { id: depositId }, include: bankDepositInclude });
     });
+    await this.recordAudit(
+      user,
+      companyId,
+      result.id,
+      result.depositNo,
+      result.status === BankDepositStatus.FOR_APPROVAL ? 'SUBMIT' : 'POST',
+      result.status === BankDepositStatus.FOR_APPROVAL
+        ? `Bank Deposit ${result.depositNo} was submitted for approval.`
+        : `Bank Deposit ${result.depositNo} was posted.`,
+    );
     return this.map(result);
+  }
+
+  async assertReadyForApproval(tx: Prisma.TransactionClient, companyId: number, depositId: bigint) {
+    const row = await tx.bankDeposit.findFirst({
+      where: { id: depositId, companyId, status: BankDepositStatus.FOR_APPROVAL },
+      include: bankDepositInclude,
+    });
+    if (!row) throw new ConflictException('Bank deposit is no longer pending approval.');
+    await this.assertDepositReady(tx, companyId, row);
+  }
+
+  async updateAttachments(user: AuthUser, id: string, attachments: Record<string, unknown>[]) {
+    const companyId = await this.authorize(user, PermissionAction.UPDATE);
+    this.assertAttachmentSize(attachments);
+    const depositId = parsePositiveBigIntId(id);
+    const existing = await this.db.bankDeposit.findFirst({ where: { id: depositId, companyId }, select: { branchUnitId: true, depositNo: true } });
+    if (!existing) throw new NotFoundException('Bank deposit not found.');
+    this.assertBranchAccess(user, existing.branchUnitId);
+    const updated = await this.db.bankDeposit.updateMany({
+      where: { id: depositId, companyId, status: BankDepositStatus.DRAFT },
+      data: { attachments: attachments as Prisma.InputJsonValue, updatedByUserId: user.id },
+    });
+    if (updated.count !== 1) throw new BadRequestException('Only draft bank deposit attachments can be changed.');
+    const row = await this.db.bankDeposit.findUniqueOrThrow({ where: { id: depositId }, include: bankDepositInclude });
+    await this.recordAudit(user, companyId, row.id, row.depositNo, 'UPDATE_ATTACHMENTS', `Bank Deposit ${row.depositNo} attachments were updated.`);
+    return this.map(row);
+  }
+
+  private assertAttachmentSize(attachments: Record<string, unknown>[]) {
+    if (JSON.stringify(attachments).length > 7_000_000) throw new BadRequestException('Bank deposit attachments exceed the size limit.');
+  }
+
+  private async assertDepositReady(tx: Db, companyId: number, row: Prisma.BankDepositGetPayload<{ include: typeof bankDepositInclude }>) {
+    if (!row.items.length || row.items.some((item) => item.releasedAt)) throw new ConflictException('Deposit receipts are no longer reserved.');
+    const cashAccountIds = await this.cashAccountIds(tx, companyId);
+    for (const item of row.items) {
+      if (!cashAccountIds.has(item.sourceAccountId.toString())) throw new ConflictException('A receipt cash account changed. Refresh the deposit.');
+      const receipt =
+        item.sourceType === 'OR'
+          ? await tx.officialReceipt.findFirst({ where: { id: item.sourceId, companyId, branchUnitId: row.branchUnitId, status: 'POSTED' } })
+          : await tx.collectionReceipt.findFirst({ where: { id: item.sourceId, companyId, branchUnitId: row.branchUnitId, status: 'POSTED' } });
+      if (!receipt) throw new ConflictException('A source receipt is no longer posted.');
+      const journal = await tx.journalEntryHeader.findFirst({
+        where: { companyId, branchUnitId: row.branchUnitId, referenceType: item.sourceType, referenceId: item.sourceId, status: 'Posted' },
+        include: { details: true },
+      });
+      const cashDebit = selectCashReceiptDebit(journal?.details ?? [], cashAccountIds);
+      if (
+        cashDebit?.accountId !== item.sourceAccountId ||
+        Math.round(cashDebit.amount * 100) !== Math.round(Number(item.amount) * 100) ||
+        Number(journal?.exchangeRate) !== Number(row.exchangeRate)
+      )
+        throw new ConflictException('A source receipt amount or exchange rate changed. Refresh the deposit.');
+    }
   }
 
   async cancel(user: AuthUser, id: string) {
@@ -240,7 +361,21 @@ export class BankDepositService {
       await tx.bankDepositItem.updateMany({ where: { bankDepositId: depositId, companyId, releasedAt: null }, data: { releasedAt: new Date() } });
       return tx.bankDeposit.findUniqueOrThrow({ where: { id: depositId }, include: bankDepositInclude });
     });
+    await this.recordAudit(user, companyId, result.id, result.depositNo, 'CANCEL', `Bank Deposit ${result.depositNo} was cancelled.`);
     return this.map(result);
+  }
+
+  private recordAudit(user: AuthUser, companyId: number, id: bigint, depositNo: string, action: string, description: string) {
+    return this.core.createAuditLog({
+      data: {
+        actorUserId: user.id,
+        companyId,
+        action,
+        entityType: 'Bank Deposit',
+        entityId: id.toString(),
+        metadata: { description, module: 'Bank Deposit', referenceNo: depositNo },
+      },
+    });
   }
 
   private async findCandidates(db: Db, companyId: number, branchUnitId: number, sources?: CreateBankDepositDto['sources']): Promise<Candidate[]> {
@@ -287,12 +422,22 @@ export class BankDepositService {
     const receiptMap = new Map<string, { transactionNo: string; documentDate: Date; partyNameSnapshot: string; currencyCode: string }>();
     for (const receipt of official) receiptMap.set(`OR:${receipt.id}`, receipt);
     for (const receipt of collection) receiptMap.set(`CR:${receipt.id}`, receipt);
+    const accountIds = [...new Set(headers.flatMap((header) => header.details.map((detail) => detail.accountId?.toString() ?? '')))].filter((id) =>
+      cashIds.has(id),
+    );
+    const accounts = await db.chartAccount.findMany({
+      where: { companyId, id: { in: accountIds.map(BigInt) } },
+      select: { id: true, accountCode: true, accountTitle: true },
+    });
+    const accountById = new Map(accounts.map((account) => [account.id.toString(), account]));
     return headers.flatMap((header): Candidate[] => {
       const key = `${header.referenceType}:${header.referenceId}`;
       const receipt = receiptMap.get(key);
       if (!receipt || occupied.has(key)) return [];
       const cashDebit = selectCashReceiptDebit(header.details, cashIds);
       if (!cashDebit) return [];
+      const sourceAccount = accountById.get(cashDebit.accountId.toString());
+      if (!sourceAccount) return [];
       return [
         {
           sourceType: header.referenceType as SourceType,
@@ -304,6 +449,8 @@ export class BankDepositService {
           exchangeRate: Number(header.exchangeRate),
           amount: cashDebit.amount,
           sourceAccountId: cashDebit.accountId.toString(),
+          sourceAccountCode: sourceAccount.accountCode,
+          sourceAccountTitle: sourceAccount.accountTitle,
         },
       ];
     });
@@ -387,6 +534,7 @@ export class BankDepositService {
       currencyCode: row.currencyCode,
       totalAmount: Number(row.totalAmount),
       remarks: row.remarks,
+      attachments: row.attachments,
       status: row.status,
       branchUnitId: row.branchUnitId,
       createdAt: row.createdAt.toISOString(),

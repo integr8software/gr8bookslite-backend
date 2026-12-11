@@ -8,6 +8,7 @@ import {
   BillingInvoiceStatus,
   BillingStatementStatus,
   BillingStatus,
+  BankDepositStatus,
   CashAdvanceStatus,
   CashVoucherStatus,
   CollectionReceiptStatus,
@@ -65,6 +66,7 @@ import {
   assertFirstInvoiceForCollection,
 } from '../../sales/sales-flow-fifo';
 import { assertNotBackdated, isOfficialNumber } from '../../sales/sales-document-number-order';
+import { BankDepositService } from '../../cash-receipts/bank-deposit/bank-deposit.service';
 
 @Injectable()
 export class ApprovalManagementService {
@@ -81,6 +83,7 @@ export class ApprovalManagementService {
     @Optional() private readonly purchaseOrders?: PurchaseOrderService,
     @Optional() private readonly fundLifecycle?: FundLifecycleSyncService,
     @Optional() private readonly fundOpening?: FundOpeningService,
+    @Optional() private readonly bankDeposits?: BankDepositService,
   ) {}
 
   async findTransactionModules() {
@@ -815,6 +818,10 @@ export class ApprovalManagementService {
       });
 
       if (willComplete) {
+        if (context.header.referenceType === 'BD') {
+          if (!this.bankDeposits) throw new BadRequestException('Bank Deposit approval is unavailable.');
+          await this.bankDeposits.assertReadyForApproval(tx, companyId, context.header.referenceId);
+        }
         const invoiceNumberBefore =
           context.header.referenceType === 'SALE'
             ? (await tx.salesInvoice.findFirst({ where: { companyId, id: context.header.referenceId }, select: { transactionNo: true } }))?.transactionNo
@@ -3178,6 +3185,12 @@ export class ApprovalManagementService {
     if (result.count === 0) {
       throw new NotFoundException('Source transaction not found.');
     }
+    if (header.referenceType === 'BD') {
+      await (client as Prisma.TransactionClient).bankDepositItem.updateMany({
+        where: { bankDepositId: header.referenceId, companyId: header.companyId, releasedAt: null },
+        data: { releasedAt: now },
+      });
+    }
 
     const journalHeaderId =
       header.isJournalEntryBacked !== false
@@ -3384,6 +3397,8 @@ function getApprovalAuditTarget(referenceType: string): { entityType: string; mo
       return { entityType: 'Official Receipt', module: 'Official Receipt' };
     case CollectionReceiptReferenceType:
       return { entityType: 'Collection Receipt', module: 'Collection Receipt' };
+    case 'BD':
+      return { entityType: 'Bank Deposit', module: 'Bank Deposit' };
     case 'PVR':
       return { entityType: 'Provisional Receipt', module: 'Provisional Receipt' };
     case PurchaseRequestReferenceType:
@@ -3503,6 +3518,7 @@ const SupportedApprovalSourceScopes = [
   'SALE',
   'OR',
   'CR',
+  'BD',
   'AR',
   'PVR',
   'BI',
@@ -3564,6 +3580,7 @@ const ApprovalTransactionInclude = {
 
 type ApprovalManagementPrismaClient = {
   accountsPayableVoucher: QueryableSourceDelegate;
+  bankDeposit: QueryableSourceDelegate;
   acknowledgementReceipt: SourceDelegate & { findFirst: (args: Record<string, unknown>) => Promise<Record<string, unknown> | null> };
   advancesToSupplier: QueryableSourceDelegate;
   approvalRule: {
@@ -4274,6 +4291,8 @@ function getReturnedSourceTransactionData(referenceType: string, userId: number,
       return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, ...clearedPosting, status: OfficialReceiptStatus.DRAFT };
     case 'CR':
       return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, ...clearedPosting, status: CollectionReceiptStatus.DRAFT };
+    case 'BD':
+      return { ...updatedBy, ...clearedPosting, status: BankDepositStatus.DRAFT };
     case 'AR':
       return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, ...clearedPosting, status: AcknowledgementReceiptStatus.DRAFT };
     case 'PVR':
@@ -4335,6 +4354,8 @@ function getPostedSourceStatus(referenceType: string) {
       return OfficialReceiptStatus.POSTED;
     case 'CR':
       return CollectionReceiptStatus.POSTED;
+    case 'BD':
+      return BankDepositStatus.POSTED;
     case 'AR':
       return AcknowledgementReceiptStatus.POSTED;
     case 'PVR':
@@ -4396,6 +4417,8 @@ function getDisapprovedSourceStatus(referenceType: string) {
       return OfficialReceiptStatus.DISAPPROVED;
     case 'CR':
       return CollectionReceiptStatus.DISAPPROVED;
+    case 'BD':
+      return BankDepositStatus.DISAPPROVED;
     case 'AR':
       return AcknowledgementReceiptStatus.DISAPPROVED;
     case 'PVR':
@@ -4605,6 +4628,11 @@ async function updateSourceTransaction(db: ApprovalManagementPrismaClient, heade
           companyId: header.companyId,
           id: header.referenceId,
         },
+        data,
+      });
+    case 'BD':
+      return db.bankDeposit.updateMany({
+        where: { companyId: header.companyId, id: header.referenceId, status: BankDepositStatus.FOR_APPROVAL },
         data,
       });
     case 'DV':
