@@ -1,7 +1,12 @@
 import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { ChartAccountStatus } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
-import { assertBankCheckNumbersAvailable, assertVoucherBankCheckNumbersAvailable, BankAccountsService } from './bank-accounts.service';
+import {
+  assertBankCheckNumbersAvailable,
+  assertVoucherBankCheckNumbersAvailable,
+  findUsedBankCheckNumbers,
+  BankAccountsService,
+} from './bank-accounts.service';
 import { BankAccountsSupportService } from './services/bank-accounts-support.service';
 
 describe('BankAccountsService bank options', () => {
@@ -306,5 +311,60 @@ describe('BankAccountsSupportService exchange rate', () => {
 
   it('requires a rate above 0 for a foreign currency', async () => {
     await expect(support.resolveExchangeRates(11, [{ currencyCode: 'USD' }])).rejects.toThrow('Exchange rate is required for a foreign currency bank account.');
+  });
+});
+
+describe('used bank check numbers', () => {
+  function createDb() {
+    return {
+      bankAccount: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: 5n, coa: { id: 10n, accountCode: '1010000001' } },
+          { id: 6n, coa: { id: 11n, accountCode: '1010000002' } },
+        ]),
+      },
+      collectionReceipt: { findMany: jest.fn().mockResolvedValue([]) },
+      acknowledgementReceipt: { findMany: jest.fn().mockResolvedValue([]) },
+      officialReceipt: { findMany: jest.fn().mockResolvedValue([]) },
+      provisionalReceipt: { findMany: jest.fn().mockResolvedValue([]) },
+      cashVoucher: { findMany: jest.fn().mockResolvedValue([]) },
+      disbursementVoucher: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+  }
+
+  it('collects issued checks from Cash and Disbursement Vouchers of every branch, per bank', async () => {
+    const db = createDb();
+    db.cashVoucher.findMany.mockResolvedValue([{ creditAccountId: 10n, details: [{ checkNo: '000101' }] }]);
+    db.disbursementVoucher.findMany.mockResolvedValue([
+      { paymentDetails: { bankAccountCode: '1010000001', checkNo: '000102' }, details: [{ checkNo: '000103' }] },
+      { paymentDetails: { bankAccountCode: '1010000002', checkNo: '000500' }, details: [] },
+    ]);
+
+    const result = await findUsedBankCheckNumbers(db as never, { companyId: 11, side: 'ISSUED' });
+
+    expect(result).toEqual([
+      { bankId: '5', accountCode: '1010000001', checkNumbers: ['101', '102', '103'] },
+      { bankId: '6', accountCode: '1010000002', checkNumbers: ['500'] },
+    ]);
+    // No branch filter: a check issued from another branch is still used for the bank.
+    expect(db.disbursementVoucher.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.not.objectContaining({ branchUnitId: expect.anything() }) }),
+    );
+    expect(db.officialReceipt.findMany).not.toHaveBeenCalled();
+  });
+
+  it('collects received checks from all four receipt types, per deposit bank', async () => {
+    const db = createDb();
+    db.officialReceipt.findMany.mockResolvedValue([{ fromBankId: 5n, details: [{ checkNo: '000201' }] }]);
+    db.collectionReceipt.findMany.mockResolvedValue([{ fromBankId: 5n, details: [{ checkNo: 'A-1' }] }]);
+    db.provisionalReceipt.findMany.mockResolvedValue([{ fromBankId: 6n, details: [{ checkNo: '000202' }] }]);
+
+    const result = await findUsedBankCheckNumbers(db as never, { companyId: 11, side: 'RECEIVED' });
+
+    expect(result).toEqual([
+      { bankId: '5', accountCode: '1010000001', checkNumbers: ['a-1', '201'] },
+      { bankId: '6', accountCode: '1010000002', checkNumbers: ['202'] },
+    ]);
+    expect(db.disbursementVoucher.findMany).not.toHaveBeenCalled();
   });
 });
