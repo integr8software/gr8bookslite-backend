@@ -296,8 +296,8 @@ describe('CollectionReceiptService write permissions', () => {
 });
 
 describe('CollectionReceiptService save submission and audit', () => {
-  it.each([true, false])('submits with approval workflow = %s and synchronizes the journal and audit', async (hasWorkflow) => {
-    const target = hasWorkflow ? CollectionReceiptStatus.FOR_APPROVAL : CollectionReceiptStatus.POSTED;
+  it.each([true, false])('submits only with an approval workflow (workflow = %s) and synchronizes the journal and audit', async (hasWorkflow) => {
+    const target = CollectionReceiptStatus.FOR_APPROVAL;
     const current = {
       id: 18n,
       branchUnitId: 4,
@@ -353,11 +353,22 @@ describe('CollectionReceiptService save submission and audit', () => {
     };
     jest.spyOn(internals, 'attachJournalEntries').mockImplementation(async (rows) => rows);
     jest.spyOn(internals, 'mapReceiptsWithAuditUsers').mockImplementation(async (rows) => rows);
+    if (!hasWorkflow) {
+      // Nobody can approve it: it stays a draft with its temporary number and is never posted.
+      await expect(
+        service.updateStatus({ id: 2, companyId: 12, permissions: ['CR:update'] } as AuthUser, '18', { status: CollectionReceiptStatus.FOR_APPROVAL }),
+      ).rejects.toThrow('No active approval workflow');
+      expect(update).not.toHaveBeenCalled();
+      expect(updateMany).not.toHaveBeenCalled();
+      expect(createAuditLog).not.toHaveBeenCalled();
+      expect(reserveCopiedSettlement).not.toHaveBeenCalled();
+      return;
+    }
     const result = await service.updateStatus({ id: 2, companyId: 12, permissions: ['CR:update'] } as AuthUser, '18', {
       status: CollectionReceiptStatus.FOR_APPROVAL,
     });
     expect(result.receipt.status).toBe(target);
-    expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: hasWorkflow ? 'For Approval' : 'Posted' }) }));
+    expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'For Approval' }) }));
     expect(createAuditLog).toHaveBeenCalledWith({
       data: expect.objectContaining({
         actorUserId: 2,
@@ -368,12 +379,6 @@ describe('CollectionReceiptService save submission and audit', () => {
         metadata: expect.objectContaining({ status: target, module: 'Collection Receipt', referenceNo: 'CR-18' }),
       }),
     });
-    if (hasWorkflow) expect(reserveCopiedSettlement).not.toHaveBeenCalled();
-    else
-      expect(reserveCopiedSettlement).toHaveBeenCalledWith(
-        tx,
-        expect.anything(),
-        expect.objectContaining({ advanceId: 9n, documentType: 'CR', documentId: 18n, purpose: 'REFUND' }),
-      );
+    expect(reserveCopiedSettlement).not.toHaveBeenCalled();
   });
 });

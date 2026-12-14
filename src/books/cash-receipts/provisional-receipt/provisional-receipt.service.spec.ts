@@ -205,8 +205,15 @@ describe('ProvisionalReceiptService submission approval', () => {
     await expect(service.resolveSubmissionStatus(12, 'FOR_APPROVAL', 500)).resolves.toBe('FOR_APPROVAL');
   });
 
-  it('posts a submitted receipt directly when no approver is set up', async () => {
+  it('refuses to submit a receipt when no approver is set up, so it stays a draft', async () => {
     const service = serviceWithRules([]);
-    await expect(service.resolveSubmissionStatus(12, 'FOR_APPROVAL', 500)).resolves.toBe('POSTED');
+    await expect(service.resolveSubmissionStatus(12, 'FOR_APPROVAL', 500)).rejects.toThrow('No active approval workflow');
+  });
+});
+
+describe('ProvisionalReceiptService posting', () => {
+  it('does not allow the regular status endpoint to post a receipt awaiting approval', () => {
+    const service = new ProvisionalReceiptService({} as BooksPrismaService, {} as CoreLookupService, {} as ProvisionalReceiptAccountingService);
+    expect(() => service['ensureStatusTransitionAllowed']('FOR_APPROVAL', 'POSTED')).toThrow('Cannot move Provisional Receipt from FOR_APPROVAL to POSTED.');
   });
 });
