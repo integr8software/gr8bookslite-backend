@@ -54,6 +54,7 @@ export class ServiceQuotationService {
 
   async create(user: AuthUser, dto: SaveServiceQuotationDto) {
     const companyId = await this.getCompanyId(user);
+    this.assertLinesHaveService(dto);
     const branchUnitId = await this.resolveBranch(companyId, dto.branchUnitId);
     let quotation: Prisma.ServiceQuotationGetPayload<object>;
     try {
@@ -104,6 +105,7 @@ export class ServiceQuotationService {
     const quotationId = parsePositiveBigIntId(id);
     const existing = await this.findRecord(companyId, quotationId);
     if (existing.status === 'Approved') throw new ConflictException('An approved service quotation can no longer be edited.');
+    this.assertLinesHaveService(dto);
     const branchUnitId = await this.resolveBranch(companyId, dto.branchUnitId);
     const quotation = await this.prisma.$transaction(async (tx) => {
       const temporaryId =
@@ -170,6 +172,16 @@ export class ServiceQuotationService {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
     return companyId;
+  }
+
+  // A line with a rate must name its service; without one it cannot be invoiced or posted to a revenue account.
+  private assertLinesHaveService({ formValues }: SaveServiceQuotationDto) {
+    const lines = Array.isArray(formValues.lineEntries) ? (formValues.lineEntries as Array<Record<string, unknown> | null>) : [];
+    const text = (value: unknown) => (typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '');
+    const lineNumbers = lines.flatMap((line, index) =>
+      !text(line?.itemName) && !text(line?.itemNo) && Number(text(line?.amount).replace(/,/g, '')) > 0 ? [index + 1] : [],
+    );
+    if (lineNumbers.length > 0) throw new BadRequestException(`Select a service for line ${lineNumbers.join(', ')}.`);
   }
 
   private async resolveBranch(companyId: number, branchUnitId: number) {
