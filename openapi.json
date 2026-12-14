@@ -4210,6 +4210,33 @@
         "tags": [
           "Master Announcements"
         ]
+      },
+      "delete": {
+        "operationId": "MasterAnnouncementsController_remove_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Announcement deleted."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Permanently delete an announcement",
+        "tags": [
+          "Master Announcements"
+        ]
       }
     },
     "/api/v1/master/announcements/{id}/publish": {
@@ -37066,6 +37093,14 @@
           "isActive": {
             "type": "boolean"
           },
+          "isDefaultRole": {
+            "type": "boolean",
+            "description": "True when the role code matches a Super Admin default role."
+          },
+          "isDeactivatedBySuperAdmin": {
+            "type": "boolean",
+            "description": "True when the Super Admin deactivated the matching default role; the company cannot activate it."
+          },
           "permissions": {
             "type": "array",
             "items": {
@@ -37082,6 +37117,8 @@
           "scopeLevel",
           "isSystem",
           "isActive",
+          "isDefaultRole",
+          "isDeactivatedBySuperAdmin",
           "permissions"
         ]
       },
