@@ -10,17 +10,13 @@ describe('request-for-payment voucher rules', () => {
     expect(isCashPaymentType(undefined)).toBe(false);
   });
 
-  it('allows CV and DV when partial payments are on, whatever the payment method', () => {
-    expect(getAllowedVoucherTypes({ allowPartialPayments: true, paymentTypeClassification: PaymentTypeClassification.CASH })).toEqual(['CV', 'DV']);
-    expect(getAllowedVoucherTypes({ allowPartialPayments: true, paymentTypeClassification: PaymentTypeClassification.CHECK })).toEqual(['CV', 'DV']);
-  });
-
   it('allows CV and DV when no payment method is set', () => {
-    expect(getAllowedVoucherTypes({ allowPartialPayments: false, paymentTypeClassification: null })).toEqual(['CV', 'DV']);
+    expect(getAllowedVoucherTypes({ paymentTypeClassification: null })).toEqual(['CV', 'DV']);
+    expect(getAllowedVoucherTypes({ paymentTypeClassification: undefined })).toEqual(['CV', 'DV']);
   });
 
   it('allows only CV for a cash payment method', () => {
-    expect(getAllowedVoucherTypes({ allowPartialPayments: false, paymentTypeClassification: PaymentTypeClassification.CASH })).toEqual(['CV']);
+    expect(getAllowedVoucherTypes({ paymentTypeClassification: PaymentTypeClassification.CASH })).toEqual(['CV']);
   });
 
   it('allows only DV for any other payment method', () => {
@@ -30,7 +26,7 @@ describe('request-for-payment voucher rules', () => {
       PaymentTypeClassification.DIGITAL_WALLET,
       PaymentTypeClassification.DEBIT_MEMO,
     ]) {
-      expect(getAllowedVoucherTypes({ allowPartialPayments: false, paymentTypeClassification: classification })).toEqual(['DV']);
+      expect(getAllowedVoucherTypes({ paymentTypeClassification: classification })).toEqual(['DV']);
     }
   });
 });

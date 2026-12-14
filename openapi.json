@@ -63335,6 +63335,10 @@
             "type": "string",
             "nullable": true
           },
+          "customerPoNo": {
+            "type": "string",
+            "nullable": true
+          },
           "partyId": {
             "type": "string",
             "nullable": true
@@ -63854,6 +63858,12 @@
             "type": "boolean",
             "description": "Save and submit: the invoice becomes FOR_APPROVAL when an active SVI approval rule matches its amount. Omitted or false keeps it DRAFT."
           },
+          "customerPoNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120,
+            "description": "The customer's own purchase order number."
+          },
           "attachments": {
             "type": "array",
             "items": {
@@ -64060,6 +64070,12 @@
           "submitForApproval": {
             "type": "boolean",
             "description": "Save and submit: the invoice becomes FOR_APPROVAL when an active SVI approval rule matches its amount. Omitted or false keeps it DRAFT."
+          },
+          "customerPoNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120,
+            "description": "The customer's own purchase order number."
           },
           "attachments": {
             "type": "array",
@@ -83107,11 +83123,6 @@
             "type": "string",
             "description": "Classification of the Payment Type (CASH routes to a Cash Voucher)"
           },
-          "allowPartialPayments": {
-            "type": "boolean",
-            "description": "Several Cash and/or Disbursement Vouchers may pay the request",
-            "example": false
-          },
           "allowedVoucherTypes": {
             "type": "array",
             "items": {
@@ -83268,7 +83279,6 @@
           "dateNeeded",
           "partyCode",
           "partyName",
-          "allowPartialPayments",
           "allowedVoucherTypes",
           "reservedAmount",
           "paidAmount",
@@ -83492,9 +83502,6 @@
             ],
             "type": "string"
           },
-          "allowPartialPayments": {
-            "type": "boolean"
-          },
           "allowedVoucherTypes": {
             "type": "array",
             "items": {
@@ -83589,7 +83596,6 @@
           "dateNeeded",
           "partyCode",
           "partyName",
-          "allowPartialPayments",
           "allowedVoucherTypes",
           "currency",
           "exchangeRate",
@@ -83893,11 +83899,6 @@
             "maxLength": 500,
             "example": "Payment for approved purchase"
           },
-          "allowPartialPayments": {
-            "type": "boolean",
-            "description": "When true, several Cash and/or Disbursement Vouchers may pay the request until its balance is zero.",
-            "default": false
-          },
           "status": {
             "enum": [
               "DRAFT",
@@ -84044,11 +84045,6 @@
             "type": "string",
             "maxLength": 500,
             "example": "Payment for approved purchase"
-          },
-          "allowPartialPayments": {
-            "type": "boolean",
-            "description": "When true, several Cash and/or Disbursement Vouchers may pay the request until its balance is zero.",
-            "default": false
           },
           "status": {
             "enum": [

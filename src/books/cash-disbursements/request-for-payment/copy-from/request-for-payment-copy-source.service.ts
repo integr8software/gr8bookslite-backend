@@ -59,15 +59,6 @@ const CandidateInclude = {
   details: { orderBy: { lineNumber: 'asc' } },
 } satisfies Prisma.RequestForPaymentInclude;
 
-/**
- * Request for Payment as a payment source for Cash, Disbursement and Petty Cash Vouchers.
- * Balances follow the APV pattern (allocation rows, advisory lock, current voucher excluded):
- * - only APPROVED requests can be paid;
- * - CV/DV must be a voucher type the request allows (Payment Method + Allow Partial Payments);
- *   Petty Cash Vouchers are allowed whatever the type rule says;
- * - without Allow Partial Payments one voucher must pay every line in full;
- * - the request is CLOSED once posted vouchers pay it, and APPROVED again when they no longer do.
- */
 @Injectable()
 export class RequestForPaymentCopySourceService {
   private get prisma() {
@@ -105,7 +96,6 @@ export class RequestForPaymentCopySourceService {
           }
         : {}),
     };
-    // shortcut: voucher type, balance and partial rule are computed, so filtering and paging run in memory; move into SQL if approved RFPs grow large.
     const records = await this.prisma.requestForPayment.findMany({
       where,
       include: CandidateInclude,
@@ -119,14 +109,9 @@ export class RequestForPaymentCopySourceService {
     );
 
     const candidates = records.flatMap((record) => {
-      const allowedVoucherTypes = getAllowedVoucherTypes({
-        allowPartialPayments: record.allowPartialPayments,
-        paymentTypeClassification: record.paymentType?.classification ?? null,
-      });
+      const allowedVoucherTypes = getAllowedVoucherTypes({ paymentTypeClassification: record.paymentType?.classification ?? null });
       const balance = summarizeRequestForPaymentBalance(record.details, consumption);
       if (!allowedVoucherTypes.includes(query.voucherType) || balance.balanceAmount <= 0) return [];
-      // Without partial payments the request is offered only while no other voucher has taken any of it.
-      if (!record.allowPartialPayments && balance.reservedAmount > 0) return [];
       return [
         {
           id: record.id.toString(),
@@ -142,7 +127,6 @@ export class RequestForPaymentCopySourceService {
           paymentTypeId: record.paymentTypeId?.toString() ?? null,
           paymentTypeName: record.paymentTypeNameSnapshot,
           paymentTypeClassification: record.paymentType?.classification ?? null,
-          allowPartialPayments: record.allowPartialPayments,
           allowedVoucherTypes,
           bankId: record.bankId?.toString() ?? null,
           bankName: record.bankNameSnapshot,
@@ -253,10 +237,7 @@ export class RequestForPaymentCopySourceService {
         throw new BadRequestException(`Request for Payment ${request.transactionNo} must be Approved before it can be paid.`);
       }
       if (input.voucherType !== 'PCV') {
-        const allowed = getAllowedVoucherTypes({
-          allowPartialPayments: request.allowPartialPayments,
-          paymentTypeClassification: request.paymentType?.classification ?? null,
-        });
+        const allowed = getAllowedVoucherTypes({ paymentTypeClassification: request.paymentType?.classification ?? null });
         if (!allowed.includes(input.voucherType)) {
           throw new BadRequestException(
             `Request for Payment ${request.transactionNo} is paid by ${allowed.map((type) => VoucherNames[type]).join(' or ')}, not ${VoucherNames[input.voucherType]}.`,
@@ -282,19 +263,6 @@ export class RequestForPaymentCopySourceService {
         if (requested > available) {
           throw new BadRequestException(
             `Amount exceeds the remaining balance of Request for Payment ${request.transactionNo} line ${detail.lineNumber} (${available.toFixed(2)} left).`,
-          );
-        }
-      }
-      if (!request.allowPartialPayments) {
-        const paysEveryLineInFull =
-          balance.reservedAmount === 0 &&
-          request.details.every((detail) => {
-            const amount = roundMoney(Number(detail.netPayableAmount));
-            return amount <= 0 || roundMoney(requestedByLine.get(detail.id.toString()) ?? 0) === amount;
-          });
-        if (!paysEveryLineInFull) {
-          throw new BadRequestException(
-            `Request for Payment ${request.transactionNo} must be paid in full by one voucher. Turn on Allow Partial Payments to pay it in parts.`,
           );
         }
       }

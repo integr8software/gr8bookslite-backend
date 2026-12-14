@@ -130,9 +130,6 @@ export class RequestForPaymentVoucherCandidateDto {
   @ApiPropertyOptional({ enum: PaymentTypeClassification })
   paymentTypeClassification?: PaymentTypeClassification | null;
 
-  @ApiProperty()
-  allowPartialPayments: boolean;
-
   @ApiProperty({ type: [String], enum: ['CV', 'DV'] })
   allowedVoucherTypes: Array<'CV' | 'DV'>;
 
