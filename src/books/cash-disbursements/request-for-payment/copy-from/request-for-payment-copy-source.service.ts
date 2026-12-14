@@ -59,15 +59,6 @@ const CandidateInclude = {
   details: { orderBy: { lineNumber: 'asc' } },
 } satisfies Prisma.RequestForPaymentInclude;
 
-/**
- * Request for Payment as a payment source for Cash, Disbursement and Petty Cash Vouchers.
- * Balances follow the APV pattern (allocation rows, advisory lock, current voucher excluded):
- * - only APPROVED requests can be paid;
- * - CV/DV must be a voucher type the request's Payment Method allows;
- *   Petty Cash Vouchers are allowed whatever the type rule says;
- * - any number of vouchers may each pay part of a line until its balance is used up;
- * - the request is CLOSED once posted vouchers pay it, and APPROVED again when they no longer do.
- */
 @Injectable()
 export class RequestForPaymentCopySourceService {
   private get prisma() {
@@ -105,7 +96,6 @@ export class RequestForPaymentCopySourceService {
           }
         : {}),
     };
-    // shortcut: voucher type and balance are computed, so filtering and paging run in memory; move into SQL if approved RFPs grow large.
     const records = await this.prisma.requestForPayment.findMany({
       where,
       include: CandidateInclude,
