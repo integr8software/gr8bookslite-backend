@@ -207,6 +207,11 @@ export class WorkspaceUsersService {
       throw new BadRequestException("This account is suspended and can't be added.");
     }
 
+    // Login sends an account with no memberships to onboarding; adding one here would skip its unfinished setup.
+    if ((await this.prisma.membership.count({ where: { userId: target.id } })) === 0) {
+      throw new BadRequestException("This person hasn't finished setting up their Gr8Books account yet. Ask them to finish, or add them after.");
+    }
+
     const existingAccess = await this.prisma.membership.findFirst({
       where: { userId: target.id, companyId: { in: manageableCompanyIds }, status: { not: MembershipStatus.REMOVED } },
       select: { companyId: true },

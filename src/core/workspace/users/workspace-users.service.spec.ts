@@ -408,6 +408,19 @@ describe('WorkspaceUsersService', () => {
       expect(ctx.prisma.$transaction).not.toHaveBeenCalled();
     });
 
+    it('rejects an account that has not finished setting up before charging', async () => {
+      const ctx = createService();
+      arrangeAddExisting(ctx, buildTarget());
+      ctx.prisma.membership.count.mockResolvedValue(0);
+
+      await expect(ctx.service.addExisting(buildActor(), buildAddExistingDto())).rejects.toThrow(
+        new BadRequestException("This person hasn't finished setting up their Gr8Books account yet. Ask them to finish, or add them after."),
+      );
+      expect(ctx.prisma.membership.count).toHaveBeenCalledWith({ where: { userId: 60 } });
+      expect(ctx.billingService.requireAddOnPayment).not.toHaveBeenCalled();
+      expect(ctx.prisma.$transaction).not.toHaveBeenCalled();
+    });
+
     it('rejects an account that already has access in this workspace', async () => {
       const ctx = createService();
       arrangeAddExisting(ctx, buildTarget());
@@ -669,6 +682,7 @@ function createService() {
     membership: {
       findMany: jest.fn(),
       findFirst: jest.fn().mockResolvedValue(null),
+      count: jest.fn().mockResolvedValue(1),
     },
     user: {
       findUnique: jest.fn(),

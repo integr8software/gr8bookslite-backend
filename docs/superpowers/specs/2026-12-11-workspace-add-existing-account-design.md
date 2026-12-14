@@ -61,6 +61,9 @@ Unchanged, except the existing-email error now reads:
 2. Reject (400/409 with a clear message) when the account is:
    - the acting admin themselves;
    - a super admin (`systemRole !== STANDARD`);
+   - not finished setting up: no membership rows at all (login treats this as onboarding, e.g. an
+     unfinished `UserOnboardingDraft`) — "This person hasn't finished setting up their Gr8Books
+     account yet. Ask them to finish, or add them after." (User decision, 2026-12-14);
    - already holding a non-`REMOVED` membership in any company of this workspace
      ("This person already has access in this workspace. Edit them instead.").
 3. Charge the additional-user add-on per company exactly as `create` does today
