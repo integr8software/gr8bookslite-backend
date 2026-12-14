@@ -9,6 +9,7 @@ export function mapServiceInvoice(invoice: ServiceInvoiceWithDetails, userNames:
     dueDate: toDateValue(invoice.dueDate),
     invoiceNo: invoice.invoiceNo ?? null,
     referenceNo: invoice.referenceNo ?? null,
+    customerPoNo: invoice.customerPoNo ?? null,
     partyId: invoice.partyId?.toString() ?? null,
     customerCode: invoice.partyCodeSnapshot,
     customerName: invoice.partyNameSnapshot,

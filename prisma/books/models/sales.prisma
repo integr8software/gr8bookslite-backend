@@ -10,6 +10,7 @@ model ServiceInvoice {
   dueDate                                                     DateTime                   @map("due_date") @db.Date
   invoiceNo                                                   String?                    @map("invoice_no") @db.VarChar(120)
   referenceNo                                                 String?                    @map("reference_no") @db.VarChar(120)
+  customerPoNo                                                String?                    @map("customer_po_no") @db.VarChar(120)
   partyCodeSnapshot                                           String                     @map("party_code_snapshot") @db.VarChar(80)
   partyNameSnapshot                                           String                     @map("party_name_snapshot") @db.VarChar(255)
   billToNameSnapshot                                          String?                    @map("bill_to_name_snapshot") @db.VarChar(255)
