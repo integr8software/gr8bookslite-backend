@@ -22,5 +22,7 @@ export interface BranchRoleResponse {
   scopeLevel: string;
   isSystem: boolean;
   isActive: boolean;
+  isDefaultRole: boolean;
+  isDeactivatedBySuperAdmin: boolean;
   permissions: BranchRolePermissionResponse[];
 }

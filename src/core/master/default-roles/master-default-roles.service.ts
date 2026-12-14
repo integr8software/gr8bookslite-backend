@@ -241,8 +241,9 @@ export class MasterDefaultRolesService {
       data,
     });
 
-    // Edits always sync so existing company roles never drift from the master definition.
-    await this.propagateRole(id);
+    if (dto.syncToCompanies) {
+      await this.propagateRole(id);
+    }
 
     return this.getDefaultRole(id);
   }

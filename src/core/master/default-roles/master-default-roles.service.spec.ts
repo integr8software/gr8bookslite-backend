@@ -109,7 +109,7 @@ describe('MasterDefaultRolesService', () => {
   });
 
   it.each([
-    ['updateDefaultRole', (svc: MasterDefaultRolesService) => svc.updateDefaultRole(3, { name: 'Clerk', syncToCompanies: false })],
+    ['updateDefaultRole', (svc: MasterDefaultRolesService) => svc.updateDefaultRole(3, { name: 'Clerk', syncToCompanies: true })],
     ['updateStatus', (svc: MasterDefaultRolesService) => svc.updateStatus(3, { isActive: false })],
   ])('%s always syncs the role to companies', async (_name, act) => {
     prisma.masterDefaultRole.findUnique.mockResolvedValue({ id: 3 });
@@ -132,5 +132,15 @@ describe('MasterDefaultRolesService', () => {
       data: { isActive: false },
     });
     expect(prisma.masterDefaultRole.delete).toHaveBeenCalledWith({ where: { id: 4 } });
+  });
+
+  it('does not sync an edited role unless asked to', async () => {
+    prisma.masterDefaultRole.findUnique.mockResolvedValue({ id: 3 });
+    const propagate = jest.spyOn(service, 'propagateRole').mockResolvedValue({} as never);
+    jest.spyOn(service, 'getDefaultRole').mockResolvedValue({} as never);
+
+    await service.updateDefaultRole(3, { name: 'Clerk', syncToCompanies: false });
+
+    expect(propagate).not.toHaveBeenCalled();
   });
 });
