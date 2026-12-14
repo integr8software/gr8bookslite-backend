@@ -1,5 +1,5 @@
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { ChartAccountLevel, ChartAccountStatus, Prisma } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { MaintenanceTransactionOptions } from '../../../common/constants/transaction.constant';
@@ -18,12 +18,17 @@ import type { ChartAccountPayload, ChartAccountResponse, ChartAccountTreePayload
 import { assertCanCreateAccountLevel, generateNextAccountCodeFromSiblings, replaceChartAccountCodePrefix } from './utils/chart-account-code.util';
 import { toAccountGroupJson } from './utils/system-account-groups.util';
 
-import { getActiveCompanyId } from '../../../common/utils/module-access.util';
-import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
-import { ensureModuleAction } from '../../../common/utils/module-permissions.util';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { canAccessModuleAction, ensureModuleAction } from '../../../common/utils/module-permissions.util';
+import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
 
 const ChartOfAccountsModuleCode = 'COA';
+// Read endpoints other module pages call too; each needs Chart of Accounts view or view on one of these modules.
+const ChartAccountTreeReaderModuleCodes = [ChartOfAccountsModuleCode, 'CV', 'DV'] as const;
+const ChartAccountNextCodeReaderModuleCodes = [ChartOfAccountsModuleCode, 'SM'] as const;
+const ChartAccountViewForbiddenMessage = 'You do not have permission to view the chart of accounts.';
+
 @Injectable()
 export class ChartOfAccountsService {
   private get prisma() {
@@ -38,6 +43,7 @@ export class ChartOfAccountsService {
   async findAll(user: AuthUser, query: GetChartAccountListQueryDto) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
+    this.assertCanViewChartAccounts(user, companyId, [ChartOfAccountsModuleCode]);
     const parentAccountId = parseOptionalPositiveBigIntIdOrUndefined(query.parentAccountId, 'parentAccountId');
     const search = query.search?.trim();
 
@@ -111,6 +117,7 @@ export class ChartOfAccountsService {
   async findTree(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
+    this.assertCanViewChartAccounts(user, companyId, ChartAccountTreeReaderModuleCodes);
     const accounts = await this.prisma.chartAccount.findMany({
       where: {
         companyId,
@@ -127,6 +134,7 @@ export class ChartOfAccountsService {
   async findOne(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
+    this.assertCanViewChartAccounts(user, companyId, [ChartOfAccountsModuleCode]);
     const account = await this.findAccountOrThrow(companyId, parsePositiveBigIntId(id));
 
     return {
@@ -137,6 +145,7 @@ export class ChartOfAccountsService {
   async findNextCode(user: AuthUser, query: GetNextChartAccountCodeQueryDto) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
+    this.assertCanViewChartAccounts(user, companyId, ChartAccountNextCodeReaderModuleCodes);
     const parentAccountId = parseOptionalPositiveBigIntIdOrUndefined(query.parentAccountId, 'parentAccountId');
     const parentAccount = parentAccountId ? await this.findActiveParentAccount(companyId, parentAccountId) : null;
 
@@ -151,6 +160,15 @@ export class ChartOfAccountsService {
     return {
       accountCode,
     };
+  }
+
+  /** Company Admins and Super Admins pass; other members need the view permission of one of the given modules. */
+  private assertCanViewChartAccounts(user: AuthUser, companyId: number, moduleCodes: readonly string[]) {
+    if (moduleCodes.some((moduleCode) => canAccessModuleAction(user, companyId, moduleCode, PermissionAction.VIEW))) {
+      return;
+    }
+
+    throw new ForbiddenException(ChartAccountViewForbiddenMessage);
   }
 
   async create(user: AuthUser, dto: CreateChartAccountDto) {

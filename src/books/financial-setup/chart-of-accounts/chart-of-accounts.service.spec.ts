@@ -1,5 +1,8 @@
 import { booksPersistence } from '../../../../test/helpers/books-persistence';
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
+import { MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
+import { AppRole } from '../../../common/enums/app-role.enum';
+import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { ChartOfAccountsService } from './chart-of-accounts.service';
 
 describe('ChartOfAccountsService account title ownership', () => {
@@ -178,6 +181,57 @@ describe('ChartOfAccountsService update and status', () => {
     await service.updateStatus(user, '200', { status: 'ACTIVE' } as never);
 
     expect(prisma.chartAccount.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('ChartOfAccountsService module permission on reads', () => {
+  function createService() {
+    const prisma = {
+      chartAccount: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+    };
+    const service = new ChartOfAccountsService(...booksPersistence(prisma));
+    jest.spyOn(service['core'], 'assertCompanyAccess').mockResolvedValue(undefined);
+
+    return { prisma, service };
+  }
+
+  function companyUser(permissions: string[], membershipRole: MembershipRole = MembershipRole.USER): AuthUser {
+    return {
+      id: 7,
+      companyId: 11,
+      role: AppRole.USER,
+      membershipRole,
+      membershipStatus: MembershipStatus.ACTIVE,
+      permissions,
+    } as AuthUser;
+  }
+
+  it('rejects the tree for a member without any reader module permission', async () => {
+    const { prisma, service } = createService();
+
+    await expect(service.findTree(companyUser([]))).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.chartAccount.findMany).not.toHaveBeenCalled();
+  });
+
+  it('allows the tree with Chart of Accounts view or a voucher module view', async () => {
+    const { service } = createService();
+
+    await expect(service.findTree(companyUser(['COA:view']))).resolves.toEqual({ accounts: [] });
+    await expect(service.findTree(companyUser(['DV:view']))).resolves.toEqual({ accounts: [] });
+  });
+
+  it('does not let a voucher permission read the account list', async () => {
+    const { service } = createService();
+
+    await expect(service.findAll(companyUser(['CV:view']), {})).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('allows company admins without explicit module permissions', async () => {
+    const { service } = createService();
+
+    await expect(service.findTree(companyUser([], MembershipRole.ADMIN))).resolves.toEqual({ accounts: [] });
   });
 });
 
