@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ChartAccountStatus, ChartAccountType, AccountNature, DefaultAccountTemplateType, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
+import { ChartAccountStatus, ChartAccountType, AccountNature, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
 
 export class GeneratedCollectionTypeResponseDto {
   @ApiProperty({ enum: ['EXPENSE', 'REVENUE'] })
@@ -34,8 +34,8 @@ export class CollectionTypeResponseDto {
   @ApiProperty()
   companyId!: number;
 
-  @ApiProperty({ enum: DefaultAccountTemplateType })
-  type!: DefaultAccountTemplateType;
+  @ApiProperty({ enum: ['COLLECTION'] })
+  type!: 'COLLECTION';
 
   @ApiProperty()
   defaultAccountName!: string;
@@ -148,8 +148,8 @@ export class CollectionTypeOptionResponseDto {
   @ApiProperty()
   id!: string;
 
-  @ApiProperty({ enum: [...Object.values(DefaultAccountTemplateType), 'SERVICE'] })
-  type!: DefaultAccountTemplateType | 'SERVICE';
+  @ApiProperty({ enum: ['EXPENSE', 'COLLECTION', 'SERVICE'] })
+  type!: 'EXPENSE' | 'COLLECTION' | 'SERVICE';
 
   @ApiProperty()
   defaultAccountName!: string;

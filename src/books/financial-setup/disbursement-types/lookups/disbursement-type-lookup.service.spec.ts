@@ -1,5 +1,5 @@
 import { booksPersistence } from '../../../../../test/helpers/books-persistence';
-import { AccountNature, ChartAccountStatus, ChartAccountType, DefaultAccountTemplateType } from '#gr8neo/prisma/books';
+import { AccountNature, ChartAccountStatus, ChartAccountType } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../../common/enums/app-role.enum';
 import { DisbursementTypeLookupService } from './disbursement-type-lookup.service';
 
@@ -8,10 +8,10 @@ describe('DisbursementTypeLookupService', () => {
 
   it('returns expense options with backend-owned chart account details', async () => {
     const prisma = createPrismaMock();
-    prisma.defaultAccount.findMany.mockResolvedValue([
+    prisma.disbursementType.findMany.mockResolvedValue([
       {
         id: 9n,
-        type: DefaultAccountTemplateType.EXPENSE,
+        type: 'EXPENSE' as const,
         name: 'Office Supplies',
         description: 'Default office expense',
         status: ChartAccountStatus.ACTIVE,
@@ -22,18 +22,16 @@ describe('DisbursementTypeLookupService', () => {
           accountType: ChartAccountType.EXPENSE,
           accountNature: AccountNature.DEBIT,
         },
-        revenueCoa: null,
       },
     ]);
 
     const result = await new DisbursementTypeLookupService(...booksPersistence(prisma)).findExpenseOptionsForCompanyUser(user, { search: ' office ' });
 
-    expect(prisma.defaultAccount.findMany).toHaveBeenCalledWith(
+    expect(prisma.disbursementType.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
           companyId: 11,
           deletedAt: null,
-          type: DefaultAccountTemplateType.EXPENSE,
           status: ChartAccountStatus.ACTIVE,
           OR: expect.arrayContaining([{ name: { contains: 'office', mode: 'insensitive' } }]),
         }),
@@ -42,7 +40,7 @@ describe('DisbursementTypeLookupService', () => {
     expect(result.options).toEqual([
       {
         id: '9',
-        type: DefaultAccountTemplateType.EXPENSE,
+        type: 'EXPENSE' as const,
         defaultAccountName: 'Office Supplies',
         description: 'Default office expense',
         status: ChartAccountStatus.ACTIVE,
@@ -58,7 +56,7 @@ describe('DisbursementTypeLookupService', () => {
 
 function createPrismaMock() {
   return {
-    defaultAccount: {
+    disbursementType: {
       findMany: jest.fn(),
     },
     chartAccount: {

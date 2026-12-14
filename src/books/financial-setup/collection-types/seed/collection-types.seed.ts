@@ -1,5 +1,5 @@
 import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
-import { ChartAccountStatus, DefaultAccountTemplateType, Prisma } from '#gr8neo/prisma/books';
+import { ChartAccountStatus, Prisma } from '#gr8neo/prisma/books';
 
 import { StandardCollectionTypeTemplates } from './collection-type-defaults.seed';
 
@@ -39,31 +39,27 @@ export async function seedCompanyCollectionTypes(tx: BooksSeedTransaction, compa
 
     const defaultAccountUpsertArgs2 = {
       where: {
-        companyId_type_name: {
+        companyId_name: {
           companyId,
-          type: DefaultAccountTemplateType.COLLECTION,
           name: template.name,
         },
       },
       update: {
         description: template.name,
         status: templateStatus,
-        expenseCoaId: null,
         revenueCoaId: revenueAccount.id,
         deletedAt: templateDeletedAt,
       },
       create: {
         companyId,
-        type: DefaultAccountTemplateType.COLLECTION,
         name: template.name,
         description: template.name,
         status: templateStatus,
-        expenseCoaId: null,
         revenueCoaId: revenueAccount.id,
         deletedAt: templateDeletedAt,
       },
-    } satisfies Prisma.DefaultAccountUpsertArgs;
-    const upsertDefaultAccount2 = tx.defaultAccount.upsert<typeof defaultAccountUpsertArgs2>;
+    } satisfies Prisma.CollectionTypeUpsertArgs;
+    const upsertDefaultAccount2 = tx.collectionType.upsert<typeof defaultAccountUpsertArgs2>;
     await upsertDefaultAccount2(defaultAccountUpsertArgs2);
   }
 }

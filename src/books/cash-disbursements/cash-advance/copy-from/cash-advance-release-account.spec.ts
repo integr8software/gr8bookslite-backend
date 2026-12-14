@@ -16,7 +16,7 @@ describe('Cash Advance saved release accounts', () => {
   const line = { referenceNo: 'CA:CA000001', cashAdvanceId: '10', accountId: '8', accountCode: '1130', lineNumber: 1 };
 
   it.each([CashVoucherService, DisbursementVoucherService])('%p resolves the saved account after maintenance changes', async (Service) => {
-    const tx = { cashAdvance: { findFirst: jest.fn().mockResolvedValue(source) }, defaultAccount: { findFirst: jest.fn() } };
+    const tx = { cashAdvance: { findFirst: jest.fn().mockResolvedValue(source) }, disbursementType: { findFirst: jest.fn() } };
     const resolvePostingAccount = jest.fn().mockResolvedValue({ id: 8n, accountCode: '1130' });
     const service = Object.assign(Object.create(Service.prototype), { resolvePostingAccount }) as {
       resolveVoucherReferences: (...args: unknown[]) => Promise<{ details: Array<{ account: { id: bigint } }> }>;
@@ -26,7 +26,7 @@ describe('Cash Advance saved release accounts', () => {
       const result = await service.resolveVoucherReferences(tx, 7, { details: [line] });
       expect(result.details[0].account.id).toBe(8n);
     }
-    expect(tx.defaultAccount.findFirst).not.toHaveBeenCalled();
+    expect(tx.disbursementType.findFirst).not.toHaveBeenCalled();
     expect(resolvePostingAccount).toHaveBeenCalledWith(tx, 7, expect.objectContaining({ accountId: '8', accountCode: '1130' }));
   });
 
@@ -38,7 +38,7 @@ describe('Cash Advance saved release accounts', () => {
         cashAdvance: {
           findFirst: jest.fn().mockResolvedValue({ ...source, disbursementTypeId: null, disbursementTypeSnapshot: null, disbursementType: null }),
         },
-        defaultAccount: { findFirst: jest.fn().mockResolvedValue(label) },
+        disbursementType: { findFirst: jest.fn().mockResolvedValue(label) },
       };
       const resolvePostingAccount = jest.fn().mockResolvedValue({ id: 8n, accountCode: '1130' });
       const service = Object.assign(Object.create(Service.prototype), { resolvePostingAccount }) as {
@@ -50,7 +50,7 @@ describe('Cash Advance saved release accounts', () => {
       expect(result.details[0].account.id).toBe(8n);
       expect(result.details[0].disbursementType).toBe(label);
       // A label on a Cash Advance line is not required to share the line's account.
-      expect(tx.defaultAccount.findFirst.mock.calls[0][0].where.OR).toBeUndefined();
+      expect(tx.disbursementType.findFirst.mock.calls[0][0].where.expenseCoa).toBeUndefined();
     },
   );
 

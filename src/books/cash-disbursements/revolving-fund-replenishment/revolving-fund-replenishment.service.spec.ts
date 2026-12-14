@@ -82,7 +82,7 @@ describe('RevolvingFundReplenishmentService', () => {
       expenseCoaId: 94n,
       expenseCoa: { accountCode: '5202', accountTitle: 'Office Supplies' },
     });
-    const tx = { defaultAccount: { findFirst }, revolvingFundReplenishmentDetail: { create } };
+    const tx = { disbursementType: { findFirst }, revolvingFundReplenishmentDetail: { create } };
     const writeService = new RevolvingFundReplenishmentService(
       { persistence: {} } as unknown as BooksPrismaService,
       dummyCore,
@@ -95,7 +95,7 @@ describe('RevolvingFundReplenishmentService', () => {
 
     await writeService.createDetails(tx, 7, null, 11n, [{ disbursementTypeId: '93', grossAmount: 100 }]);
 
-    expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 93n, companyId: 7, type: 'EXPENSE', deletedAt: null } }));
+    expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 93n, companyId: 7, deletedAt: null } }));
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({

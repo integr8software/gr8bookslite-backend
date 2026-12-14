@@ -1,6 +1,6 @@
 import { booksPersistence } from '../../../../../test/helpers/books-persistence';
 import { ForbiddenException } from '@nestjs/common';
-import { ChartAccountStatus, DefaultAccountTemplateType, TaxStatus } from '#gr8neo/prisma/books';
+import { ChartAccountStatus, TaxStatus } from '#gr8neo/prisma/books';
 import { MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import { AppRole } from '../../../../common/enums/app-role.enum';
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
@@ -20,7 +20,10 @@ describe('JournalVoucherLookupService', () => {
     serviceMaintenance: {
       findMany: jest.fn(),
     },
-    defaultAccount: {
+    disbursementType: {
+      findMany: jest.fn(),
+    },
+    collectionType: {
       findMany: jest.fn(),
     },
     tax: {
@@ -150,29 +153,11 @@ describe('JournalVoucherLookupService', () => {
         },
       ]);
 
-      (prisma.defaultAccount.findMany as jest.Mock).mockResolvedValue([
-        {
-          id: 301,
-          name: 'Customer Collections',
-          type: DefaultAccountTemplateType.COLLECTION,
-          revenueCoa: {
-            id: 401,
-            accountCode: '10200',
-            accountTitle: 'Accounts Receivable',
-          },
-          expenseCoa: null,
-        },
-        {
-          id: 302,
-          name: 'Office Supplies Expense',
-          type: DefaultAccountTemplateType.EXPENSE,
-          revenueCoa: null,
-          expenseCoa: {
-            id: 501,
-            accountCode: '60100',
-            accountTitle: 'Office Supplies',
-          },
-        },
+      (prisma.collectionType.findMany as jest.Mock).mockResolvedValue([
+        { id: 301, name: 'Customer Collections', revenueCoa: { id: 401, accountCode: '10200', accountTitle: 'Accounts Receivable' } },
+      ]);
+      (prisma.disbursementType.findMany as jest.Mock).mockResolvedValue([
+        { id: 301, name: 'Office Supplies Expense', expenseCoa: { id: 501, accountCode: '60100', accountTitle: 'Office Supplies' } },
       ]);
 
       const result = await service.findMaintenanceTypes(user);
@@ -189,19 +174,19 @@ describe('JournalVoucherLookupService', () => {
           },
           {
             id: '301',
-            source: 'COLLECTION',
-            name: 'Customer Collections',
-            accountId: '401',
-            accountCode: '10200',
-            accountTitle: 'Accounts Receivable',
-          },
-          {
-            id: '302',
             source: 'DISBURSEMENT',
             name: 'Office Supplies Expense',
             accountId: '501',
             accountCode: '60100',
             accountTitle: 'Office Supplies',
+          },
+          {
+            id: '301',
+            source: 'COLLECTION',
+            name: 'Customer Collections',
+            accountId: '401',
+            accountCode: '10200',
+            accountTitle: 'Accounts Receivable',
           },
         ],
       });
@@ -222,24 +207,15 @@ describe('JournalVoucherLookupService', () => {
         orderBy: [{ serviceName: 'asc' }, { id: 'asc' }],
       });
 
-      expect(prisma.defaultAccount.findMany).toHaveBeenCalledWith({
-        where: {
-          companyId: 5,
-          deletedAt: null,
-          status: ChartAccountStatus.ACTIVE,
-          OR: [
-            { type: DefaultAccountTemplateType.COLLECTION, revenueCoa: { status: ChartAccountStatus.ACTIVE } },
-            { type: DefaultAccountTemplateType.EXPENSE, expenseCoa: { status: ChartAccountStatus.ACTIVE } },
-          ],
-        },
-        select: {
-          id: true,
-          name: true,
-          type: true,
-          revenueCoa: { select: { id: true, accountCode: true, accountTitle: true } },
-          expenseCoa: { select: { id: true, accountCode: true, accountTitle: true } },
-        },
-        orderBy: [{ type: 'asc' }, { name: 'asc' }, { id: 'asc' }],
+      expect(prisma.disbursementType.findMany).toHaveBeenCalledWith({
+        where: { companyId: 5, deletedAt: null, status: ChartAccountStatus.ACTIVE, expenseCoa: { status: ChartAccountStatus.ACTIVE } },
+        select: { id: true, name: true, expenseCoa: { select: { id: true, accountCode: true, accountTitle: true } } },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      });
+      expect(prisma.collectionType.findMany).toHaveBeenCalledWith({
+        where: { companyId: 5, deletedAt: null, status: ChartAccountStatus.ACTIVE, revenueCoa: { status: ChartAccountStatus.ACTIVE } },
+        select: { id: true, name: true, revenueCoa: { select: { id: true, accountCode: true, accountTitle: true } } },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
       });
     });
 
@@ -251,7 +227,8 @@ describe('JournalVoucherLookupService', () => {
       });
 
       (prisma.serviceMaintenance.findMany as jest.Mock).mockResolvedValue([]);
-      (prisma.defaultAccount.findMany as jest.Mock).mockResolvedValue([]);
+      (prisma.disbursementType.findMany as jest.Mock).mockResolvedValue([]);
+      (prisma.collectionType.findMany as jest.Mock).mockResolvedValue([]);
 
       const result = await service.findMaintenanceTypes(adminUser);
       expect(result).toEqual({ options: [] });

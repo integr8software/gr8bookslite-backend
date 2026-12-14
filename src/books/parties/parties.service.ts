@@ -1,14 +1,6 @@
 import { CoreLookupService } from '../../core/access/core-lookup.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import {
-  ChartAccountStatus,
-  DefaultAccountTemplateType,
-  PartyClassification,
-  PartyStatus,
-  PartyType,
-  TransactionNumberInputMode,
-  Prisma,
-} from '#gr8neo/prisma/books';
+import { ChartAccountStatus, PartyClassification, PartyStatus, PartyType, TransactionNumberInputMode, Prisma } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../common/constants/pagination.constant';
 import { PermissionAction } from '../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../common/interfaces/auth-user.interface';
@@ -832,11 +824,10 @@ export class PartiesService {
       ? [dto.employeePayableAccount].filter((id): id is string => Boolean(id))
       : [];
     for (const id of new Set(employeeDisbursementTypeIds)) {
-      const disbursementType = await this.prisma.defaultAccount.findFirst({
+      const disbursementType = await this.prisma.disbursementType.findFirst({
         where: {
           id: parsePositiveBigIntId(id),
           companyId,
-          type: DefaultAccountTemplateType.EXPENSE,
           status: ChartAccountStatus.ACTIVE,
           deletedAt: null,
           expenseCoa: { companyId, status: ChartAccountStatus.ACTIVE, deletedAt: null, isPostingAccount: true },

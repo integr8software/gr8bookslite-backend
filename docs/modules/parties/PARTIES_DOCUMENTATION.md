@@ -19,7 +19,7 @@ What a `Party` row stores:
 - **Identity:** `partyCodeNo` (80), `classification` (`INDIVIDUAL` / `NON_INDIVIDUAL`), `partyTypes` (`PartyType[]`: `VENDOR`, `CUSTOMER`, `EMPLOYEE`, `MEMBER`), `status` (`ACTIVE` / `INACTIVE`) and `partyEntityTypeId`.
 - **Names:** `partyName` and `tradeName` for non-individuals. `firstName`, `middleName`, `lastName`, `suffixName` and `honorific` for individuals.
 - **Personal fields:** `gender`, `civilStatus`, `nationality` and `memberRegistrationDate`.
-- **Accounting:** `defaultReceivableAccountId`, `customerAdvanceAccountId`, `defaultPayableAccountId` and `vendorAdvanceAccountId`, each a link to `ChartAccount` (`Restrict`). `employeePayableDisbursementTypeId` is a link to a Disbursement Type (`DefaultAccount`, `Restrict`), not to a chart account. `purchaseType` is JSONB holding `Goods`, `Services` or `Assets`. `cashAdvanceLimit` is Decimal 18,2.
+- **Accounting:** `defaultReceivableAccountId`, `customerAdvanceAccountId`, `defaultPayableAccountId` and `vendorAdvanceAccountId`, each a link to `ChartAccount` (`Restrict`). `employeePayableDisbursementTypeId` is a link to a Disbursement Type (`DisbursementType`, `Restrict`), not to a chart account. `purchaseType` is JSONB holding `Goods`, `Services` or `Assets`. `cashAdvanceLimit` is Decimal 18,2.
 - **Defaults:** `termId`, `defaultResponsibilityCenterId`, `defaultPaymentTypeId` and `defaultBankAccountId` (each `SetNull`), plus free-text `defaultBank` and `defaultBankAccountNo`.
 - **Tax:** `tin` (20), `atcCode`, `defaultTaxTreatment` (`Gross Up`, `Inclusive` or `None`) and seven tax-default source keys:
   - purchase: Input VAT, EWT, FWT and WVAT;

@@ -1,6 +1,6 @@
 import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import { ForbiddenException, Injectable } from '@nestjs/common';
-import { ChartAccountStatus, DefaultAccountTemplateType, TaxStatus } from '#gr8neo/prisma/books';
+import { ChartAccountStatus, TaxStatus } from '#gr8neo/prisma/books';
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
 import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
@@ -76,7 +76,7 @@ export class JournalVoucherLookupService {
     }
 
     const accountSelect = { id: true, accountCode: true, accountTitle: true } as const;
-    const [services, defaults] = await Promise.all([
+    const [services, disbursementTypes, collectionTypes] = await Promise.all([
       this.prisma.serviceMaintenance.findMany({
         where: {
           companyId,
@@ -87,20 +87,25 @@ export class JournalVoucherLookupService {
         select: { id: true, serviceName: true, revenueCoa: { select: accountSelect }, expenseCoa: { select: accountSelect } },
         orderBy: [{ serviceName: 'asc' }, { id: 'asc' }],
       }),
-      this.prisma.defaultAccount.findMany({
-        where: {
-          companyId,
-          deletedAt: null,
-          status: ChartAccountStatus.ACTIVE,
-          OR: [
-            { type: DefaultAccountTemplateType.COLLECTION, revenueCoa: { status: ChartAccountStatus.ACTIVE } },
-            { type: DefaultAccountTemplateType.EXPENSE, expenseCoa: { status: ChartAccountStatus.ACTIVE } },
-          ],
-        },
-        select: { id: true, name: true, type: true, revenueCoa: { select: accountSelect }, expenseCoa: { select: accountSelect } },
-        orderBy: [{ type: 'asc' }, { name: 'asc' }, { id: 'asc' }],
+      this.prisma.disbursementType.findMany({
+        where: { companyId, deletedAt: null, status: ChartAccountStatus.ACTIVE, expenseCoa: { status: ChartAccountStatus.ACTIVE } },
+        select: { id: true, name: true, expenseCoa: { select: accountSelect } },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      }),
+      this.prisma.collectionType.findMany({
+        where: { companyId, deletedAt: null, status: ChartAccountStatus.ACTIVE, revenueCoa: { status: ChartAccountStatus.ACTIVE } },
+        select: { id: true, name: true, revenueCoa: { select: accountSelect } },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
       }),
     ]);
+    const option = (id: bigint, source: 'DISBURSEMENT' | 'COLLECTION', name: string, account: { id: bigint; accountCode: string; accountTitle: string }) => ({
+      id: id.toString(),
+      source,
+      name,
+      accountId: account.id.toString(),
+      accountCode: account.accountCode,
+      accountTitle: account.accountTitle,
+    });
 
     return {
       options: [
@@ -116,17 +121,8 @@ export class JournalVoucherLookupService {
             accountTitle: account.accountTitle,
           };
         }),
-        ...defaults.map((item) => {
-          const account = item.type === DefaultAccountTemplateType.COLLECTION ? item.revenueCoa : item.expenseCoa;
-          return {
-            id: item.id.toString(),
-            source: item.type === DefaultAccountTemplateType.COLLECTION ? ('COLLECTION' as const) : ('DISBURSEMENT' as const),
-            name: item.name,
-            accountId: account!.id.toString(),
-            accountCode: account!.accountCode,
-            accountTitle: account!.accountTitle,
-          };
-        }),
+        ...disbursementTypes.map((item) => option(item.id, 'DISBURSEMENT', item.name, item.expenseCoa!)),
+        ...collectionTypes.map((item) => option(item.id, 'COLLECTION', item.name, item.revenueCoa!)),
       ],
     };
   }

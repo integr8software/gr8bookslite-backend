@@ -1,11 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
-import { ChartAccountStatus, DefaultAccountTemplateType, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
+import { ChartAccountStatus, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
 
 export class CreateDisbursementTypeDto {
-  @ApiProperty({ enum: DefaultAccountTemplateType })
-  @IsEnum(DefaultAccountTemplateType)
-  type!: DefaultAccountTemplateType;
+  @ApiPropertyOptional({ enum: ['EXPENSE'] })
+  @IsOptional()
+  @IsIn(['EXPENSE'], { message: 'Disbursement type must be Expense.' })
+  type?: 'EXPENSE';
 
   @ApiProperty({ maxLength: 250 })
   @IsString()

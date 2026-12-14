@@ -8,10 +8,10 @@ The Books Prisma schema at `prisma/books/models/maintenance.prisma` defines the 
 
 | Record | Storage and constraints |
 | --- | --- |
-| `DefaultAccount` (`default_accounts`) | Shared template table. Disbursement Types are the rows with `type = EXPENSE`; `COLLECTION` and `FIXED_ASSET` rows belong to other modules. `companyId`, `type` and `name` are unique together (`default_accounts_company_type_name_key`). Stores `name` (250), `description` (500), `status` (`ACTIVE`/`INACTIVE`), `accountSetupMode` (`AUTO` default, or `EXISTING`), `expenseCoaId` (used here), `revenueCoaId`, `assetCoaId`, `accumulatedDepreciationCoaId` (each `onDelete: Restrict`), user and time audit fields, and `deletedAt`. |
-| Consumers | Detail lines of JV, PCV, RFP, CV, DV, RF, PCR, RFR, ATS and purchasing documents reference the type (`…DisbursementType` relations). `Party.employeePayableDisbursementType` selects the employee's payable account for Cash Advance reimbursement. Older `CashAdvance` rows keep a Disbursement Type snapshot; since 2026-11-23 the advance account comes from Cash Advance Type. |
+| `DisbursementType` (`disbursement_types`) | Own table since 2026-12-14 (migration `20261214120000_split_disbursement_collection_types`; before, Disbursement Types were the `type = EXPENSE` rows of the shared `default_accounts` table, which is dropped). `companyId` and `name` are unique together (`disbursement_types_company_name_key`). Stores `name` (250), `description` (500), `status` (`ACTIVE`/`INACTIVE`), `accountSetupMode` (`AUTO` default, or `EXISTING`), `expenseCoaId` (`onDelete: Restrict`), user and time audit fields, and `deletedAt`. The migration kept each row's id, so existing `disbursement_type_id` values stayed valid; references to former Collection or Fixed Asset rows were cleared (the snapshot name stays). Fixed Asset types were removed for now. |
+| Consumers | Detail lines of JV, PCV, RFP, CV, DV, RF, PCR, RFR, ATS and purchasing documents reference the type (`…DisbursementType` relations). `Party.employeePayableDisbursementType` selects the employee's payable account for Cash Advance reimbursement. Older `CashAdvance` rows keep a Disbursement Type snapshot; since 2026-11-23 the advance account comes from Cash Advance Type. CV and DV lines use the Journal Voucher option list but link only a Disbursement Type by id; a Collection Type or service picked there is checked by name and account and saved as the snapshot name only (2026-12-14). |
 
-JWT-protected version 1 API under `/financial-setup/disbursement-types`. Every route runs with the fixed context `{ moduleCode: 'DTM', type: EXPENSE }`, so a client cannot list or change other template types through it.
+JWT-protected version 1 API under `/financial-setup/disbursement-types`. Every route runs with the fixed context `{ moduleCode: 'DTM' }` and reads only `disbursement_types`. The API still carries `type: 'EXPENSE'` (optional on create and list, always `EXPENSE` in responses) so existing clients keep working.
 
 | Endpoint | Contract and owner |
 | --- | --- |
@@ -41,10 +41,10 @@ The create message includes the generated account: `Disbursement type created su
 ## Lifecycle and business rules
 
 - **Name.** Required after trim (`Disbursement Type Name is required.`). Unique per company and type, case-insensitive, among non-deleted rows (409 `Disbursement Type Name already exists.`). The database key also catches races.
-- **Type is fixed.** Only `EXPENSE` is supported (`Disbursement type must be Expense.`), and a type cannot change after creation (`Disbursement type cannot be changed.`).
+- **Type is fixed.** A sent `type` must be `EXPENSE` (`Disbursement type must be Expense.`). A `sortBy=type` sorts by name.
 - **Status.** Inactive types are excluded from `/options` unless `status` is passed. Historical documents keep their reference. Inactivating does not check whether open documents or Parties use the type.
 - **Expense sub-account.** `POST /expense-sub-accounts` needs a `parentAccountId` from the allowed expense parents (`Expense parent account must be an active Expenses group account.`), a level the parent can hold (COA level rules), and a title unique under that parent (`Expense Type Name already exists under the selected parent.`). It defaults to type Expense, nature Debit, group `Expenses`, non-posting. It returns `Expense sub account created successfully. Saved with Account Code - Account Title: …`.
-- **Statistics.** `totalDefaultAccounts`, `activeDefaultAccounts` and `inactiveDefaultAccounts` count every non-deleted `DefaultAccount` row of the company, all types. `expenseDefaultAccounts` and `collectionDefaultAccounts` count each type.
+- **Statistics.** `totalDefaultAccounts`, `activeDefaultAccounts` and `inactiveDefaultAccounts` count the company's non-deleted Disbursement Types. `expenseDefaultAccounts` equals the total and `collectionDefaultAccounts` is `0`; both remain for the existing response shape.
 - **Seeding.** `seed/disbursement-types.seed.ts` `seedCompanyDisbursementTypes` upserts the defaults in `seed/disbursement-type-defaults.seed.ts`, including `Employee Reimbursement Payable` (`EmployeeReimbursementPayableDisbursementTypeName`), `Advances To Employees`, `Advances To Suppliers`, payroll, utilities, office and travel types. The Chart of Accounts must be seeded first.
 
 ## Permissions and access

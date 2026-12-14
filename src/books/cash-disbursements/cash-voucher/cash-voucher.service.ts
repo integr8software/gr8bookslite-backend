@@ -24,7 +24,7 @@ import {
   PartyStatus,
   Prisma,
   ProjectMaintenance,
-  DefaultAccount,
+  DisbursementType,
   ResponsibilityCenter,
   ResponsibilityCenterStatus,
 } from '#gr8neo/prisma/books';
@@ -89,7 +89,7 @@ type ResolvedDetailLine = {
   input: CashVoucherDetailDto;
   party: PartyWithAddresses | null;
   responsibilityCenter: ResponsibilityCenter | null;
-  disbursementType: DefaultAccount | null;
+  disbursementType: DisbursementType | null;
 };
 
 type ResolvedJournalEntry = {
@@ -1480,21 +1480,24 @@ export class CashVoucherService {
         const disbursementType = keepsSavedType
           ? savedAdvance!.disbursementType
           : disbursementTypeId || disbursementTypeName
-            ? await tx.defaultAccount.findFirst({
+            ? await tx.disbursementType.findFirst({
                 where: {
                   companyId,
-                  type: { in: ['EXPENSE', 'COLLECTION'] },
                   deletedAt: null,
                   status: 'ACTIVE',
                   ...(disbursementTypeId ? { id: disbursementTypeId } : { name: disbursementTypeName! }),
-                  ...(isCashAdvanceLine
-                    ? {}
-                    : { OR: [{ expenseCoa: { accountCode: account?.accountCode } }, { revenueCoa: { accountCode: account?.accountCode } }] }),
+                  ...(isCashAdvanceLine ? {} : { expenseCoa: { accountCode: account?.accountCode } }),
                 },
               })
             : null;
-        const serviceType =
+        const collectionType =
           !isCashAdvanceLine && !disbursementType && !disbursementTypeId && disbursementTypeName
+            ? await tx.collectionType.findFirst({
+                where: { companyId, name: disbursementTypeName, deletedAt: null, status: 'ACTIVE', revenueCoa: { accountCode: account?.accountCode } },
+              })
+            : null;
+        const serviceType =
+          !isCashAdvanceLine && !disbursementType && !collectionType && !disbursementTypeId && disbursementTypeName
             ? await tx.serviceMaintenance.findFirst({
                 where: {
                   companyId,
@@ -1505,7 +1508,7 @@ export class CashVoucherService {
                 },
               })
             : null;
-        if ((line.disbursementTypeId || disbursementTypeName) && !disbursementType && !serviceType)
+        if ((line.disbursementTypeId || disbursementTypeName) && !disbursementType && !collectionType && !serviceType)
           throw new BadRequestException(`Detail line ${line.lineNumber} maintenance type was not found.`);
 
         details.push({

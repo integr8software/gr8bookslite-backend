@@ -262,10 +262,8 @@ model ChartAccount {
   partyCustomerAdvanceAccounts             Party[]                            @relation("PartyCustomerAdvanceAccount")
   partyDefaultPayableAccounts              Party[]                            @relation("PartyDefaultPayableAccount")
   partyVendorAdvanceAccounts               Party[]                            @relation("PartyVendorAdvanceAccount")
-  defaultExpenseAccounts                   DefaultAccount[]                   @relation("DefaultAccountExpenseCoa")
-  defaultRevenueAccounts                   DefaultAccount[]                   @relation("DefaultAccountRevenueCoa")
-  defaultAssetAccounts                     DefaultAccount[]                   @relation("DefaultAccountAssetCoa")
-  defaultAccumulatedDepreciationAccounts   DefaultAccount[]                   @relation("DefaultAccountAccumulatedDepreciationCoa")
+  disbursementTypes                        DisbursementType[]                 @relation("DisbursementTypeExpenseCoa")
+  collectionTypes                          CollectionType[]                   @relation("CollectionTypeRevenueCoa")
   serviceMaintenanceRevenueAccounts        ServiceMaintenance[]               @relation("ServiceMaintenanceRevenueCoa")
   serviceMaintenanceExpenseAccounts        ServiceMaintenance[]               @relation("ServiceMaintenanceExpenseCoa")
   itemCategoryInventoryAccounts            ItemCategory[]                     @relation("ItemCategoryInventoryAccount")
@@ -303,8 +301,8 @@ model ChartAccount {
   pettyCashReplenishmentExpenseDetails     PettyCashReplenishmentDetail[]     @relation("PettyCashReplenishmentDetailDisbursementAccount")
   revolvingFundReplenishmentExpenseDetails RevolvingFundReplenishmentDetail[] @relation("RevolvingFundReplenishmentDetailDisbursementAccount")
   funds                                    Fund[]                             @relation("FundAccount")
-  cashShortFunds                          Fund[]                             @relation("FundCashShortAccount")
-  cashOverFunds                           Fund[]                             @relation("FundCashOverAccount")
+  cashShortFunds                           Fund[]                             @relation("FundCashShortAccount")
+  cashOverFunds                            Fund[]                             @relation("FundCashOverAccount")
 
   @@unique([companyId, accountCode], map: "chart_accounts_company_account_code_key")
   @@index([parentAccountId], map: "chart_accounts_parent_account_id_idx")
@@ -330,28 +328,21 @@ model CompanyAccountMapping {
   @@map("company_account_mappings")
 }
 
-model DefaultAccount {
+model DisbursementType {
   id                                BigInt                             @id @default(autoincrement())
   companyId                         Int                                @map("company_id")
-  type                              DefaultAccountTemplateType
   name                              String                             @db.VarChar(250)
   description                       String?                            @db.VarChar(500)
   status                            ChartAccountStatus                 @default(ACTIVE)
   accountSetupMode                  ServiceAccountSetupMode            @default(AUTO) @map("account_setup_mode")
   expenseCoaId                      BigInt?                            @map("expense_coa_id")
-  revenueCoaId                      BigInt?                            @map("revenue_coa_id")
-  assetCoaId                        BigInt?                            @map("asset_coa_id")
-  accumulatedDepreciationCoaId      BigInt?                            @map("accumulated_depreciation_coa_id")
   createdByUserId                   Int?                               @map("created_by_user_id")
   updatedByUserId                   Int?                               @map("updated_by_user_id")
   createdAt                         DateTime                           @default(now()) @map("created_at")
   updatedAt                         DateTime?                          @map("updated_at")
   deletedAt                         DateTime?                          @map("deleted_at")
-  expenseCoa                        ChartAccount?                      @relation("DefaultAccountExpenseCoa", fields: [expenseCoaId], references: [id], onDelete: Restrict)
-  revenueCoa                        ChartAccount?                      @relation("DefaultAccountRevenueCoa", fields: [revenueCoaId], references: [id], onDelete: Restrict)
-  assetCoa                          ChartAccount?                      @relation("DefaultAccountAssetCoa", fields: [assetCoaId], references: [id], onDelete: Restrict)
-  accumulatedDepreciationCoa        ChartAccount?                      @relation("DefaultAccountAccumulatedDepreciationCoa", fields: [accumulatedDepreciationCoaId], references: [id], onDelete: Restrict)
-  journalVoucherDetails             JournalVoucherDetail[]
+  expenseCoa                        ChartAccount?                      @relation("DisbursementTypeExpenseCoa", fields: [expenseCoaId], references: [id], onDelete: Restrict)
+  journalVoucherDetails             JournalVoucherDetail[]             @relation("JournalVoucherDetailDisbursementType")
   pettyCashVoucherDetails           PettyCashVoucherDetail[]           @relation("PettyCashVoucherDetailDisbursementType")
   requestForPaymentDetails          RequestForPaymentDetail[]          @relation("RequestForPaymentDetailDisbursementType")
   cashVoucherDetails                CashVoucherDetail[]                @relation("CashVoucherDetailDisbursementType")
@@ -363,13 +354,32 @@ model DefaultAccount {
   advancesToSuppliers               AdvancesToSupplier[]               @relation("AdvanceToSupplierDisbursementType")
   employeePayableParties            Party[]                            @relation("PartyEmployeePayableDisbursementType")
 
-  @@unique([companyId, type, name], map: "default_accounts_company_type_name_key")
-  @@index([companyId, status], map: "default_accounts_company_status_idx")
-  @@index([expenseCoaId], map: "default_accounts_expense_coa_id_idx")
-  @@index([revenueCoaId], map: "default_accounts_revenue_coa_id_idx")
-  @@index([assetCoaId], map: "default_accounts_asset_coa_id_idx")
-  @@index([accumulatedDepreciationCoaId], map: "default_accounts_accumulated_depreciation_coa_id_idx")
-  @@map("default_accounts")
+  @@unique([companyId, name], map: "disbursement_types_company_name_key")
+  @@index([companyId, status], map: "disbursement_types_company_status_idx")
+  @@index([expenseCoaId], map: "disbursement_types_expense_coa_id_idx")
+  @@map("disbursement_types")
+}
+
+model CollectionType {
+  id                    BigInt                  @id @default(autoincrement())
+  companyId             Int                     @map("company_id")
+  name                  String                  @db.VarChar(250)
+  description           String?                 @db.VarChar(500)
+  status                ChartAccountStatus      @default(ACTIVE)
+  accountSetupMode      ServiceAccountSetupMode @default(AUTO) @map("account_setup_mode")
+  revenueCoaId          BigInt?                 @map("revenue_coa_id")
+  createdByUserId       Int?                    @map("created_by_user_id")
+  updatedByUserId       Int?                    @map("updated_by_user_id")
+  createdAt             DateTime                @default(now()) @map("created_at")
+  updatedAt             DateTime?               @map("updated_at")
+  deletedAt             DateTime?               @map("deleted_at")
+  revenueCoa            ChartAccount?           @relation("CollectionTypeRevenueCoa", fields: [revenueCoaId], references: [id], onDelete: Restrict)
+  journalVoucherDetails JournalVoucherDetail[]  @relation("JournalVoucherDetailCollectionType")
+
+  @@unique([companyId, name], map: "collection_types_company_name_key")
+  @@index([companyId, status], map: "collection_types_company_status_idx")
+  @@index([revenueCoaId], map: "collection_types_revenue_coa_id_idx")
+  @@map("collection_types")
 }
 
 model BankAccount {
@@ -763,7 +773,7 @@ model Party {
   customerAdvanceAccount                     ChartAccount?                      @relation("PartyCustomerAdvanceAccount", fields: [customerAdvanceAccountId], references: [id], onDelete: Restrict)
   defaultPayableAccount                      ChartAccount?                      @relation("PartyDefaultPayableAccount", fields: [defaultPayableAccountId], references: [id], onDelete: Restrict)
   vendorAdvanceAccount                       ChartAccount?                      @relation("PartyVendorAdvanceAccount", fields: [vendorAdvanceAccountId], references: [id], onDelete: Restrict)
-  employeePayableDisbursementType            DefaultAccount?                    @relation("PartyEmployeePayableDisbursementType", fields: [employeePayableDisbursementTypeId], references: [id], onDelete: Restrict)
+  employeePayableDisbursementType            DisbursementType?                  @relation("PartyEmployeePayableDisbursementType", fields: [employeePayableDisbursementTypeId], references: [id], onDelete: Restrict)
   addresses                                  PartyAddress[]
   accountsPayableVouchers                    AccountsPayableVoucher[]
   accountsPayableVoucherDetails              AccountsPayableVoucherDetails[]
@@ -999,9 +1009,9 @@ model Fund {
   companyId    Int    @map("company_id")
   branchUnitId Int?   @map("branch_unit_id")
 
-  fundCode       String             @map("fund_code") @db.VarChar(80)
-  fundName       String             @map("fund_name") @db.VarChar(150)
-  classification FundClassification
+  fundCode         String               @map("fund_code") @db.VarChar(80)
+  fundName         String               @map("fund_name") @db.VarChar(150)
+  classification   FundClassification
   // Decision 2026-12-01: locked once the fund is established or opened.
   accountingMethod FundAccountingMethod @default(IMPREST) @map("accounting_method")
 
@@ -1012,8 +1022,8 @@ model Fund {
   fundAccountId          BigInt  @map("fund_account_id")
   // Overage recognition credits Cash Over; shortage write-offs debit Cash Short.
   // Physical column retained to preserve existing overage assignments.
-  cashOverAccountId  BigInt? @map("cash_over_short_account_id")
-  cashShortAccountId BigInt? @map("cash_short_account_id")
+  cashOverAccountId      BigInt? @map("cash_over_short_account_id")
+  cashShortAccountId     BigInt? @map("cash_short_account_id")
 
   remarks             String?    @db.VarChar(500)
   status              FundStatus @default(PENDING)
@@ -1224,12 +1234,6 @@ enum DefaultAccountUsageType {
   PARENT
   POSTING
   SELECTION_GROUP
-}
-
-enum DefaultAccountTemplateType {
-  EXPENSE
-  COLLECTION
-  FIXED_ASSET
 }
 
 enum TermType {

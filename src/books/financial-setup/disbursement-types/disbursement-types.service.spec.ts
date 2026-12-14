@@ -1,13 +1,12 @@
 import { DisbursementTypeLookupService } from './lookups/disbursement-type-lookup.service';
 import { booksPersistence } from '../../../../test/helpers/books-persistence';
-import { AccountNature, ChartAccountStatus, ChartAccountType, DefaultAccountTemplateType, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
+import { AccountNature, ChartAccountStatus, ChartAccountType, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { DisbursementTypesService } from './disbursement-types.service';
 
 const user = { id: 7, companyId: 11, role: AppRole.SUPER_ADMIN } as never;
 const context = {
   moduleCode: 'DTM',
-  type: DefaultAccountTemplateType.EXPENSE,
   label: 'disbursement types',
 };
 
@@ -20,14 +19,14 @@ describe('DisbursementTypesService account setup', () => {
       service.create(
         user,
         {
-          type: DefaultAccountTemplateType.EXPENSE,
+          type: 'EXPENSE' as const,
           defaultAccountName: 'Office Supplies',
           accountSetupMode: ServiceAccountSetupMode.EXISTING,
         } as never,
         context,
       ),
     ).rejects.toThrow('Select an Account Title.');
-    expect(prisma.defaultAccount.findFirst).not.toHaveBeenCalled();
+    expect(prisma.disbursementType.findFirst).not.toHaveBeenCalled();
   });
 
   it('creates a disbursement type with a selected existing expense account', async () => {
@@ -54,17 +53,17 @@ describe('DisbursementTypesService account setup', () => {
         update: jest.fn(),
         updateMany: jest.fn(),
       },
-      defaultAccount: {
+      disbursementType: {
         create: jest.fn().mockResolvedValue(savedTemplate),
       },
     });
-    prisma.defaultAccount.findFirst.mockResolvedValue(null);
+    prisma.disbursementType.findFirst.mockResolvedValue(null);
     prisma.$transaction.mockImplementation((callback: (client: typeof tx) => unknown) => Promise.resolve(callback(tx)));
 
     const result = await new DisbursementTypesService(...booksPersistence(prisma), new DisbursementTypeLookupService(...booksPersistence(prisma))).create(
       user,
       {
-        type: DefaultAccountTemplateType.EXPENSE,
+        type: 'EXPENSE' as const,
         defaultAccountName: 'Office Supplies',
         description: 'Consumables',
         status: ChartAccountStatus.ACTIVE,
@@ -86,7 +85,7 @@ describe('DisbursementTypesService account setup', () => {
       }),
     );
     expect(tx.chartAccount.create).not.toHaveBeenCalled();
-    expect(tx.defaultAccount.create).toHaveBeenCalledWith(
+    expect(tx.disbursementType.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
           accountSetupMode: ServiceAccountSetupMode.EXISTING,
@@ -100,7 +99,7 @@ describe('DisbursementTypesService account setup', () => {
 
 function createPrismaMock() {
   return {
-    defaultAccount: {
+    disbursementType: {
       findFirst: jest.fn(),
       findMany: jest.fn(),
     },
@@ -111,10 +110,10 @@ function createPrismaMock() {
   };
 }
 
-function createTransactionMock(overrides: { chartAccount: Record<string, jest.Mock>; defaultAccount: Record<string, jest.Mock> }) {
+function createTransactionMock(overrides: { chartAccount: Record<string, jest.Mock>; disbursementType: Record<string, jest.Mock> }) {
   return {
     chartAccount: overrides.chartAccount,
-    defaultAccount: overrides.defaultAccount,
+    disbursementType: overrides.disbursementType,
   };
 }
 
@@ -122,19 +121,12 @@ function createDisbursementType(overrides: Record<string, unknown> = {}) {
   return {
     id: 9n,
     companyId: 11,
-    type: DefaultAccountTemplateType.EXPENSE,
     name: 'Office Supplies',
     description: 'Consumables',
     status: ChartAccountStatus.ACTIVE,
     accountSetupMode: ServiceAccountSetupMode.AUTO,
     expenseCoaId: 102n,
-    revenueCoaId: null,
-    assetCoaId: null,
-    accumulatedDepreciationCoaId: null,
     expenseCoa: null,
-    revenueCoa: null,
-    assetCoa: null,
-    accumulatedDepreciationCoa: null,
     createdByUserId: 7,
     updatedByUserId: null,
     createdAt: new Date('2026-09-10T00:00:00Z'),

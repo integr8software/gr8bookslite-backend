@@ -1,6 +1,6 @@
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { ChartAccountStatus, DefaultAccountTemplateType, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
+import { ChartAccountStatus, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { MaintenanceTransactionOptions } from '../../../common/constants/transaction.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
@@ -22,9 +22,7 @@ import { findSelectableRevenueAccountOrThrow } from './utils/collection-type-acc
 import {
   buildCollectionTypeListWhere,
   buildCollectionTypeOrderBy,
-  ensureSupportedDefaultAccountType,
   normalizeTemplateDescription,
-  SupportedCollectionTypeTemplateTypes,
   validateDefaultAccountName,
 } from './utils/collection-type-data.util';
 
@@ -32,7 +30,6 @@ export const CollectionTypesModuleCode = 'CTM';
 
 export type CollectionTypeMaintenanceContext = {
   moduleCode: string;
-  type: DefaultAccountTemplateType;
   label: string;
 };
 
@@ -54,24 +51,21 @@ export class CollectionTypesService {
     const moduleCode = context.moduleCode;
     const label = context.label;
     ensureModuleAction(user, companyId, moduleCode, PermissionAction.VIEW, `You do not have permission to view ${label}.`);
-    const scopedQuery = { ...query, ...(context.type ? { type: context.type } : {}) };
-    ensureSupportedDefaultAccountType(scopedQuery.type);
-
-    const page = scopedQuery.page ?? DefaultPage;
-    const limit = scopedQuery.limit ?? DefaultLimit;
+    const page = query.page ?? DefaultPage;
+    const limit = query.limit ?? DefaultLimit;
     const skip = (page - 1) * limit;
-    const where = buildCollectionTypeListWhere(companyId, scopedQuery);
-    const orderBy = buildCollectionTypeOrderBy(scopedQuery);
+    const where = buildCollectionTypeListWhere(companyId, query);
+    const orderBy = buildCollectionTypeOrderBy(query);
 
     const [defaultAccounts, total, statistics] = await Promise.all([
-      this.prisma.defaultAccount.findMany({
+      this.prisma.collectionType.findMany({
         where,
         include: CollectionTypeInclude,
         orderBy,
         skip,
         take: limit,
       }),
-      this.prisma.defaultAccount.count({ where }),
+      this.prisma.collectionType.count({ where }),
       this.getStatistics(companyId),
     ]);
 
@@ -94,7 +88,7 @@ export class CollectionTypesService {
     const moduleCode = context.moduleCode;
     const label = context.label;
     ensureModuleAction(user, companyId, moduleCode, PermissionAction.VIEW, `You do not have permission to view ${label}.`);
-    const template = await this.findTemplateOrThrow(companyId, parsePositiveBigIntId(id), context.type);
+    const template = await this.findTemplateOrThrow(companyId, parsePositiveBigIntId(id));
 
     return {
       defaultAccount: (await mapCollectionTypesWithAuditUsers(this.core, [template]))[0],
@@ -116,21 +110,18 @@ export class CollectionTypesService {
     const moduleCode = context.moduleCode;
     const label = context.label;
     ensureModuleAction(user, companyId, moduleCode, PermissionAction.CREATE, `You do not have permission to add ${label}.`);
-    const scopedDto = { ...dto, ...(context.type ? { type: context.type } : {}) };
     const defaultAccountName = validateDefaultAccountName(dto.defaultAccountName);
     const description = normalizeTemplateDescription(dto.description);
-    ensureSupportedDefaultAccountType(scopedDto.type);
     const revenueCoaId = parseRevenueCoaId(dto.revenueCoaId);
-    await this.ensureDefaultAccountNameAvailable(companyId, scopedDto.type, defaultAccountName);
+    await this.ensureDefaultAccountNameAvailable(companyId, defaultAccountName);
 
     try {
       const template = await this.prisma.$transaction(async (tx) => {
         const revenueAccount = await findSelectableRevenueAccountOrThrow(companyId, revenueCoaId, tx);
 
-        return tx.defaultAccount.create({
+        return tx.collectionType.create({
           data: {
             companyId,
-            type: scopedDto.type,
             name: defaultAccountName,
             description,
             status: dto.status ?? ChartAccountStatus.ACTIVE,
@@ -159,19 +150,13 @@ export class CollectionTypesService {
     const label = context.label;
     ensureModuleAction(user, companyId, moduleCode, PermissionAction.UPDATE, `You do not have permission to edit ${label}.`);
     const templateId = parsePositiveBigIntId(id);
-    const currentTemplate = await this.findTemplateOrThrow(companyId, templateId, context.type);
-    const scopedDto = { ...dto, ...(context.type ? { type: context.type } : {}) };
-    ensureSupportedDefaultAccountType(scopedDto.type);
-
-    if (scopedDto.type !== undefined && scopedDto.type !== currentTemplate.type) {
-      throw new BadRequestException('Collection type cannot be changed.');
-    }
+    const currentTemplate = await this.findTemplateOrThrow(companyId, templateId);
 
     const defaultAccountName = dto.defaultAccountName === undefined ? currentTemplate.name : validateDefaultAccountName(dto.defaultAccountName);
     const description = dto.description === undefined ? currentTemplate.description : normalizeTemplateDescription(dto.description);
 
     if (defaultAccountName !== currentTemplate.name) {
-      await this.ensureDefaultAccountNameAvailable(companyId, currentTemplate.type, defaultAccountName, templateId);
+      await this.ensureDefaultAccountNameAvailable(companyId, defaultAccountName, templateId);
     }
 
     if (dto.status !== undefined && dto.status !== currentTemplate.status) {
@@ -186,7 +171,7 @@ export class CollectionTypesService {
             ? await findSelectableRevenueAccountOrThrow(companyId, parseRevenueCoaId(dto.revenueCoaId), tx)
             : await findSelectableRevenueAccountOrThrow(companyId, currentTemplate.revenueCoaId ?? 0n, tx);
 
-        return tx.defaultAccount.update({
+        return tx.collectionType.update({
           where: { id: templateId },
           data: {
             name: defaultAccountName,
@@ -217,10 +202,10 @@ export class CollectionTypesService {
     const label = context.label;
     ensureModuleAction(user, companyId, moduleCode, PermissionAction.CANCEL, `You do not have permission to inactivate ${label}.`);
     const templateId = parsePositiveBigIntId(id);
-    await this.findTemplateOrThrow(companyId, templateId, context.type);
+    await this.findTemplateOrThrow(companyId, templateId);
 
     // The linked chart account belongs to the Chart of Accounts; its status is not changed here.
-    const template = await this.prisma.defaultAccount.update({
+    const template = await this.prisma.collectionType.update({
       where: { id: templateId },
       data: {
         status: dto.status,
@@ -236,8 +221,8 @@ export class CollectionTypesService {
   }
 
   private async getStatistics(companyId: number) {
-    const groups = await this.prisma.defaultAccount.groupBy({
-      by: ['status', 'type'],
+    const groups = await this.prisma.collectionType.groupBy({
+      by: ['status'],
       where: { companyId, deletedAt: null },
       _count: { _all: true },
     });
@@ -246,16 +231,15 @@ export class CollectionTypesService {
       totalDefaultAccounts: groups.reduce((total, group) => total + group._count._all, 0),
       activeDefaultAccounts: groups.filter((group) => group.status === ChartAccountStatus.ACTIVE).reduce((total, group) => total + group._count._all, 0),
       inactiveDefaultAccounts: groups.filter((group) => group.status === ChartAccountStatus.INACTIVE).reduce((total, group) => total + group._count._all, 0),
-      expenseDefaultAccounts: groups.find((group) => group.type === DefaultAccountTemplateType.EXPENSE)?._count._all ?? 0,
-      collectionDefaultAccounts: groups.find((group) => group.type === DefaultAccountTemplateType.COLLECTION)?._count._all ?? 0,
+      expenseDefaultAccounts: 0,
+      collectionDefaultAccounts: groups.reduce((total, group) => total + group._count._all, 0),
     };
   }
 
-  private async ensureDefaultAccountNameAvailable(companyId: number, type: DefaultAccountTemplateType, description: string, excludedTemplateId?: bigint) {
-    const existingTemplate = await this.prisma.defaultAccount.findFirst({
+  private async ensureDefaultAccountNameAvailable(companyId: number, description: string, excludedTemplateId?: bigint) {
+    const existingTemplate = await this.prisma.collectionType.findFirst({
       where: {
         companyId,
-        type,
         deletedAt: null,
         id: excludedTemplateId ? { not: excludedTemplateId } : undefined,
         name: { equals: description, mode: 'insensitive' },
@@ -268,9 +252,9 @@ export class CollectionTypesService {
     }
   }
 
-  private async findTemplateOrThrow(companyId: number, templateId: bigint, type?: DefaultAccountTemplateType) {
-    const template = await this.prisma.defaultAccount.findFirst({
-      where: { id: templateId, companyId, deletedAt: null, type: type ?? { in: [...SupportedCollectionTypeTemplateTypes] } },
+  private async findTemplateOrThrow(companyId: number, templateId: bigint) {
+    const template = await this.prisma.collectionType.findFirst({
+      where: { id: templateId, companyId, deletedAt: null },
       include: CollectionTypeInclude,
     });
 

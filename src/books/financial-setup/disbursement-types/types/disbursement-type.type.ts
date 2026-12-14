@@ -1,7 +1,7 @@
 import type { Prisma } from '#gr8neo/prisma/books';
 import { DisbursementTypeInclude } from '../prisma/disbursement-type-template.include';
 
-export type DisbursementTypePayload = Prisma.DefaultAccountGetPayload<{
+export type DisbursementTypePayload = Prisma.DisbursementTypeGetPayload<{
   include: typeof DisbursementTypeInclude;
 }>;
 

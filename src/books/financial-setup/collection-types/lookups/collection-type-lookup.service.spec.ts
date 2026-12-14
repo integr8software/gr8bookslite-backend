@@ -1,5 +1,5 @@
 import { booksPersistence } from '../../../../../test/helpers/books-persistence';
-import { AccountNature, ChartAccountStatus, ChartAccountType, DefaultAccountTemplateType, ServiceMaintenanceType } from '#gr8neo/prisma/books';
+import { AccountNature, ChartAccountStatus, ChartAccountType, ServiceMaintenanceType } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../../common/enums/app-role.enum';
 import { CollectionTypeLookupService } from './collection-type-lookup.service';
 
@@ -8,14 +8,12 @@ describe('CollectionTypeLookupService', () => {
 
   it('returns collection options with backend-owned revenue account details', async () => {
     const prisma = createPrismaMock();
-    prisma.defaultAccount.findMany.mockResolvedValue([
+    prisma.collectionType.findMany.mockResolvedValue([
       {
         id: 9n,
-        type: DefaultAccountTemplateType.COLLECTION,
         name: 'Tuition',
         description: 'School fees',
         status: ChartAccountStatus.ACTIVE,
-        expenseCoa: null,
         revenueCoa: {
           id: 101n,
           accountCode: '4100-001',
@@ -28,12 +26,11 @@ describe('CollectionTypeLookupService', () => {
 
     const result = await new CollectionTypeLookupService(...booksPersistence(prisma)).findCollectionOptionsForCompanyUser(user, { search: ' tuition ' });
 
-    expect(prisma.defaultAccount.findMany).toHaveBeenCalledWith(
+    expect(prisma.collectionType.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
           companyId: 11,
           deletedAt: null,
-          type: DefaultAccountTemplateType.COLLECTION,
           status: ChartAccountStatus.ACTIVE,
           OR: expect.arrayContaining([{ name: { contains: 'tuition', mode: 'insensitive' } }]),
         }),
@@ -42,7 +39,7 @@ describe('CollectionTypeLookupService', () => {
     expect(result.options).toEqual([
       {
         id: '9',
-        type: DefaultAccountTemplateType.COLLECTION,
+        type: 'COLLECTION',
         defaultAccountName: 'Tuition',
         description: 'School fees',
         status: ChartAccountStatus.ACTIVE,
@@ -55,7 +52,7 @@ describe('CollectionTypeLookupService', () => {
     ]);
   });
 
-  it('includes sales services and disbursement accounts only for receipt lookups', async () => {
+  it('includes sales services and disbursement types only for receipt lookups, with prefixed disbursement ids', async () => {
     const prisma = createPrismaMock();
     const account = {
       id: 101n,
@@ -64,9 +61,11 @@ describe('CollectionTypeLookupService', () => {
       accountType: ChartAccountType.ASSET,
       accountNature: AccountNature.DEBIT,
     };
-    prisma.defaultAccount.findMany.mockResolvedValue([
-      { id: 9n, type: DefaultAccountTemplateType.EXPENSE, name: 'Employee Advance', status: ChartAccountStatus.ACTIVE, expenseCoa: account, revenueCoa: null },
-      { id: 10n, type: DefaultAccountTemplateType.COLLECTION, name: 'Collection', status: ChartAccountStatus.ACTIVE, expenseCoa: null, revenueCoa: account },
+    prisma.disbursementType.findMany.mockResolvedValue([
+      { id: 9n, name: 'Employee Advance', description: null, status: ChartAccountStatus.ACTIVE, expenseCoa: account },
+    ]);
+    prisma.collectionType.findMany.mockResolvedValue([
+      { id: 9n, name: 'Collection', description: null, status: ChartAccountStatus.ACTIVE, revenueCoa: account },
     ]);
     prisma.serviceMaintenance.findMany.mockResolvedValue([
       {
@@ -86,13 +85,13 @@ describe('CollectionTypeLookupService', () => {
     ]);
     const service = new CollectionTypeLookupService(...booksPersistence(prisma));
     const result = await service.findCollectionOptionsForCompanyUser(user, { includeReceiptTypes: true, search: ' fee ' });
-    expect(prisma.defaultAccount.findMany).toHaveBeenCalledWith(
+    expect(prisma.disbursementType.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
           companyId: 11,
           deletedAt: null,
           status: ChartAccountStatus.ACTIVE,
-          type: { in: [DefaultAccountTemplateType.EXPENSE, DefaultAccountTemplateType.COLLECTION] },
+          OR: expect.arrayContaining([{ expenseCoa: { accountCode: { contains: 'fee', mode: 'insensitive' } } }]),
         }),
       }),
     );
@@ -107,31 +106,22 @@ describe('CollectionTypeLookupService', () => {
         }),
       }),
     );
-    expect(result.options).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ type: 'EXPENSE', defaultAccountName: 'Employee Advance', accountCode: '1010103004', accountTitle: 'Advances to Employees' }),
-        expect.objectContaining({ type: 'COLLECTION', defaultAccountName: 'Collection' }),
-        expect.objectContaining({
-          id: 'service:9',
-          type: 'SERVICE',
-          defaultAccountName: 'Consulting',
-          chartAccountId: '102',
-          accountCode: '4100',
-          accountTitle: 'Service Revenue',
-        }),
-      ]),
-    );
+    expect(result.options.map((option) => [option.id, option.type, option.defaultAccountName])).toEqual([
+      ['disbursement:9', 'EXPENSE', 'Employee Advance'],
+      ['9', 'COLLECTION', 'Collection'],
+      ['service:9', 'SERVICE', 'Consulting'],
+    ]);
+    expect(new Set(result.options.map((option) => option.id)).size).toBe(result.options.length);
   });
 
-  it('keeps service queries out of ordinary collection selectors', async () => {
+  it('keeps service and disbursement queries out of ordinary collection selectors', async () => {
     const prisma = createPrismaMock();
-    prisma.defaultAccount.findMany.mockResolvedValue([]);
+    prisma.collectionType.findMany.mockResolvedValue([]);
     const service = new CollectionTypeLookupService(...booksPersistence(prisma));
     await service.findCollectionOptionsForCompanyUser(user, { includeReceiptTypes: false });
     expect(prisma.serviceMaintenance.findMany).not.toHaveBeenCalled();
-    expect(prisma.defaultAccount.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining({ type: DefaultAccountTemplateType.COLLECTION }) }),
-    );
+    expect(prisma.disbursementType.findMany).not.toHaveBeenCalled();
+    expect(prisma.collectionType.findMany).toHaveBeenCalled();
   });
 
   it('returns selectable revenue account options', async () => {
@@ -174,9 +164,8 @@ describe('CollectionTypeLookupService', () => {
 function createPrismaMock() {
   return {
     serviceMaintenance: { findMany: jest.fn() },
-    defaultAccount: {
-      findMany: jest.fn(),
-    },
+    disbursementType: { findMany: jest.fn() },
+    collectionType: { findMany: jest.fn() },
     chartAccount: {
       findMany: jest.fn(),
     },

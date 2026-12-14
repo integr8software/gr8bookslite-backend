@@ -372,7 +372,7 @@ model AdvancesToSupplier {
   deletedAt           DateTime? @map("deleted_at")
 
   party                           Party?                      @relation(fields: [partyId], references: [id], onDelete: SetNull)
-  disbursementType                DefaultAccount?             @relation("AdvanceToSupplierDisbursementType", fields: [disbursementTypeId], references: [id], onDelete: SetNull)
+  disbursementType                DisbursementType?           @relation("AdvanceToSupplierDisbursementType", fields: [disbursementTypeId], references: [id], onDelete: SetNull)
   disbursementAccount             ChartAccount?               @relation("AdvanceToSupplierDisbursementAccount", fields: [disbursementAccountId], references: [id], onDelete: SetNull)
   responsibilityCenter            ResponsibilityCenter?       @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
   project                         ProjectMaintenance?         @relation("AdvanceToSupplierProject", fields: [projectId], references: [id], onDelete: SetNull)

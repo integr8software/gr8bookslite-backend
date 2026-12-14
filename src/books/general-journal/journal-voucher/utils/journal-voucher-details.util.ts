@@ -12,7 +12,7 @@ export function journalVoucherSourceDetails(voucher: { details?: JournalVoucherD
       date: row.date?.toISOString().slice(0, 10),
       source: row.source,
       voucherNo: row.voucherNo,
-      maintenanceTypeId: (row.serviceId ?? row.defaultAccountId)?.toString() ?? '',
+      maintenanceTypeId: (row.serviceId ?? row.disbursementTypeId ?? row.collectionTypeId)?.toString() ?? '',
       maintenanceTypeSource: row.maintenanceTypeSource ?? '',
       maintenanceTypeName: row.maintenanceTypeSnapshot ?? '',
       accountCode: row.accountCodeSnapshot ?? '',
@@ -89,29 +89,24 @@ export async function buildJournalVoucherDetails(tx: Prisma.TransactionClient, c
         maintenanceId && row.maintenanceTypeSource === 'SERVICE'
           ? await tx.serviceMaintenance.findFirst({ where: { id: maintenanceId, companyId, deletedAt: null } })
           : null;
-      const defaults =
-        maintenanceId && ['COLLECTION', 'DISBURSEMENT'].includes(row.maintenanceTypeSource ?? '')
-          ? await tx.defaultAccount.findFirst({
-              where: {
-                id: maintenanceId,
-                companyId,
-                deletedAt: null,
-                type: row.maintenanceTypeSource === 'COLLECTION' ? 'COLLECTION' : { in: ['EXPENSE', 'FIXED_ASSET'] },
-              },
-            })
+      const disbursementType =
+        maintenanceId && row.maintenanceTypeSource === 'DISBURSEMENT'
+          ? await tx.disbursementType.findFirst({ where: { id: maintenanceId, companyId, deletedAt: null } })
           : null;
+      const collectionType =
+        maintenanceId && row.maintenanceTypeSource === 'COLLECTION'
+          ? await tx.collectionType.findFirst({ where: { id: maintenanceId, companyId, deletedAt: null } })
+          : null;
+      const typeName = service?.serviceName ?? disbursementType?.name ?? collectionType?.name;
       if (
         (row.accountCode && !account) ||
         ((row.partyId || row.partyCode) && !party) ||
         (row.responsibilityCenterId && !center) ||
-        (row.maintenanceTypeId && !service && !defaults)
+        (row.maintenanceTypeId && typeName === undefined)
       )
         throw new BadRequestException('Journal Voucher detail references must belong to the active company and maintenance category.');
-      const maintenanceAccountId =
-        service?.revenueCoaId ??
-        service?.expenseCoaId ??
-        (defaults?.type === 'COLLECTION' ? defaults.revenueCoaId : defaults?.type === 'FIXED_ASSET' ? defaults.assetCoaId : defaults?.expenseCoaId);
-      if (account && (service || defaults) && maintenanceAccountId !== account.id)
+      const maintenanceAccountId = service?.revenueCoaId ?? service?.expenseCoaId ?? disbursementType?.expenseCoaId ?? collectionType?.revenueCoaId;
+      if (account && typeName !== undefined && maintenanceAccountId !== account.id)
         throw new BadRequestException('Journal Voucher detail account must match its maintenance selection.');
       const tax = async (value?: string) => {
         if (!value) return null;
@@ -150,8 +145,9 @@ export async function buildJournalVoucherDetails(tx: Prisma.TransactionClient, c
         responsibilityCenterCodeSnapshot: center?.code ?? null,
         responsibilityCenterSnapshot: center?.name ?? row.responsibilityCenter ?? null,
         maintenanceTypeSource: row.maintenanceTypeSource ?? null,
-        maintenanceTypeSnapshot: service?.serviceName ?? defaults?.name ?? row.maintenanceTypeName,
-        defaultAccountId: defaults?.id ?? null,
+        maintenanceTypeSnapshot: typeName ?? row.maintenanceTypeName,
+        disbursementTypeId: disbursementType?.id ?? null,
+        collectionTypeId: collectionType?.id ?? null,
         serviceId: service?.id ?? null,
         accountId: account?.id ?? null,
         accountCodeSnapshot: account?.accountCode ?? row.accountCode,

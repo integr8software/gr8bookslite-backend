@@ -843,13 +843,13 @@ export class RequestForPaymentService {
     const disbursementTypeId = detail.disbursementTypeId ? parsePositiveBigIntId(detail.disbursementTypeId, 'Disbursement Type ID') : null;
     const disbursementTypeName = cleanOptional(detail.disbursementType);
     const disbursementType = disbursementTypeId
-      ? await tx.defaultAccount.findFirst({
-          where: { id: disbursementTypeId, companyId, type: 'EXPENSE', deletedAt: null },
+      ? await tx.disbursementType.findFirst({
+          where: { id: disbursementTypeId, companyId, deletedAt: null },
           include: { expenseCoa: true },
         })
       : disbursementTypeName
-        ? await tx.defaultAccount.findFirst({
-            where: { name: disbursementTypeName, companyId, type: 'EXPENSE', deletedAt: null },
+        ? await tx.disbursementType.findFirst({
+            where: { name: disbursementTypeName, companyId, deletedAt: null },
             include: { expenseCoa: true },
           })
         : null;

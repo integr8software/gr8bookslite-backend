@@ -115,7 +115,8 @@ async function backupCounts(key: string, companyId: number, tx: BootstrapTransac
 
   const [
     chartAccounts,
-    defaultAccounts,
+    disbursementTypes,
+    collectionTypes,
     terms,
     itemVariations,
     itemCategories,
@@ -129,7 +130,8 @@ async function backupCounts(key: string, companyId: number, tx: BootstrapTransac
     formSignatorySetups,
   ] = await Promise.all([
     countForBackup('chart_accounts', tx.chartAccount.count({ where: { companyId } })),
-    countForBackup('default_accounts', tx.defaultAccount.count({ where: { companyId } })),
+    countForBackup('disbursement_types', tx.disbursementType.count({ where: { companyId } })),
+    countForBackup('collection_types', tx.collectionType.count({ where: { companyId } })),
     countForBackup('terms', tx.term.count({ where: { companyId } })),
     countForBackup('item_attributes', tx.itemAttribute.count({ where: { companyId } })),
     countForBackup('item_categories', tx.itemCategory.count({ where: { companyId } })),
@@ -152,7 +154,8 @@ async function backupCounts(key: string, companyId: number, tx: BootstrapTransac
     key,
     data: {
       chartAccounts,
-      defaultAccounts,
+      disbursementTypes,
+      collectionTypes,
       terms,
       itemVariations,
       itemCategories,
@@ -423,10 +426,9 @@ export const CompanyBootstrapHandlers: CompanyBootstrapHandler[] = [
     key: 'disbursement-types',
     label: 'Disbursement Types defaults bootstrap',
     async inspect(companyId, tx) {
-      const existingDisbursementTypes = await tx.defaultAccount.findMany({
+      const existingDisbursementTypes = await tx.disbursementType.findMany({
         where: {
           companyId,
-          type: 'EXPENSE',
           name: {
             in: StandardDisbursementTypeTemplates.map((template) => template.name),
           },
@@ -455,10 +457,9 @@ export const CompanyBootstrapHandlers: CompanyBootstrapHandler[] = [
     key: 'collection-types',
     label: 'Collection Types defaults bootstrap',
     async inspect(companyId, tx) {
-      const existingCollectionTypes = await tx.defaultAccount.findMany({
+      const existingCollectionTypes = await tx.collectionType.findMany({
         where: {
           companyId,
-          type: 'COLLECTION',
           name: {
             in: StandardCollectionTypeTemplates.map((template) => template.name),
           },

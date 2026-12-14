@@ -1,6 +1,6 @@
 import { BadRequestException, HttpException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { ChartAccountStatus, DefaultAccountTemplateType, Prisma, ServiceAccountSetupMode, ServiceMaintenanceType } from '#gr8neo/prisma/books';
+import { ChartAccountStatus, Prisma, ServiceAccountSetupMode, ServiceMaintenanceType } from '#gr8neo/prisma/books';
 import { CoreLookupService } from '../../core/access/core-lookup.service';
 import { PermissionAction } from '../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../common/interfaces/auth-user.interface';
@@ -372,12 +372,11 @@ export class AccountingSetupService {
         this.disbursementTypes.create(
           user,
           {
-            type: DefaultAccountTemplateType.EXPENSE,
             defaultAccountName: record.name,
             accountSetupMode: ServiceAccountSetupMode.EXISTING,
             expenseCoaId: record.expenseCoaId,
           },
-          { moduleCode: DisbursementTypesModuleCode, type: DefaultAccountTemplateType.EXPENSE, label: 'disbursement types' },
+          { moduleCode: DisbursementTypesModuleCode, label: 'disbursement types' },
         ),
       );
     }
@@ -386,12 +385,11 @@ export class AccountingSetupService {
         this.collectionTypes.create(
           user,
           {
-            type: DefaultAccountTemplateType.COLLECTION,
             defaultAccountName: record.name,
             accountSetupMode: ServiceAccountSetupMode.EXISTING,
             revenueCoaId: record.revenueCoaId,
           },
-          { moduleCode: CollectionTypesModuleCode, type: DefaultAccountTemplateType.COLLECTION, label: 'collection types' },
+          { moduleCode: CollectionTypesModuleCode, label: 'collection types' },
         ),
       );
     }

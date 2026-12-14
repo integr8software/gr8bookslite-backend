@@ -1,6 +1,5 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { DefaultAccountTemplateType } from '#gr8neo/prisma/books';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
@@ -21,7 +20,6 @@ import { DisbursementTypesModuleCode, DisbursementTypesService } from './disburs
 
 const DisbursementTypeContext = {
   moduleCode: DisbursementTypesModuleCode,
-  type: DefaultAccountTemplateType.EXPENSE,
   label: 'disbursement types',
 };
 

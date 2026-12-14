@@ -4,7 +4,7 @@ describe('Cash Advance Type defaults', () => {
   it('adds missing names in order and leaves existing names untouched on repeat seeding', async () => {
     const records = [{ companyId: 3, code: 'CATM000001', name: 'Business Travel', status: 'INACTIVE' }];
     const tx = {
-      defaultAccount: { findMany: jest.fn().mockResolvedValue([{ expenseCoaId: 8n }]) },
+      disbursementType: { findMany: jest.fn().mockResolvedValue([{ expenseCoaId: 8n }]) },
       cashAdvanceType: {
         findMany: jest.fn(async () => records.map(({ name, code }) => ({ name, code }))),
         create: jest.fn(async ({ data }: { data: (typeof records)[number] }) => {
@@ -25,7 +25,7 @@ describe('Cash Advance Type defaults', () => {
   it('seeds types as inactive when no single valid Advances To Employees account exists', async () => {
     const created: { status: string; advanceAccountId: bigint | null }[] = [];
     const tx = {
-      defaultAccount: { findMany: jest.fn().mockResolvedValue([]) },
+      disbursementType: { findMany: jest.fn().mockResolvedValue([]) },
       cashAdvanceType: {
         findMany: jest.fn().mockResolvedValue([]),
         create: jest.fn(async ({ data }: { data: (typeof created)[number] }) => created.push(data)),

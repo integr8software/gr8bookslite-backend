@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ChartAccountStatus, ChartAccountType, AccountNature, DefaultAccountTemplateType, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
+import { ChartAccountStatus, ChartAccountType, AccountNature, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
 
 export class GeneratedDisbursementTypeResponseDto {
   @ApiProperty({ enum: ['EXPENSE', 'REVENUE'] })
@@ -34,8 +34,8 @@ export class DisbursementTypeResponseDto {
   @ApiProperty()
   companyId!: number;
 
-  @ApiProperty({ enum: DefaultAccountTemplateType })
-  type!: DefaultAccountTemplateType;
+  @ApiProperty({ enum: ['EXPENSE'] })
+  type!: 'EXPENSE';
 
   @ApiProperty()
   defaultAccountName!: string;
@@ -182,8 +182,8 @@ export class DisbursementTypeOptionResponseDto {
   @ApiProperty()
   id!: string;
 
-  @ApiProperty({ enum: DefaultAccountTemplateType })
-  type!: DefaultAccountTemplateType;
+  @ApiProperty({ enum: ['EXPENSE'] })
+  type!: 'EXPENSE';
 
   @ApiProperty()
   defaultAccountName!: string;

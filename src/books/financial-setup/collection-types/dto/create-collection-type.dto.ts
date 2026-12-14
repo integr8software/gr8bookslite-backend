@@ -1,11 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
-import { ChartAccountStatus, DefaultAccountTemplateType, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
+import { ChartAccountStatus, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
 
 export class CreateCollectionTypeDto {
-  @ApiProperty({ enum: DefaultAccountTemplateType })
-  @IsEnum(DefaultAccountTemplateType)
-  type!: DefaultAccountTemplateType;
+  @ApiPropertyOptional({ enum: ['COLLECTION'] })
+  @IsOptional()
+  @IsIn(['COLLECTION'], { message: 'Collection type must be Collection.' })
+  type?: 'COLLECTION';
 
   @ApiProperty({ maxLength: 250 })
   @IsString()

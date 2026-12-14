@@ -1,6 +1,6 @@
 import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import { ForbiddenException, Injectable } from '@nestjs/common';
-import { ChartAccountStatus, DefaultAccountTemplateType, PartyStatus, PartyType, ResponsibilityCenterStatus, TermStatus } from '#gr8neo/prisma/books';
+import { ChartAccountStatus, PartyStatus, PartyType, ResponsibilityCenterStatus, TermStatus } from '#gr8neo/prisma/books';
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
 import { canAccessModuleAction } from '../../../../common/utils/module-permissions.util';
@@ -157,11 +157,10 @@ export class AccountsPayableVoucherLookupService {
 
   async findExpenseTypes(user: AuthUser) {
     const companyId = await this.getAccessibleCompanyId(user);
-    const disbursementTypes = await this.prisma.defaultAccount.findMany({
+    const disbursementTypes = await this.prisma.disbursementType.findMany({
       where: {
         companyId,
         deletedAt: null,
-        type: DefaultAccountTemplateType.EXPENSE,
         status: ChartAccountStatus.ACTIVE,
       },
       select: {
@@ -240,10 +239,9 @@ export class AccountsPayableVoucherLookupService {
         where: { companyId, deletedAt: null, status: ChartAccountStatus.ACTIVE },
         orderBy: [{ accountCode: 'asc' }, { orderNo: 'asc' }, { accountTitle: 'asc' }],
       }),
-      this.prisma.defaultAccount.findMany({
+      this.prisma.disbursementType.findMany({
         where: {
           companyId,
-          type: DefaultAccountTemplateType.EXPENSE,
           status: ChartAccountStatus.ACTIVE,
           deletedAt: null,
           expenseCoa: { companyId, status: ChartAccountStatus.ACTIVE, deletedAt: null, isPostingAccount: true },

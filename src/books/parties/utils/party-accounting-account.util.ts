@@ -1,5 +1,5 @@
 import type { BooksSeedTransaction } from '../../../prisma/books-seed-client';
-import { ChartAccount, ChartAccountStatus, DefaultAccountTemplateType, Prisma } from '#gr8neo/prisma/books';
+import { ChartAccount, ChartAccountStatus, Prisma } from '#gr8neo/prisma/books';
 import { EmployeeReimbursementPayableDisbursementTypeName } from '../../financial-setup/disbursement-types/seed/disbursement-type-defaults.seed';
 import type {
   PartyAccountingAccountField,
@@ -125,7 +125,6 @@ export async function findPartyAccountingAccountOptions(client: BooksSeedTransac
   const defaultAccountFindManyArgs2 = {
     where: {
       companyId,
-      type: DefaultAccountTemplateType.EXPENSE,
       status: ChartAccountStatus.ACTIVE,
       deletedAt: null,
       expenseCoaId: { not: null },
@@ -133,8 +132,8 @@ export async function findPartyAccountingAccountOptions(client: BooksSeedTransac
     },
     select: { id: true, name: true, description: true, expenseCoa: true },
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
-  } satisfies Prisma.DefaultAccountFindManyArgs;
-  const findManyDefaultAccount2 = client.defaultAccount.findMany<typeof defaultAccountFindManyArgs2>;
+  } satisfies Prisma.DisbursementTypeFindManyArgs;
+  const findManyDefaultAccount2 = client.disbursementType.findMany<typeof defaultAccountFindManyArgs2>;
   const [accounts, employeeDisbursementTypes, mappedAccountIds] = await Promise.all([
     findManyChartAccount1(chartAccountFindManyArgs1),
     findManyDefaultAccount2(defaultAccountFindManyArgs2),

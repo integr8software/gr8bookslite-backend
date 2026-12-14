@@ -78,7 +78,7 @@ describe('PettyCashReplenishmentService', () => {
       expenseCoaId: 92n,
       expenseCoa: { accountCode: '5201', accountTitle: 'Vehicle Fuel' },
     });
-    const tx = { defaultAccount: { findFirst }, pettyCashReplenishmentDetail: { create } };
+    const tx = { disbursementType: { findFirst }, pettyCashReplenishmentDetail: { create } };
     const writeService = new PettyCashReplenishmentService(
       { persistence: {} } as unknown as BooksPrismaService,
       dummyCore,
@@ -91,7 +91,7 @@ describe('PettyCashReplenishmentService', () => {
 
     await writeService.createDetails(tx, 7, null, 11n, [{ disbursementTypeId: '91', grossAmount: 100 }]);
 
-    expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 91n, companyId: 7, type: 'EXPENSE', deletedAt: null } }));
+    expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 91n, companyId: 7, deletedAt: null } }));
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({

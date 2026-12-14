@@ -1,13 +1,13 @@
 import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import { Injectable } from '@nestjs/common';
-import { AccountNature, ChartAccountStatus, DefaultAccountTemplateType, ServiceMaintenanceType } from '#gr8neo/prisma/books';
+import { AccountNature, ChartAccountStatus, ChartAccountType, ServiceMaintenanceType } from '#gr8neo/prisma/books';
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
 import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
 import { ensureModuleAction } from '../../../../common/utils/module-permissions.util';
 import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 import { CollectionTypeOptionQueryDto } from '../dto/collection-type-option-query.dto';
-import { buildDefaultAccountOptionWhere } from '../utils/collection-type-data.util';
+import { buildCollectionTypeOptionWhere, buildReceiptDisbursementTypeOptionWhere } from '../utils/collection-type-data.util';
 import { findSelectableRevenueAccounts } from '../utils/collection-type-account.util';
 
 @Injectable()
@@ -21,19 +21,13 @@ export class CollectionTypeLookupService {
     private readonly core: CoreLookupService,
   ) {}
 
-  async findOptionsForCompanyUser(user: AuthUser, query: CollectionTypeOptionQueryDto) {
-    const companyId = await this.ensureOptionAccess(user);
-
-    return {
-      options: await this.findDefaultAccountOptions(companyId, query),
-    };
-  }
-
   async findCollectionOptionsForCompanyUser(user: AuthUser, query: CollectionTypeOptionQueryDto) {
     const companyId = await this.ensureOptionAccess(user);
 
-    const options = await this.findDefaultAccountOptions(companyId, query, query.includeReceiptTypes ? undefined : DefaultAccountTemplateType.COLLECTION);
+    const options = await this.findCollectionTypeOptions(companyId, query);
     if (!query.includeReceiptTypes) return { options };
+
+    const disbursementOptions = await this.findReceiptDisbursementTypeOptions(companyId, query);
 
     const search = query.search?.trim();
     const services = await this.prisma.serviceMaintenance.findMany({
@@ -59,6 +53,7 @@ export class CollectionTypeLookupService {
 
     return {
       options: [
+        ...disbursementOptions,
         ...options,
         ...services.flatMap(({ revenueCoa, ...service }) =>
           revenueCoa
@@ -105,54 +100,26 @@ export class CollectionTypeLookupService {
     };
   }
 
-  async findDefaultAccountOptions(companyId: number, query: CollectionTypeOptionQueryDto, type?: DefaultAccountTemplateType) {
-    const where = buildDefaultAccountOptionWhere(companyId, query, type);
-    const defaultAccounts = await this.prisma.defaultAccount.findMany({
-      where,
-      select: {
-        id: true,
-        type: true,
-        name: true,
-        description: true,
-        status: true,
-        expenseCoa: {
-          select: {
-            id: true,
-            accountCode: true,
-            accountTitle: true,
-            accountType: true,
-            accountNature: true,
-          },
-        },
-        revenueCoa: {
-          select: {
-            id: true,
-            accountCode: true,
-            accountTitle: true,
-            accountType: true,
-            accountNature: true,
-          },
-        },
-      },
-      orderBy: [{ type: 'asc' }, { name: 'asc' }, { id: 'asc' }],
+  async findCollectionTypeOptions(companyId: number, query: CollectionTypeOptionQueryDto) {
+    const collectionTypes = await this.prisma.collectionType.findMany({
+      where: buildCollectionTypeOptionWhere(companyId, query),
+      select: { id: true, name: true, description: true, status: true, revenueCoa: { select: OptionAccountSelect } },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
 
-    return defaultAccounts.map((defaultAccount) => {
-      const chartAccount = defaultAccount.type === DefaultAccountTemplateType.EXPENSE ? defaultAccount.expenseCoa : defaultAccount.revenueCoa;
+    return collectionTypes.map(({ revenueCoa, ...collectionType }) => mapOption(collectionType.id.toString(), 'COLLECTION', collectionType, revenueCoa));
+  }
 
-      return {
-        id: defaultAccount.id.toString(),
-        type: defaultAccount.type,
-        defaultAccountName: defaultAccount.name,
-        description: defaultAccount.description ?? '',
-        status: defaultAccount.status,
-        chartAccountId: chartAccount?.id.toString() ?? null,
-        accountCode: chartAccount?.accountCode ?? null,
-        accountTitle: chartAccount?.accountTitle ?? null,
-        accountType: chartAccount?.accountType ?? null,
-        accountNature: chartAccount?.accountNature ?? null,
-      };
+  private async findReceiptDisbursementTypeOptions(companyId: number, query: CollectionTypeOptionQueryDto) {
+    const disbursementTypes = await this.prisma.disbursementType.findMany({
+      where: buildReceiptDisbursementTypeOptionWhere(companyId, query),
+      select: { id: true, name: true, description: true, status: true, expenseCoa: { select: OptionAccountSelect } },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
+
+    return disbursementTypes.map(({ expenseCoa, ...disbursementType }) =>
+      mapOption(`disbursement:${disbursementType.id}`, 'EXPENSE', disbursementType, expenseCoa),
+    );
   }
 
   private async ensureOptionAccess(user: AuthUser) {
@@ -160,4 +127,26 @@ export class CollectionTypeLookupService {
     await this.core.assertCompanyAccess(user, companyId);
     return companyId;
   }
+}
+
+const OptionAccountSelect = { id: true, accountCode: true, accountTitle: true, accountType: true, accountNature: true } as const;
+
+function mapOption(
+  id: string,
+  type: 'EXPENSE' | 'COLLECTION',
+  row: { name: string; description: string | null; status: ChartAccountStatus },
+  account: { id: bigint; accountCode: string; accountTitle: string; accountType: ChartAccountType | null; accountNature: AccountNature | null } | null,
+) {
+  return {
+    id,
+    type,
+    defaultAccountName: row.name,
+    description: row.description ?? '',
+    status: row.status,
+    chartAccountId: account?.id.toString() ?? null,
+    accountCode: account?.accountCode ?? null,
+    accountTitle: account?.accountTitle ?? null,
+    accountType: account?.accountType ?? null,
+    accountNature: account?.accountNature ?? null,
+  };
 }

@@ -19,10 +19,9 @@ export const CashAdvanceTypeSeedNames = [
 ] as const;
 
 export async function seedCompanyCashAdvanceTypeDefaults(tx: BooksSeedTransaction, companyId: number, skip: ReadonlySet<string> = new Set()) {
-  const defaults = await tx.defaultAccount.findMany({
+  const defaults = await tx.disbursementType.findMany({
     where: {
       companyId,
-      type: 'EXPENSE',
       name: { equals: 'Advances To Employees', mode: 'insensitive' },
       status: 'ACTIVE',
       deletedAt: null,
