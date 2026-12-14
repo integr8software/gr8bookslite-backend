@@ -178,7 +178,7 @@ export const AccountingAndInventorySidebarTemplate = [
   {
     itemType: 'SECTION',
     key: 'item-management',
-    label: 'Item Management',
+    label: 'Items',
     iconName: 'package',
     children: [
       link('item-management-items', 'I', 'package'),
@@ -194,7 +194,7 @@ export const AccountingAndInventorySidebarTemplate = [
   {
     itemType: 'SECTION',
     key: 'warehouse-management',
-    label: 'Warehouse Management',
+    label: 'Warehouses',
     iconName: 'warehouse',
     children: [
       link('warehouse-management-warehouses', 'WM', 'warehouse', 'Warehouses'),
@@ -207,7 +207,7 @@ export const AccountingAndInventorySidebarTemplate = [
   {
     itemType: 'SECTION',
     key: 'delivery-vehicle-management',
-    label: 'Delivery Vehicle Management',
+    label: 'Delivery Vehicles',
     iconName: 'inventory',
     children: [
       link('delivery-vehicle-management-delivery-vehicles', 'DVE', 'inventory'),
