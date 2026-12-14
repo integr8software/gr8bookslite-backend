@@ -57,6 +57,9 @@ export class WorkspaceUserResponseDto {
   @ApiProperty({ type: [WorkspaceUserCompanyAssignmentResponseDto] })
   companyAssignments!: WorkspaceUserCompanyAssignmentResponseDto[];
 
+  @ApiProperty({ type: Boolean, description: 'True when the account also belongs to companies outside this workspace.' })
+  isSharedAccount!: boolean;
+
   @ApiProperty()
   createdAt!: Date;
 

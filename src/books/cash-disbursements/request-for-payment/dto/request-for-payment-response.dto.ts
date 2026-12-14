@@ -72,9 +72,6 @@ export class RequestForPaymentResponseDto {
   @ApiPropertyOptional({ description: 'Classification of the Payment Type (CASH routes to a Cash Voucher)', enum: PaymentTypeClassification })
   paymentTypeClassification?: PaymentTypeClassification | null;
 
-  @ApiProperty({ description: 'Several Cash and/or Disbursement Vouchers may pay the request', example: false })
-  allowPartialPayments: boolean;
-
   @ApiProperty({ description: 'Vouchers that may pay the request', type: [String], enum: ['CV', 'DV'], example: ['DV'] })
   allowedVoucherTypes: Array<'CV' | 'DV'>;
 

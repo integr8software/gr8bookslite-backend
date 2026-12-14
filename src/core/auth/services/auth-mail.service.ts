@@ -22,7 +22,8 @@ type MailJobName =
   | 'onboarding-congratulations'
   | 'company-created'
   | 'workspace-user-invitation'
-  | 'workspace-user-activated';
+  | 'workspace-user-activated'
+  | 'workspace-user-added';
 
 type MailJobData =
   | {
@@ -62,6 +63,14 @@ type MailJobData =
       activatedUserName: string;
       activatedUserEmail: string;
       companyNames: string[];
+    }
+  | {
+      type: 'workspace-user-added';
+      email: string;
+      recipientName: string;
+      addedByName: string;
+      companyNames: string[];
+      signInUrl: string;
     };
 
 type MailProvider = 'resend' | 'log';
@@ -247,6 +256,22 @@ export class AuthMailService implements OnModuleInit, OnModuleDestroy {
     await this.sendWorkspaceUserActivatedNow(email, recipientName, activatedUserName, activatedUserEmail, companyNames);
   }
 
+  async sendWorkspaceUserAddedToCompany(email: string, recipientName: string, addedByName: string, companyNames: string[], signInUrl: string): Promise<void> {
+    if (this.mailQueue) {
+      await this.enqueueMail('workspace-user-added', {
+        type: 'workspace-user-added',
+        email,
+        recipientName,
+        addedByName,
+        companyNames,
+        signInUrl,
+      });
+      return;
+    }
+
+    await this.sendWorkspaceUserAddedToCompanyNow(email, recipientName, addedByName, companyNames, signInUrl);
+  }
+
   private async enqueueMail(name: MailJobName, data: MailJobData) {
     await this.mailQueue?.add(name, data);
     this.logger.debug(`Mail job queued for ${data.email}: ${name}.`);
@@ -283,6 +308,9 @@ export class AuthMailService implements OnModuleInit, OnModuleDestroy {
           job.data.activatedUserEmail,
           job.data.companyNames,
         );
+        return;
+      case 'workspace-user-added':
+        await this.sendWorkspaceUserAddedToCompanyNow(job.data.email, job.data.recipientName, job.data.addedByName, job.data.companyNames, job.data.signInUrl);
         return;
     }
   }
@@ -336,6 +364,30 @@ export class AuthMailService implements OnModuleInit, OnModuleDestroy {
     });
 
     this.logger.debug(`Workspace user invitation email sent for ${email}.`);
+  }
+
+  private async sendWorkspaceUserAddedToCompanyNow(
+    email: string,
+    recipientName: string,
+    addedByName: string,
+    companyNames: string[],
+    signInUrl: string,
+  ): Promise<void> {
+    const companyList = companyNames.length ? companyNames.join(', ') : 'the selected workspace companies';
+
+    await this.sendMail({
+      to: email,
+      subject: "You've been added to a Gr8Books Neo company",
+      text: `Hi ${recipientName}, ${addedByName} added you to ${companyList}. Sign in with your existing account here: ${signInUrl}`,
+      html: `
+        <p>Hi <strong>${recipientName}</strong>,</p>
+        <p><strong>${addedByName}</strong> added you to <strong>${companyList}</strong>.</p>
+        <p>Sign in with your existing account and switch to the company to start working.</p>
+        <p><a href="${signInUrl}">Sign in</a></p>
+      `,
+    });
+
+    this.logger.debug(`Workspace user added email sent for ${email}.`);
   }
 
   private async sendWorkspaceUserActivatedNow(

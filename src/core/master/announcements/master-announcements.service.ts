@@ -10,7 +10,7 @@ import { mapMasterAnnouncement, masterAnnouncementInclude, type MasterAnnounceme
 import { AnnouncementDerivedState, buildAnnouncementStateWhere, getAnnouncementRooms } from './utils/announcement-state.util';
 
 type Tx = Prisma.TransactionClient;
-type AuditAction = 'CREATE' | 'UPDATE' | 'PUBLISH' | 'UNPUBLISH' | 'ARCHIVE';
+type AuditAction = 'CREATE' | 'UPDATE' | 'PUBLISH' | 'UNPUBLISH' | 'ARCHIVE' | 'DELETE';
 
 @Injectable()
 export class MasterAnnouncementsService {
@@ -152,6 +152,18 @@ export class MasterAnnouncementsService {
     });
     this.emitChanged(row);
     return mapMasterAnnouncement(row, new Date());
+  }
+
+  /** Hard delete in any state; companies and receipts cascade. */
+  async remove(user: AuthUser, id: string) {
+    const row = await this.prisma.$transaction(async (tx) => {
+      const existing = await this.load(tx, id);
+      await tx.announcement.delete({ where: { id } });
+      await this.audit(tx, user, 'DELETE', id, { title: existing.title, status: existing.status });
+      return existing;
+    });
+    // Drafts were never visible; anything published may be on a user's screen.
+    if (row.status !== AnnouncementStatus.DRAFT) this.emitChanged(row);
   }
 
   private async load(tx: Tx, id: string) {

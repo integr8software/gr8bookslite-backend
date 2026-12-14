@@ -86,8 +86,17 @@ export class BranchRolesService {
       orderBy: [{ isActive: 'desc' }, { name: 'asc' }],
     });
 
+    const defaultRoles = new Map(
+      (
+        await this.prisma.masterDefaultRole.findMany({
+          where: { code: { in: roles.map(({ code }) => code) } },
+          select: { code: true, isActive: true },
+        })
+      ).map(({ code, isActive }) => [code, { isActive }]),
+    );
+
     return {
-      roles: roles.map(mapBranchRole),
+      roles: roles.map((role) => mapBranchRole(role, defaultRoles.get(role.code) ?? null)),
     };
   }
 
@@ -98,8 +107,12 @@ export class BranchRolesService {
     const role = await this.getRoleOrThrow(unit.companyId, unit.id, roleId);
 
     return {
-      role: mapBranchRole(role),
+      role: mapBranchRole(role, await this.findDefaultRole(role.code)),
     };
+  }
+
+  private findDefaultRole(code: string) {
+    return this.prisma.masterDefaultRole.findUnique({ where: { code }, select: { isActive: true } });
   }
 
   async getPermissionCatalog(user: AuthUser, unitId: number) {
@@ -232,7 +245,7 @@ export class BranchRolesService {
 
     return {
       message: 'Branch role created.',
-      role: mapBranchRole(role),
+      role: mapBranchRole(role, await this.findDefaultRole(role.code)),
     };
   }
 
@@ -271,7 +284,7 @@ export class BranchRolesService {
 
     return {
       message: 'Branch role updated.',
-      role: mapBranchRole(role),
+      role: mapBranchRole(role, await this.findDefaultRole(role.code)),
     };
   }
 
@@ -280,6 +293,10 @@ export class BranchRolesService {
     await this.ensureCanManageBranchRoles(user, unit.companyId);
     const existingRole = await this.getRoleOrThrow(unit.companyId, unit.id, roleId);
     this.ensureRoleIsEditable(existingRole);
+
+    if (dto.isActive && (await this.findDefaultRole(existingRole.code))?.isActive === false) {
+      throw new BadRequestException("This role was deactivated by the Super Admin and can't be activated.");
+    }
 
     const role = await this.prisma.companyRole.update({
       where: {
@@ -293,7 +310,7 @@ export class BranchRolesService {
 
     return {
       message: dto.isActive ? 'Branch role activated.' : 'Branch role deactivated.',
-      role: mapBranchRole(role),
+      role: mapBranchRole(role, await this.findDefaultRole(role.code)),
     };
   }
 

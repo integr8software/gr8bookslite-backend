@@ -25,6 +25,7 @@ import { AuthMailService } from '../../auth/services/auth-mail.service';
 import { BillingService } from '../../billing/billing.service';
 import { BooksCompanyProvisioningService } from '../../../books/company-provisioning/books-company-provisioning.service';
 import { WorkspaceAuditLogsService } from '../audit-logs/workspace-audit-logs.service';
+import { AddExistingWorkspaceUserDto } from './dto/add-existing-workspace-user.dto';
 import { CreateWorkspaceUserDto } from './dto/create-workspace-user.dto';
 import { UpdateWorkspaceUserDto } from './dto/update-workspace-user.dto';
 import { mapWorkspaceUserMemberships } from './mappers/workspace-user.mapper';
@@ -73,7 +74,12 @@ export class WorkspaceUsersService {
       orderBy: [{ user: { name: 'asc' } }, { companyId: 'asc' }],
     });
 
-    return mapWorkspaceUserMemberships(memberships);
+    const sharedUserIds = await this.findSharedUserIds(
+      memberships.map(({ userId }) => userId),
+      manageableCompanyIds,
+    );
+
+    return mapWorkspaceUserMemberships(memberships, sharedUserIds);
   }
 
   async findAvailableEmployeeParties(user: AuthUser, companyId: number, branchUnitId: number) {
@@ -109,7 +115,7 @@ export class WorkspaceUsersService {
     });
 
     if (existingUser) {
-      throw new ConflictException('Email is already in use.');
+      throw new ConflictException('This email already has a Gr8Books account. Choose Add existing account instead.');
     }
 
     // Each company this user joins may charge a prorated add-on seat; the payment is consumed with the create.
@@ -161,7 +167,7 @@ export class WorkspaceUsersService {
       return workspaceUser;
     });
 
-    const memberships = await this.findUserMemberships(createdUser.id);
+    const memberships = await this.findUserMemberships(createdUser.id, manageableCompanyIds);
     await this.recordUserAssignmentLogs({
       action: 'CREATE',
       actorUserId: user.id,
@@ -177,19 +183,128 @@ export class WorkspaceUsersService {
     return mapWorkspaceUserMemberships(memberships)[0];
   }
 
-  async update(user: AuthUser, userId: number, dto: UpdateWorkspaceUserDto) {
+  async addExisting(user: AuthUser, dto: AddExistingWorkspaceUserDto) {
     const { assignments, manageableCompanyIds } = await this.validateAssignments(user, dto);
+    const actor = await this.getActor(user.id);
+    const target = await this.prisma.user.findUnique({
+      where: { email: normalizeEmail(dto.email) as string },
+      select: { id: true, email: true, name: true, contactNumber: true, status: true, systemRole: true },
+    });
+
+    if (!target) {
+      throw new NotFoundException('No Gr8Books account uses this email. Choose New user account instead.');
+    }
+
+    if (target.id === user.id) {
+      throw new BadRequestException('You already have access to this workspace.');
+    }
+
+    if (target.systemRole !== SystemRole.STANDARD) {
+      throw new BadRequestException("This account can't be added to a workspace.");
+    }
+
+    if (target.status === UserStatus.SUSPENDED) {
+      throw new BadRequestException("This account is suspended and can't be added.");
+    }
+
+    // Login sends an account with no memberships to onboarding; adding one here would skip its unfinished setup.
+    if ((await this.prisma.membership.count({ where: { userId: target.id } })) === 0) {
+      throw new BadRequestException("This person hasn't finished setting up their Gr8Books account yet. Ask them to finish, or add them after.");
+    }
+
+    const existingAccess = await this.prisma.membership.findFirst({
+      where: { userId: target.id, companyId: { in: manageableCompanyIds }, status: { not: MembershipStatus.REMOVED } },
+      select: { companyId: true },
+    });
+
+    if (existingAccess) {
+      throw new ConflictException('This person already has access in this workspace. Edit them instead.');
+    }
+
+    const addOnPaymentAttemptIds: number[] = [];
+
+    for (const assignment of assignments) {
+      const paymentAttemptId = await this.billingService.requireAddOnPayment(user, {
+        companyId: assignment.companyId,
+        purpose: BillingPaymentPurpose.ADDITIONAL_USER,
+        paymentAttemptId: dto.addOnPayments?.find((payment) => payment.companyId === assignment.companyId)?.paymentAttemptId,
+      });
+
+      if (paymentAttemptId) {
+        addOnPaymentAttemptIds.push(paymentAttemptId);
+      }
+    }
+
+    const isPending = target.status === UserStatus.PENDING_VERIFICATION;
+
+    await this.prisma.$transaction(async (tx) => {
+      for (const paymentAttemptId of addOnPaymentAttemptIds) {
+        await this.billingService.claimAddOnPaymentAttempt(tx, paymentAttemptId);
+      }
+
+      await this.replaceAssignments(tx, {
+        actorUserId: user.id,
+        manageableCompanyIds,
+        targetUserId: target.id,
+        assignments,
+      });
+
+      await this.syncEmployeeParties(
+        tx,
+        target.id,
+        { ...dto, email: target.email, name: target.name, contactNumber: target.contactNumber ?? undefined },
+        assignments,
+        isPending,
+      );
+    });
+
+    const memberships = await this.findUserMemberships(target.id, manageableCompanyIds);
+    await this.recordUserAssignmentLogs({
+      action: 'CREATE',
+      actorUserId: user.id,
+      assignments,
+      description: `Existing account ${target.email} was added.`,
+      targetUserId: target.id,
+    });
+
+    if (isPending) {
+      await this.sendUserInvitationEmail(actor, target, assignments);
+    } else {
+      await this.sendUserAddedEmail(actor, target, assignments);
+    }
+
+    return mapWorkspaceUserMemberships(memberships, await this.findSharedUserIds([target.id], manageableCompanyIds))[0];
+  }
+
+  async update(user: AuthUser, userId: number, dto: UpdateWorkspaceUserDto) {
+    const { assignments, manageableCompanyIds } = await this.validateAssignments(user, dto, userId);
     const normalizedEmail = normalizeEmail(dto.email) as string;
     const existingUser = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, email: true, status: true },
+      select: { id: true, email: true, name: true, contactNumber: true, status: true },
     });
 
-    if (!existingUser) {
+    // Only users with access in this admin's workspace can be edited here.
+    const accessInWorkspace = existingUser
+      ? await this.prisma.membership.findFirst({
+          where: { userId, companyId: { in: manageableCompanyIds }, status: { not: MembershipStatus.REMOVED } },
+          select: { companyId: true },
+        })
+      : null;
+
+    if (!existingUser || !accessInWorkspace) {
       throw new NotFoundException('Workspace user not found.');
     }
 
+    // A shared account also belongs to another workspace, so its profile and email are not this admin's to change.
+    const sharedUserIds = await this.findSharedUserIds([userId], manageableCompanyIds);
+    const isSharedAccount = sharedUserIds.has(userId);
+
     const emailChanged = normalizedEmail !== existingUser.email;
+
+    if (emailChanged && isSharedAccount) {
+      throw new BadRequestException("This account also belongs to another workspace, so its email can't be changed here.");
+    }
 
     if (emailChanged && existingUser.status !== UserStatus.PENDING_VERIFICATION) {
       throw new BadRequestException('Email can only be changed before the user activates the account.');
@@ -227,8 +342,8 @@ export class WorkspaceUsersService {
         where: { id: userId },
         data: {
           email: emailChanged ? normalizedEmail : undefined,
-          name: dto.name.trim(),
-          contactNumber: cleanOptional(dto.contactNumber),
+          name: isSharedAccount ? undefined : dto.name.trim(),
+          contactNumber: isSharedAccount ? undefined : cleanOptional(dto.contactNumber),
         },
       });
 
@@ -246,12 +361,13 @@ export class WorkspaceUsersService {
         assignments,
       });
 
-      await this.syncEmployeeParties(tx, workspaceUser.id, dto, assignments, workspaceUser.status === UserStatus.PENDING_VERIFICATION);
+      const partyDto = isSharedAccount ? { ...dto, name: existingUser.name, contactNumber: existingUser.contactNumber ?? undefined } : dto;
+      await this.syncEmployeeParties(tx, workspaceUser.id, partyDto, assignments, workspaceUser.status === UserStatus.PENDING_VERIFICATION);
 
       return workspaceUser;
     });
 
-    const memberships = await this.findUserMemberships(updatedUser.id);
+    const memberships = await this.findUserMemberships(updatedUser.id, manageableCompanyIds);
     await this.recordUserAssignmentLogs({
       action: 'UPDATE',
       actorUserId: user.id,
@@ -265,7 +381,7 @@ export class WorkspaceUsersService {
       await this.sendUserInvitationEmail(actor, updatedUser, assignments);
     }
 
-    return mapWorkspaceUserMemberships(memberships)[0];
+    return mapWorkspaceUserMemberships(memberships, sharedUserIds)[0];
   }
 
   async resendInvitation(user: AuthUser, userId: number) {
@@ -395,7 +511,7 @@ export class WorkspaceUsersService {
   private async syncEmployeeParties(
     tx: Prisma.TransactionClient,
     userId: number,
-    dto: CreateWorkspaceUserDto | UpdateWorkspaceUserDto,
+    dto: Pick<CreateWorkspaceUserDto, 'name' | 'email' | 'contactNumber' | 'partyAssignments'>,
     assignments: { companyId: number; unitIds: number[] }[],
     pendingVerification = false,
   ) {
@@ -411,7 +527,7 @@ export class WorkspaceUsersService {
     if (!result.success) throw result.error;
   }
 
-  private async validateAssignments(user: AuthUser, dto: CreateWorkspaceUserDto | UpdateWorkspaceUserDto) {
+  private async validateAssignments(user: AuthUser, dto: Pick<CreateWorkspaceUserDto, 'companyAssignments'>, existingUserId?: number) {
     const assignments = dto.companyAssignments.map((assignment) => {
       const unitMap = new Map<number, number | null>();
       if (assignment.unitAssignments) {
@@ -495,6 +611,8 @@ export class WorkspaceUsersService {
       }
     }
 
+    await this.ensureAssignableCompanyRoles(assignments, existingUserId);
+
     return {
       assignments: assignments.map((assignment) => ({
         ...assignment,
@@ -504,6 +622,37 @@ export class WorkspaceUsersService {
       })),
       manageableCompanyIds: await this.getManageableCompanyIds(user),
     };
+  }
+
+  /** Roles must belong to the company and be active; an inactive role is only kept by a user who already holds it. */
+  private async ensureAssignableCompanyRoles(
+    assignments: { companyId: number; companyRoleId?: number | null; unitAssignments: { companyRoleId: number | null }[] }[],
+    existingUserId?: number,
+  ) {
+    const roleIdsOf = (a: (typeof assignments)[number]) =>
+      [a.companyRoleId, ...a.unitAssignments.map(({ companyRoleId }) => companyRoleId)].filter((id): id is number => id != null);
+    const roleIds = [...new Set(assignments.flatMap(roleIdsOf))];
+    if (roleIds.length === 0) return;
+
+    const heldBy = existingUserId === undefined ? false : { where: { userId: existingUserId }, select: { userId: true }, take: 1 };
+    const roles = await this.prisma.companyRole.findMany({
+      where: { id: { in: roleIds } },
+      select: { id: true, companyId: true, name: true, isActive: true, memberships: heldBy, unitAccess: heldBy },
+    });
+    const roleById = new Map(roles.map((role) => [role.id, role]));
+
+    for (const assignment of assignments) {
+      for (const roleId of roleIdsOf(assignment)) {
+        const role = roleById.get(roleId);
+        if (!role || role.companyId !== assignment.companyId) {
+          throw new BadRequestException('Selected role is not available for this company.');
+        }
+        const isHeld = Boolean(role.memberships?.length || role.unitAccess?.length);
+        if (!role.isActive && !isHeld) {
+          throw new BadRequestException(`Role "${role.name}" is inactive and can no longer be assigned.`);
+        }
+      }
+    }
   }
 
   private async replaceAssignments(
@@ -583,10 +732,11 @@ export class WorkspaceUsersService {
     }
   }
 
-  private async findUserMemberships(userId: number) {
+  private async findUserMemberships(userId: number, companyIds: number[]) {
     return this.prisma.membership.findMany({
       where: {
         userId,
+        companyId: { in: companyIds },
         status: { not: MembershipStatus.REMOVED },
       },
       include: WorkspaceUserMembershipInclude,
@@ -632,6 +782,23 @@ export class WorkspaceUsersService {
         },
       });
     }
+  }
+
+  private async findSharedUserIds(userIds: number[], manageableCompanyIds: number[]) {
+    if (userIds.length === 0) {
+      return new Set<number>();
+    }
+
+    const outsideMemberships = await this.prisma.membership.findMany({
+      where: {
+        userId: { in: [...new Set(userIds)] },
+        companyId: { notIn: manageableCompanyIds },
+        status: { not: MembershipStatus.REMOVED },
+      },
+      select: { userId: true },
+    });
+
+    return new Set(outsideMemberships.map(({ userId }) => userId));
   }
 
   private async getManageableCompanyIds(user: AuthUser) {
@@ -696,6 +863,19 @@ export class WorkspaceUsersService {
 
     void this.authMailService.sendWorkspaceUserInvitation(user.email, user.name, actor.name, companyNames, activationUrl).catch((error: unknown) => {
       this.logger.warn(`Unable to queue workspace invitation email for user ${user.id}: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    });
+  }
+
+  private async sendUserAddedEmail(
+    actor: { email: string; name: string },
+    user: { id: number; email: string; name: string },
+    assignments: { companyId: number }[],
+  ) {
+    const companyNames = await this.getCompanyNamesForAssignments(assignments);
+    const signInUrl = new URL('/login', this.resolveFrontendUrl()).toString();
+
+    void this.authMailService.sendWorkspaceUserAddedToCompany(user.email, user.name, actor.name, companyNames, signInUrl).catch((error: unknown) => {
+      this.logger.warn(`Unable to queue workspace added email for user ${user.id}: ${error instanceof Error ? error.message : 'Unknown error'}`);
     });
   }
 
