@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, HttpException, HttpStatus } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, NotFoundException } from '@nestjs/common';
 import {
   AccessScopeLevel,
   BillingPaymentPurpose,
@@ -7,11 +7,13 @@ import {
   MembershipRole,
   MembershipStatus,
   SubscriptionStatus,
+  SystemRole,
   UserStatus,
 } from '#gr8neo/prisma/core';
 import { PartyType, TransactionNumberInputMode } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
+import type { AddExistingWorkspaceUserDto } from './dto/add-existing-workspace-user.dto';
 import type { CreateWorkspaceUserDto } from './dto/create-workspace-user.dto';
 import { WorkspaceUsersService } from './workspace-users.service';
 import { BooksCompanyProvisioningService } from '../../../books/company-provisioning/books-company-provisioning.service';
@@ -174,10 +176,286 @@ describe('WorkspaceUsersService', () => {
       const ctx = createService();
       arrangeCreate(ctx);
       ctx.prisma.user.findUnique.mockReset().mockResolvedValue({ id: 50, email: 'new.user@example.com', status: UserStatus.ACTIVE });
+      ctx.prisma.membership.findFirst.mockResolvedValue({ companyId: 20 });
       ctx.billingService.getUsageAddOnAvailability.mockResolvedValue({ branch: true, user: false });
 
       await expect(ctx.service.update(buildActor(), 50, buildCreateDto())).rejects.toBeInstanceOf(ForbiddenException);
       expect(ctx.prisma.$transaction).not.toHaveBeenCalled();
+    });
+  });
+
+  it('tells the admin to use Add existing account when the email already has an account', async () => {
+    const ctx = createService();
+    ctx.prisma.company.findMany.mockResolvedValueOnce([buildCompany()]).mockResolvedValueOnce([{ id: 20 }]);
+    ctx.prisma.companyUnit.findMany.mockResolvedValueOnce([
+      { id: 10, companyId: 20, type: CompanyUnitType.HEAD_OFFICE },
+      { id: 11, companyId: 20, type: CompanyUnitType.BRANCH },
+    ]);
+    ctx.prisma.user.findUnique.mockResolvedValueOnce({ email: 'admin@example.com', name: 'Admin User' }).mockResolvedValueOnce({ id: 60 });
+
+    await expect(ctx.service.create(buildActor(), buildCreateDto())).rejects.toThrow(
+      new ConflictException('This email already has a Gr8Books account. Choose Add existing account instead.'),
+    );
+  });
+
+  describe('shared accounts', () => {
+    const adminActor = { id: 7, role: AppRole.ADMIN } as AuthUser;
+
+    function buildMembershipRecord(userId: number) {
+      return {
+        userId,
+        companyId: 20,
+        role: MembershipRole.USER,
+        companyRoleId: null,
+        lastAccessedAt: null,
+        unitAccess: [],
+        user: {
+          id: userId,
+          name: 'Shared Person',
+          email: 'shared@example.com',
+          contactNumber: '+63 912 345 6789',
+          status: UserStatus.ACTIVE,
+          avatarPublicUrl: null,
+          createdAt: new Date('2026-01-01T00:00:00.000Z'),
+          updatedAt: null,
+        },
+      };
+    }
+
+    // Answers each membership query by its shape: the admin's own companies, other workspaces, or the scoped list.
+    function arrangeMemberships(ctx: ReturnType<typeof createService>, sharedUserIds: number[]) {
+      ctx.prisma.membership.findMany.mockImplementation(async (args: { where: Record<string, any>; include?: unknown }) => {
+        if (args.where.userId === 7) return [{ companyId: 20 }];
+        if (args.where.companyId?.notIn) return sharedUserIds.map((userId) => ({ userId }));
+        if (!args.include) return [{ companyId: 20 }];
+        return [buildMembershipRecord(50)];
+      });
+    }
+
+    function arrangeUpdate(ctx: ReturnType<typeof createService>, sharedUserIds: number[]) {
+      ctx.prisma.company.findMany.mockResolvedValueOnce([buildCompany({ subscriptions: [{ status: SubscriptionStatus.ACTIVE }] })]);
+      ctx.prisma.companyUnit.findMany
+        .mockResolvedValueOnce([
+          { id: 10, companyId: 20, type: CompanyUnitType.HEAD_OFFICE },
+          { id: 11, companyId: 20, type: CompanyUnitType.BRANCH },
+        ])
+        .mockResolvedValueOnce([{ id: 10, name: 'Head Office' }]);
+      ctx.prisma.user.findUnique.mockResolvedValue({
+        id: 50,
+        email: 'shared@example.com',
+        name: 'Shared Person',
+        contactNumber: '+63 912 345 6789',
+        status: UserStatus.ACTIVE,
+      });
+      ctx.tx.user.update.mockResolvedValue({ id: 50, email: 'shared@example.com', name: 'Shared Person', status: UserStatus.ACTIVE });
+      arrangeMemberships(ctx, sharedUserIds);
+      ctx.prisma.membership.findFirst.mockResolvedValue({ companyId: 20 });
+    }
+
+    function buildUpdateDto() {
+      return { ...buildCreateDto(), name: 'Renamed', email: 'shared@example.com', contactNumber: '+63 900 000 0000' };
+    }
+
+    it('returns only memberships in the actor workspace after update', async () => {
+      const ctx = createService();
+      arrangeUpdate(ctx, []);
+
+      await ctx.service.update(adminActor, 50, buildUpdateDto());
+
+      expect(ctx.prisma.membership.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: expect.objectContaining({ userId: 50, companyId: { in: [20] } }) }),
+      );
+    });
+
+    it('does not change name or contact for a shared account', async () => {
+      const ctx = createService();
+      arrangeUpdate(ctx, [50]);
+
+      const result = await ctx.service.update(adminActor, 50, buildUpdateDto());
+
+      const data = ctx.tx.user.update.mock.calls[0][0].data;
+      expect(data.name).toBeUndefined();
+      expect(data.contactNumber).toBeUndefined();
+      expect(ctx.tx.membership.upsert).toHaveBeenCalled();
+      expect(result.isSharedAccount).toBe(true);
+    });
+
+    it('still lets the admin rename an account that only belongs to this workspace', async () => {
+      const ctx = createService();
+      arrangeUpdate(ctx, []);
+
+      await ctx.service.update(adminActor, 50, buildUpdateDto());
+
+      expect(ctx.tx.user.update.mock.calls[0][0].data.name).toBe('Renamed');
+    });
+
+    it('rejects an email change on a shared pending account', async () => {
+      const ctx = createService();
+      arrangeUpdate(ctx, [50]);
+      ctx.prisma.user.findUnique
+        .mockReset()
+        .mockResolvedValue({ id: 50, email: 'shared@example.com', name: 'Shared Person', contactNumber: null, status: UserStatus.PENDING_VERIFICATION });
+
+      await expect(ctx.service.update(adminActor, 50, { ...buildUpdateDto(), email: 'attacker@example.com' })).rejects.toThrow(
+        new BadRequestException("This account also belongs to another workspace, so its email can't be changed here."),
+      );
+      expect(ctx.prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('rejects updating a user with no access in the admin workspace', async () => {
+      const ctx = createService();
+      arrangeUpdate(ctx, [50]);
+      ctx.prisma.membership.findFirst.mockResolvedValue(null);
+
+      await expect(ctx.service.update(adminActor, 50, buildUpdateDto())).rejects.toThrow(new NotFoundException('Workspace user not found.'));
+      expect(ctx.prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('marks shared accounts in findAll', async () => {
+      const ctx = createService();
+      arrangeMemberships(ctx, [50]);
+
+      const [listed] = await ctx.service.findAll(adminActor);
+
+      expect(listed.isSharedAccount).toBe(true);
+    });
+  });
+
+  describe('addExisting', () => {
+    function arrangeAddExisting(ctx: ReturnType<typeof createService>, target: Record<string, unknown> | null) {
+      ctx.prisma.company.findMany
+        .mockResolvedValueOnce([buildCompany({ subscriptions: [{ status: SubscriptionStatus.ACTIVE }] })])
+        .mockResolvedValueOnce([{ id: 20 }])
+        .mockResolvedValueOnce([{ name: 'Acme' }]);
+      ctx.prisma.companyUnit.findMany
+        .mockResolvedValueOnce([
+          { id: 10, companyId: 20, type: CompanyUnitType.HEAD_OFFICE },
+          { id: 11, companyId: 20, type: CompanyUnitType.BRANCH },
+        ])
+        .mockResolvedValueOnce([
+          { id: 10, name: 'Head Office' },
+          { id: 11, name: 'North Branch' },
+        ]);
+      ctx.prisma.user.findUnique.mockResolvedValueOnce({ email: 'admin@example.com', name: 'Admin User' }).mockResolvedValueOnce(target);
+      ctx.prisma.membership.findMany.mockResolvedValue([]);
+    }
+
+    function buildTarget(overrides: Record<string, unknown> = {}) {
+      return {
+        id: 60,
+        email: 'shared@example.com',
+        name: 'Shared Person',
+        contactNumber: null,
+        status: UserStatus.ACTIVE,
+        systemRole: SystemRole.STANDARD,
+        ...overrides,
+      };
+    }
+
+    function buildAddExistingDto(): AddExistingWorkspaceUserDto {
+      const { companyAssignments } = buildCreateDto();
+      return { email: '  Shared@Example.com ', companyAssignments };
+    }
+
+    it('adds an active existing account without touching the user row and sends the added email', async () => {
+      const ctx = createService();
+      arrangeAddExisting(ctx, buildTarget());
+
+      await ctx.service.addExisting(buildActor(), buildAddExistingDto());
+
+      expect(ctx.prisma.user.findUnique).toHaveBeenLastCalledWith(expect.objectContaining({ where: { email: 'shared@example.com' } }));
+      expect(ctx.tx.user.create).not.toHaveBeenCalled();
+      expect(ctx.tx.membership.upsert).toHaveBeenCalledWith(expect.objectContaining({ create: expect.objectContaining({ userId: 60, companyId: 20 }) }));
+      expect(ctx.authMailService.sendWorkspaceUserAddedToCompany).toHaveBeenCalledWith(
+        'shared@example.com',
+        'Shared Person',
+        'Admin User',
+        ['Acme'],
+        expect.stringContaining('/login'),
+      );
+      expect(ctx.authMailService.sendWorkspaceUserInvitation).not.toHaveBeenCalled();
+    });
+
+    it('sends the activation invite when the existing account is still pending', async () => {
+      const ctx = createService();
+      arrangeAddExisting(ctx, buildTarget({ status: UserStatus.PENDING_VERIFICATION }));
+
+      await ctx.service.addExisting(buildActor(), buildAddExistingDto());
+
+      expect(ctx.authMailService.sendWorkspaceUserInvitation).toHaveBeenCalled();
+      expect(ctx.authMailService.sendWorkspaceUserAddedToCompany).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { name: 'an unknown email', target: null, error: new NotFoundException('No Gr8Books account uses this email. Choose New user account instead.') },
+      { name: 'the acting admin', target: buildTarget({ id: 7 }), error: new BadRequestException('You already have access to this workspace.') },
+      {
+        name: 'a super admin account',
+        target: buildTarget({ systemRole: SystemRole.SUPER_ADMIN }),
+        error: new BadRequestException("This account can't be added to a workspace."),
+      },
+      {
+        name: 'a suspended account',
+        target: buildTarget({ status: UserStatus.SUSPENDED }),
+        error: new BadRequestException("This account is suspended and can't be added."),
+      },
+    ])('rejects $name before charging', async ({ target, error }) => {
+      const ctx = createService();
+      arrangeAddExisting(ctx, target);
+
+      await expect(ctx.service.addExisting(buildActor(), buildAddExistingDto())).rejects.toThrow(error);
+      expect(ctx.billingService.requireAddOnPayment).not.toHaveBeenCalled();
+      expect(ctx.prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('rejects an account that has not finished setting up before charging', async () => {
+      const ctx = createService();
+      arrangeAddExisting(ctx, buildTarget());
+      ctx.prisma.membership.count.mockResolvedValue(0);
+
+      await expect(ctx.service.addExisting(buildActor(), buildAddExistingDto())).rejects.toThrow(
+        new BadRequestException("This person hasn't finished setting up their Gr8Books account yet. Ask them to finish, or add them after."),
+      );
+      expect(ctx.prisma.membership.count).toHaveBeenCalledWith({ where: { userId: 60 } });
+      expect(ctx.billingService.requireAddOnPayment).not.toHaveBeenCalled();
+      expect(ctx.prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('rejects an account that already has access in this workspace', async () => {
+      const ctx = createService();
+      arrangeAddExisting(ctx, buildTarget());
+      ctx.prisma.membership.findFirst.mockResolvedValue({ companyId: 20 });
+
+      await expect(ctx.service.addExisting(buildActor(), buildAddExistingDto())).rejects.toThrow(
+        new ConflictException('This person already has access in this workspace. Edit them instead.'),
+      );
+      expect(ctx.prisma.membership.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId: 60, companyId: { in: [20] }, status: { not: MembershipStatus.REMOVED } },
+        }),
+      );
+      expect(ctx.prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('claims add-on payments in the same transaction', async () => {
+      const ctx = createService();
+      arrangeAddExisting(ctx, buildTarget());
+      ctx.billingService.requireAddOnPayment.mockResolvedValue(77);
+
+      await ctx.service.addExisting(buildActor(), { ...buildAddExistingDto(), addOnPayments: [{ companyId: 20, paymentAttemptId: 77 }] });
+
+      expect(ctx.billingService.claimAddOnPaymentAttempt).toHaveBeenCalledWith(ctx.tx, 77);
+    });
+
+    it('records the audit description for the existing account', async () => {
+      const ctx = createService();
+      arrangeAddExisting(ctx, buildTarget());
+
+      await ctx.service.addExisting(buildActor(), buildAddExistingDto());
+
+      expect(ctx.auditLogsService.record).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'CREATE', metadata: expect.objectContaining({ description: 'Existing account shared@example.com was added.' }) }),
+      );
     });
   });
 
@@ -382,6 +660,7 @@ function createService() {
     defaultAccount: { findMany: jest.fn().mockResolvedValue([]) },
     user: {
       create: jest.fn(),
+      update: jest.fn(),
     },
     membership: {
       deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
@@ -402,6 +681,8 @@ function createService() {
     },
     membership: {
       findMany: jest.fn(),
+      findFirst: jest.fn().mockResolvedValue(null),
+      count: jest.fn().mockResolvedValue(1),
     },
     user: {
       findUnique: jest.fn(),
@@ -416,17 +697,23 @@ function createService() {
     claimAddOnPaymentAttempt: jest.fn().mockResolvedValue(undefined),
     getUsageAddOnAvailability: jest.fn().mockResolvedValue({ branch: true, user: true }),
   };
+  const configService = { get: jest.fn((_key: string, fallback?: unknown) => fallback) };
+  const authService = { createWorkspaceInviteToken: jest.fn().mockResolvedValue({ rawToken: 'invite-token' }) };
+  const authMailService = {
+    sendWorkspaceUserInvitation: jest.fn().mockResolvedValue(undefined),
+    sendWorkspaceUserAddedToCompany: jest.fn().mockResolvedValue(undefined),
+  };
   const service = new WorkspaceUsersService(
     prisma as never,
-    {} as never,
-    {} as never,
-    {} as never,
+    configService as never,
+    authService as never,
+    authMailService as never,
     auditLogsService as never,
     new BooksCompanyProvisioningService(),
     billingService as never,
   );
 
-  return { billingService, prisma, service, tx };
+  return { auditLogsService, authMailService, billingService, prisma, service, tx };
 }
 
 function buildActor() {

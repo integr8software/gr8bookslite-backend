@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { RequestForPaymentStatus } from '#gr8neo/prisma/books';
 import { Type } from 'class-transformer';
-import { IsArray, IsBoolean, IsDateString, IsEnum, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { IsArray, IsDateString, IsEnum, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
 import { RequestForPaymentDetailDto } from './request-for-payment-detail.dto';
 
 export class CreateRequestForPaymentDto {
@@ -149,14 +149,6 @@ export class CreateRequestForPaymentDto {
   @IsString()
   @MaxLength(500)
   remarks?: string;
-
-  @ApiPropertyOptional({
-    description: 'When true, several Cash and/or Disbursement Vouchers may pay the request until its balance is zero.',
-    default: false,
-  })
-  @IsOptional()
-  @IsBoolean()
-  allowPartialPayments?: boolean;
 
   @ApiPropertyOptional({ enum: RequestForPaymentStatus, default: RequestForPaymentStatus.DRAFT })
   @IsOptional()

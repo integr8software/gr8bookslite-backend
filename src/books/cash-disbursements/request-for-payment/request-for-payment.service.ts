@@ -553,7 +553,6 @@ export class RequestForPaymentService {
       // The name snapshot comes only from the Payment Type record (resolveHeaderSnapshots); there is
       // no free-text or built-in "Cash" payment method.
       paymentTypeNameSnapshot: null,
-      allowPartialPayments: dto.allowPartialPayments ?? false,
       bankId: dto.bankId ? parsePositiveBigIntId(dto.bankId, 'Bank ID') : null,
       bankAccountNoSnapshot: cleanOptional(dto.bankAccountNo),
       bankNameSnapshot: cleanOptional(dto.bankName),
@@ -593,7 +592,6 @@ export class RequestForPaymentService {
       data.paymentTypeId = dto.paymentTypeId ? parsePositiveBigIntId(dto.paymentTypeId, 'Payment Type ID') : null;
       if (!dto.paymentTypeId) data.paymentTypeNameSnapshot = null;
     }
-    if (dto.allowPartialPayments !== undefined) data.allowPartialPayments = dto.allowPartialPayments;
     if (dto.bankId !== undefined) data.bankId = dto.bankId ? parsePositiveBigIntId(dto.bankId, 'Bank ID') : null;
     if (dto.bankAccountNo !== undefined) data.bankAccountNoSnapshot = cleanOptional(dto.bankAccountNo);
     if (dto.bankName !== undefined) data.bankNameSnapshot = cleanOptional(dto.bankName);
@@ -980,11 +978,7 @@ export class RequestForPaymentService {
       paymentTypeId: record.paymentTypeId?.toString() ?? null,
       paymentTypeName: record.paymentTypeNameSnapshot,
       paymentTypeClassification: record.paymentType?.classification ?? null,
-      allowPartialPayments: record.allowPartialPayments,
-      allowedVoucherTypes: getAllowedVoucherTypes({
-        allowPartialPayments: record.allowPartialPayments,
-        paymentTypeClassification: record.paymentType?.classification ?? null,
-      }),
+      allowedVoucherTypes: getAllowedVoucherTypes({ paymentTypeClassification: record.paymentType?.classification ?? null }),
       reservedAmount: balance.reservedAmount,
       paidAmount: balance.paidAmount,
       balanceAmount: balance.balanceAmount,

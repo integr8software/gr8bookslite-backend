@@ -18,7 +18,7 @@ JWT-protected version 1 API under `/financial-setup/chart-of-accounts`. Paths ar
 
 | Endpoint | Contract and owner |
 | --- | --- |
-| `GET /` | Flat list for the management screen (`ChartOfAccountsService.findAll`). Query `GetChartAccountListQueryDto`: `search` (code or title, case-insensitive, max 120), `accountLevel`, `status`, `accountType`, `accountNature`, `postingOnly`, `parentAccountId`. Includes inactive accounts unless `status` is given. Ordered by code, order number, title. Returns `{ accounts }` with linked bank accounts and resolved audit user names. |
+| `GET /` | Flat list for the management screen (`ChartOfAccountsService.findAll`). Query `GetChartAccountListQueryDto`: `search` (code or title, case-insensitive, max 120), `accountLevel`, `status`, `accountType`, `accountNature`, `postingOnly`, `parentAccountId`. Includes inactive accounts unless `status` is given. Ordered by code, order number, title. Returns `{ accounts }` with linked bank accounts and resolved audit user names. Each bank account includes `accountType` and `currencyExchangeRate` (null for older bank accounts) so the edit drawer shows the stored bank details. |
 | `GET /tree` | The same rows nested by `parentAccountId` (`findTree`). An orphan whose parent is missing is returned as a root. |
 | `GET /:id` | One account, `{ account }`. 404 `Chart account not found.` outside the active company. |
 | `GET /options`, `GET /options/all-accounts` | Picker options from `ChartOfAccountsLookupService.findAllOptionsForCompanyUser`: active, non-deleted accounts only, all levels. Returns `{ accounts: [{ id, accountCode, accountTitle, accountType, accountNature, status }] }`. Both routes call the same method. |
@@ -68,7 +68,8 @@ Codes are 10 digits split into segments: Major (1 digit), Sub1 (2), Sub2 (2), Su
 ## Permissions and access (decision 2026-12-09)
 
 - Create needs `COA:create`; update and status change need `COA:update` (`ensureModuleAction` in `authorizeManage`). Admin and Super Admin pass through the reserved-role bypass.
-- Reads (`/`, `/tree`, `/:id`, options, `/next-code`) check only active-company access (`CoreLookupService.assertCompanyAccess`). This is intentional: every transaction module needs account pickers.
+- Option reads (`/options`, `/options/all-accounts`, `/options/posting-accounts`) check only active-company access (`CoreLookupService.assertCompanyAccess`). This is intentional: every transaction module needs account pickers.
+- Management reads also need a module view permission (`assertCanViewChartAccounts`, 403 `You do not have permission to view the chart of accounts.`): `/` and `/:id` need `COA:view`; `/tree` needs view on `COA`, `CV` or `DV`; `/next-code` needs view on `COA` or `SM`. This closes direct access after a user's Chart of Accounts access is removed.
 - Chart accounts are company-wide; there is no branch scope.
 
 ## Frontend notes
@@ -84,7 +85,7 @@ Screens and hooks are in `gr8bookslite-frontend/packages/src/products/books/{ui,
 
 | Spec | Covers |
 | --- | --- |
-| `chart-of-accounts.service.spec.ts` | Title uniqueness under a parent; editing a seeded account; moving an account and rewriting descendant codes; creating a plain account without a bank; activating without a bank; deactivating descendants; activating only the parent and blocking a child under an inactive parent. |
+| `chart-of-accounts.service.spec.ts` | Title uniqueness under a parent; editing a seeded account; moving an account and rewriting descendant codes; creating a plain account without a bank; activating without a bank; deactivating descendants; activating only the parent and blocking a child under an inactive parent; module view permission on management reads. |
 | `utils/chart-account-code.util.spec.ts` | Code parsing and rejection, level inference, gap-filling generation per level, allowed child levels, descendant prefix rewrite. |
 | `lookups/chart-of-accounts-lookup.service.spec.ts` | Filter parsing, search trim, ID mapping, posting-only and all-account variants. |
 | `seed/chart-of-accounts-system-groups.seed.spec.ts` | The sales creditable withholding tax maps to the receivable (asset) account. |

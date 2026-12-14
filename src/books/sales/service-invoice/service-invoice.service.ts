@@ -11,6 +11,7 @@ import {
   ResponsibilityCenter,
   ResponsibilityCenterStatus,
   ServiceInvoiceStatus,
+  Term,
   TermStatus,
   TransactionNumberInputMode,
 } from '#gr8neo/prisma/books';
@@ -22,6 +23,7 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { calculateTermDueDate } from '../../financial-setup/payment-terms/terms-due-date.util';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { ApprovalManagementService } from '../../system-administration/approval-management/approval-management.service';
 import {
@@ -243,9 +245,10 @@ export class ServiceInvoiceService {
             contactPersonSnapshot: cleanOptional(dto.contactPerson),
             createdByUserId: user.id,
             currencyCode: normalized.currencyCode,
+            customerPoNo: cleanOptional(dto.customerPoNo),
             discountAmount: normalized.discountAmount,
             documentDate: normalized.documentDate,
-            dueDate: normalized.dueDate,
+            dueDate: this.resolveDueDate(normalized, references.term),
             ewtAmount: normalized.ewtAmount,
             exchangeRate: normalized.exchangeRate,
             grossAmount: normalized.grossAmount,
@@ -326,7 +329,7 @@ export class ServiceInvoiceService {
     try {
       const invoice = await this.prisma.$transaction(async (tx) => {
         await this.assertApprovedServiceQuotationReference(tx, companyId, current.branchUnitId, fullDto.referenceNo);
-        const references = await this.resolveInvoiceReferences(tx, companyId, fullDto);
+        const references = await this.resolveInvoiceReferences(tx, companyId, fullDto, current.termId);
         const transactionNo = await this.resolveTransactionNumberForUpdate(tx, {
           branchUnitId: current.branchUnitId,
           companyId,
@@ -344,9 +347,10 @@ export class ServiceInvoiceService {
             contactNoSnapshot: cleanOptional(fullDto.contactNo),
             contactPersonSnapshot: cleanOptional(fullDto.contactPerson),
             currencyCode: normalized.currencyCode,
+            customerPoNo: cleanOptional(fullDto.customerPoNo),
             discountAmount: normalized.discountAmount,
             documentDate: normalized.documentDate,
-            dueDate: normalized.dueDate,
+            dueDate: this.resolveDueDate(normalized, references.term),
             ewtAmount: normalized.ewtAmount,
             exchangeRate: normalized.exchangeRate,
             grossAmount: normalized.grossAmount,
@@ -619,7 +623,7 @@ export class ServiceInvoiceService {
     }));
   }
 
-  private async resolveInvoiceReferences(tx: PrismaWriteClient, companyId: number, dto: CreateServiceInvoiceDto) {
+  private async resolveInvoiceReferences(tx: PrismaWriteClient, companyId: number, dto: CreateServiceInvoiceDto, savedTermId?: bigint | null) {
     const [party, receivableAccount, term, details, journalEntries] = await Promise.all([
       this.resolveParty(tx, companyId, { partyCode: dto.customerCode, partyId: dto.partyId }),
       this.resolvePostingAccount(tx, companyId, {
@@ -627,7 +631,7 @@ export class ServiceInvoiceService {
         accountId: dto.receivableAccountId,
         label: 'Receivable account',
       }),
-      this.resolveTerm(tx, companyId, dto.termId),
+      this.resolveTerm(tx, companyId, dto, savedTermId),
       Promise.all(dto.details.map((input) => this.resolveDetailLine(tx, companyId, input))),
       Promise.all(dto.journalEntries.map((input) => this.resolveJournalEntry(tx, companyId, input))),
     ]);
@@ -897,20 +901,25 @@ export class ServiceInvoiceService {
     return party;
   }
 
-  private async resolveTerm(tx: PrismaWriteClient, companyId: number, termId?: string | null) {
+  // Clients send the term ID or its name (unique per company). An invoice keeps its saved term even after that term is deactivated.
+  private async resolveTerm(
+    tx: PrismaWriteClient,
+    companyId: number,
+    { termId, terms }: Pick<CreateServiceInvoiceDto, 'termId' | 'terms'>,
+    savedTermId?: bigint | null,
+  ) {
     const parsedTermId = parseOptionalPositiveBigIntId(termId, 'termId');
+    const termName = cleanOptional(terms);
 
-    if (!parsedTermId) {
+    if (!parsedTermId && !termName) {
       return null;
     }
 
     const term = await tx.term.findFirst({
       where: {
         companyId,
-        deletedAt: null,
-        dateMode: { not: 'HOUR' },
-        id: parsedTermId,
-        status: TermStatus.ACTIVE,
+        ...(parsedTermId ? { id: parsedTermId } : { name: termName ?? '' }),
+        OR: [{ deletedAt: null, dateMode: { not: 'HOUR' }, status: TermStatus.ACTIVE }, ...(savedTermId ? [{ id: savedTermId }] : [])],
       },
     });
 
@@ -919,6 +928,11 @@ export class ServiceInvoiceService {
     }
 
     return term;
+  }
+
+  // Due Date = SVI Date + term; the typed date is used only when the invoice has no term.
+  private resolveDueDate({ documentDate, dueDate }: { documentDate: Date; dueDate: Date }, term: Term | null) {
+    return term ? calculateTermDueDate(documentDate, term) : dueDate;
   }
 
   private async resolveResponsibilityCenter(

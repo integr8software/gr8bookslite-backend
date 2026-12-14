@@ -8,7 +8,6 @@ type RequestRow = {
   companyId: number;
   transactionNo: string;
   status: RequestForPaymentStatus;
-  allowPartialPayments: boolean;
   partyId: bigint | null;
   partyCodeSnapshot: string;
   currencyCode: string;
@@ -22,7 +21,6 @@ function request(overrides: Partial<RequestRow> = {}): RequestRow {
     companyId: 7,
     transactionNo: 'RFP-0012',
     status: RequestForPaymentStatus.APPROVED,
-    allowPartialPayments: false,
     partyId: 3n,
     partyCodeSnapshot: 'SUP-003',
     currencyCode: 'PHP',
@@ -86,7 +84,7 @@ describe('RequestForPaymentCopySourceService.validateLines', () => {
     expect(calls.indexOf('lock')).toBeLessThan(calls.indexOf('consumption'));
   });
 
-  it('rejects a Disbursement Voucher for a cash request without partial payments', async () => {
+  it('rejects a Disbursement Voucher for a cash request', async () => {
     const { tx } = makeTx(request());
     await expect(
       service.validateLines(tx as never, { companyId: 7, voucherType: 'DV', lines: [{ requestForPaymentDetailId: 101n, amount: 600 }] }),
@@ -94,49 +92,42 @@ describe('RequestForPaymentCopySourceService.validateLines', () => {
   });
 
   it('allows a Petty Cash Voucher whatever the voucher-type rule says', async () => {
-    const { tx } = makeTx(request({ paymentType: { classification: PaymentTypeClassification.CHECK }, allowPartialPayments: true }));
+    const { tx } = makeTx(request({ paymentType: { classification: PaymentTypeClassification.CHECK } }));
     await expect(
       service.validateLines(tx as never, { companyId: 7, voucherType: 'PCV', lines: [{ requestForPaymentDetailId: 101n, amount: 100 }] }),
     ).resolves.toBeUndefined();
   });
 
-  it('rejects a part payment when Allow Partial Payments is off', async () => {
-    const { tx } = makeTx(request());
+  it('rejects a Cash Voucher for a check request', async () => {
+    const { tx } = makeTx(request({ paymentType: { classification: PaymentTypeClassification.CHECK } }));
     await expect(
       service.validateLines(tx as never, { companyId: 7, voucherType: 'CV', lines: [{ requestForPaymentDetailId: 101n, amount: 600 }] }),
-    ).rejects.toThrow('must be paid in full by one voucher');
+    ).rejects.toThrow('RFP-0012 is paid by Disbursement Voucher, not Cash Voucher');
   });
 
-  it('rejects any second voucher when Allow Partial Payments is off', async () => {
+  it('accepts a part payment by a second voucher', async () => {
     const { tx } = makeTx(request(), { cv: [cvLine(101n, 1, CashVoucherStatus.DRAFT)] });
     await expect(
-      service.validateLines(tx as never, {
-        companyId: 7,
-        voucherType: 'CV',
-        lines: [
-          { requestForPaymentDetailId: 101n, amount: 599 },
-          { requestForPaymentDetailId: 102n, amount: 400 },
-        ],
-      }),
-    ).rejects.toThrow('must be paid in full by one voucher');
+      service.validateLines(tx as never, { companyId: 7, voucherType: 'CV', lines: [{ requestForPaymentDetailId: 101n, amount: 300 }] }),
+    ).resolves.toBeUndefined();
   });
 
   it('subtracts reservations by other vouchers and rejects an amount above the line balance', async () => {
-    const { tx } = makeTx(request({ allowPartialPayments: true }), {
+    const { tx } = makeTx(request(), {
       cv: [cvLine(101n, 250, CashVoucherStatus.FOR_APPROVAL)],
       pcv: [{ requestForPaymentDetailId: 101n, netPayableAmount: new Prisma.Decimal(100), pettyCashVoucher: { status: 'APPROVED' } }],
     });
     // 600 - 250 (CV) - 100 (PCV) = 250 left on line 1.
     await expect(
-      service.validateLines(tx as never, { companyId: 7, voucherType: 'DV', lines: [{ requestForPaymentDetailId: 101n, amount: 251 }] }),
+      service.validateLines(tx as never, { companyId: 7, voucherType: 'CV', lines: [{ requestForPaymentDetailId: 101n, amount: 251 }] }),
     ).rejects.toThrow('Request for Payment RFP-0012 line 1 (250.00 left)');
     await expect(
-      service.validateLines(tx as never, { companyId: 7, voucherType: 'DV', lines: [{ requestForPaymentDetailId: 101n, amount: 250 }] }),
+      service.validateLines(tx as never, { companyId: 7, voucherType: 'CV', lines: [{ requestForPaymentDetailId: 101n, amount: 250 }] }),
     ).resolves.toBeUndefined();
   });
 
   it('leaves out the voucher being edited and only counts reserving statuses', async () => {
-    const { tx } = makeTx(request({ allowPartialPayments: true }));
+    const { tx } = makeTx(request());
     await service.validateLines(tx as never, {
       companyId: 7,
       voucherType: 'CV',
@@ -153,7 +144,7 @@ describe('RequestForPaymentCopySourceService.validateLines', () => {
   });
 
   it('rejects a request that is not approved', async () => {
-    const { tx } = makeTx(request({ status: RequestForPaymentStatus.FOR_APPROVAL, allowPartialPayments: true }));
+    const { tx } = makeTx(request({ status: RequestForPaymentStatus.FOR_APPROVAL }));
     await expect(
       service.validateLines(tx as never, { companyId: 7, voucherType: 'CV', lines: [{ requestForPaymentDetailId: 101n, amount: 10 }] }),
     ).rejects.toThrow('must be Approved before it can be paid');

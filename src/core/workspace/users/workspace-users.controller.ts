@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { AddExistingWorkspaceUserDto } from './dto/add-existing-workspace-user.dto';
 import { CreateWorkspaceUserDto } from './dto/create-workspace-user.dto';
 import { UpdateWorkspaceUserDto } from './dto/update-workspace-user.dto';
 import {
@@ -46,6 +47,13 @@ export class WorkspaceUsersController {
   @ApiCreatedResponse({ type: WorkspaceUserResponseDto })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateWorkspaceUserDto) {
     return this.workspaceUsersService.create(user, dto);
+  }
+
+  @Post('existing')
+  @ApiOperation({ summary: 'Add an existing account to workspace companies' })
+  @ApiCreatedResponse({ type: WorkspaceUserResponseDto })
+  addExisting(@CurrentUser() user: AuthUser, @Body() dto: AddExistingWorkspaceUserDto) {
+    return this.workspaceUsersService.addExisting(user, dto);
   }
 
   @Post(':userId/resend-invitation')
