@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { MasterDefaultRole, Prisma } from '#gr8neo/prisma/core';
+import { CompanyRoleType, MasterDefaultRole, Prisma } from '#gr8neo/prisma/core';
 import { CorePrismaService } from '../../../prisma/core-prisma.service';
 import {
   CreateMasterDefaultRoleDto,
@@ -241,9 +241,8 @@ export class MasterDefaultRolesService {
       data,
     });
 
-    if (dto.syncToCompanies) {
-      await this.propagateRole(id);
-    }
+    // Edits always sync so existing company roles never drift from the master definition.
+    await this.propagateRole(id);
 
     return this.getDefaultRole(id);
   }
@@ -261,6 +260,9 @@ export class MasterDefaultRolesService {
       data: { isActive: dto.isActive },
     });
 
+    // Sync so company roles are activated/deactivated along with the master role.
+    await this.propagateRole(updated.id);
+
     return this.getDefaultRole(updated.id);
   }
 
@@ -272,11 +274,17 @@ export class MasterDefaultRolesService {
       throw new NotFoundException(`Default role with ID ${id} not found.`);
     }
 
+    // Deactivate (never delete) company copies: holders keep using them, but they can no longer be assigned.
+    const { count } = await this.prisma.companyRole.updateMany({
+      where: { code: existing.code, roleType: CompanyRoleType.CUSTOM, isSystem: false },
+      data: { isActive: false },
+    });
+
     await this.prisma.masterDefaultRole.delete({
       where: { id },
     });
 
-    return { success: true, message: `Default role "${existing.name}" deleted successfully.` };
+    return { success: true, message: `Default role "${existing.name}" deleted and deactivated in ${count} company roles.` };
   }
 
   async propagateRole(id: number) {
