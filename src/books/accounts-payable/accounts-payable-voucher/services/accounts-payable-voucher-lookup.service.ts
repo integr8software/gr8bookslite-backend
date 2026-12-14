@@ -6,7 +6,7 @@ import type { AuthUser } from '../../../../common/interfaces/auth-user.interface
 import { canAccessModuleAction } from '../../../../common/utils/module-permissions.util';
 import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
 import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
-import { buildPartyAccountingAccountOptions } from '../../../parties/utils/party-accounting-account.util';
+import { buildPartyAccountingAccountOptions, findPartyAccountRoleIds } from '../../../parties/utils/party-accounting-account.util';
 
 const AccountsPayableVoucherModuleCode = 'APV';
 @Injectable()
@@ -235,7 +235,7 @@ export class AccountsPayableVoucherLookupService {
 
   async findPayableAccounts(user: AuthUser) {
     const companyId = await this.getAccessibleCompanyId(user);
-    const [accounts, disbursementTypes] = await Promise.all([
+    const [accounts, disbursementTypes, mappedAccountIds] = await Promise.all([
       this.prisma.chartAccount.findMany({
         where: { companyId, deletedAt: null, status: ChartAccountStatus.ACTIVE },
         orderBy: [{ accountCode: 'asc' }, { orderNo: 'asc' }, { accountTitle: 'asc' }],
@@ -251,9 +251,10 @@ export class AccountsPayableVoucherLookupService {
         select: { id: true, name: true, description: true, expenseCoa: true },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
       }),
+      findPartyAccountRoleIds(this.prisma, companyId),
     ]);
 
-    const options = buildPartyAccountingAccountOptions(accounts, disbursementTypes);
+    const options = buildPartyAccountingAccountOptions(accounts, disbursementTypes, mappedAccountIds);
     const payableAccountIds = new Map(disbursementTypes.map((type) => [type.id.toString(), type.expenseCoa?.id.toString() ?? '']));
 
     return {

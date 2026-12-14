@@ -313,16 +313,8 @@ export class BankDepositService {
     const mapping = await db.companyAccountMapping.findUnique({
       where: { companyId_moduleCode_accountRole: { companyId, moduleCode: 'BM', accountRole: 'CASH_ON_HAND_PARENT' } },
     });
-    // Standard company COA seeding creates the Cash on Hand parent but does not
-    // create a BM companyAccountMapping row. Preserve explicit mappings when present.
-    const standardParent = mapping
-      ? null
-      : await db.chartAccount.findUnique({
-          where: { companyId_accountCode: { companyId, accountCode: '1010101000' } },
-          select: { id: true },
-        });
-    const parentId = mapping?.chartAccountId ?? standardParent?.id;
-    if (!parentId) throw new BadRequestException('Cash on Hand account group is missing from Chart of Accounts.');
+    const parentId = mapping?.chartAccountId;
+    if (!parentId) throw new BadRequestException('Set the Cash on Hand Group account in Default Accounts.');
     const accounts = await db.chartAccount.findMany({
       where: { companyId, deletedAt: null },
       select: { id: true, parentAccountId: true, isPostingAccount: true, status: true },

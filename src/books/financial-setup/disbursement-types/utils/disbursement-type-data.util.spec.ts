@@ -6,7 +6,6 @@ import {
   buildDisbursementTypeOrderBy,
   ensureSupportedDefaultAccountType,
   normalizeTemplateDescription,
-  validateAccountSetup,
   validateDefaultAccountName,
 } from './disbursement-type-data.util';
 
@@ -70,16 +69,12 @@ describe('disbursement-type-data.util', () => {
     expect(normalizeTemplateDescription('  Expense account  ')).toBe('Expense account');
     expect(normalizeTemplateDescription('   ')).toBeNull();
     expect(() => ensureSupportedDefaultAccountType(DefaultAccountTemplateType.EXPENSE)).not.toThrow();
-    expect(() => validateAccountSetup({ expenseCoaId: '10' }, ServiceAccountSetupMode.EXISTING, { requireExistingAccount: true })).not.toThrow();
   });
 
-  it('throws for invalid name, unsupported type, and missing existing account', () => {
+  it('throws for invalid name and unsupported type', () => {
     expect(() => validateDefaultAccountName('   ')).toThrow(new BadRequestException('Disbursement Type Name is required.'));
     expect(() => ensureSupportedDefaultAccountType(DefaultAccountTemplateType.COLLECTION)).toThrow(
       new BadRequestException('Disbursement type must be Expense.'),
-    );
-    expect(() => validateAccountSetup({ expenseCoaId: '   ' }, ServiceAccountSetupMode.EXISTING, { requireExistingAccount: true })).toThrow(
-      new BadRequestException('Account is required when selecting an existing account.'),
     );
   });
 });

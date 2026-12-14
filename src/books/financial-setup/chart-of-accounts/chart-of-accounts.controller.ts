@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -7,6 +7,7 @@ import { ChartOfAccountsService } from './chart-of-accounts.service';
 import { ChartOfAccountsLookupService } from './lookups/chart-of-accounts-lookup.service';
 import {
   ChartAccountContainerResponseDto,
+  ChartAccountDeleteResponseDto,
   ChartAccountListResponseDto,
   ChartAccountNextCodeResponseDto,
   ChartAccountOptionsResponseDto,
@@ -100,5 +101,12 @@ export class ChartOfAccountsController {
   @ApiOkResponse({ type: ChartAccountSaveResponseDto })
   updateStatus(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateChartAccountStatusDto) {
     return this.chartOfAccountsService.updateStatus(user, id, dto);
+  }
+
+  @Delete(':id')
+  @ApiOperation({ summary: 'Soft delete an unused chart of account record' })
+  @ApiOkResponse({ type: ChartAccountDeleteResponseDto })
+  remove(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.chartOfAccountsService.remove(user, id);
   }
 }

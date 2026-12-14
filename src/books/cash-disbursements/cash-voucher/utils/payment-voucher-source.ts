@@ -275,3 +275,8 @@ export function getPaymentVoucherLineSourceReferenceNo(line: LinkedSourceNumbers
     null
   );
 }
+
+/** Kind of a line the CV/DV form generated from a source row, read from its `auto-<kind>-` id; null for user rows. */
+export function getGeneratedLineKind(id: string | null | undefined) {
+  return /^auto-(input-vat|ewt|payment-credit|credit)-/.exec(id ?? '')?.[1] ?? null;
+}

@@ -1,5 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { FundOpeningItemSource, PettyCashReplenishmentStatus } from '#gr8neo/prisma/books';
+import { AppRole } from '../../../../common/enums/app-role.enum';
+import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
 import { PettyCashReplenishmentCopySourceService, type ValidateCopiedVoucherDetailsInput } from './petty-cash-replenishment-copy-source.service';
 
 jest.mock('../../cash-voucher/utils/voucher-line-consumption.util', () => ({
@@ -119,5 +121,33 @@ describe('PettyCashReplenishmentCopySourceService.validateCopiedDetails', () => 
     await expect(
       validate(input({ details: lines({ pettyCashReplenishmentId: '5', grossAmount: 500, netPayableAmount: 500, accountId: '21' }) })),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('PettyCashReplenishmentCopySourceService.findCandidates', () => {
+  it('carries the fund account so a PCR without lines copies to it instead of a fixed code', async () => {
+    const record = {
+      ...replenishment({ details: [], amount: 750 }),
+      documentDate: new Date('2026-12-11'),
+      exchangeRate: 1,
+      fund: { fundAccount: { id: 21n, accountCode: 'A1112', accountTitle: 'Petty Cash Fund' } },
+      partyNameSnapshot: 'Juan',
+      project: null,
+      projectId: null,
+      projectCodeSnapshot: null,
+      projectNameSnapshot: null,
+      remarks: null,
+    };
+    const prisma = { pettyCashReplenishment: { findMany: jest.fn().mockResolvedValue([record]), count: jest.fn().mockResolvedValue(1) } };
+    const core = { assertCompanyAccess: jest.fn().mockResolvedValue(undefined) };
+    getVoucherLineConsumption.mockResolvedValue(consumption());
+    const service = new PettyCashReplenishmentCopySourceService({ persistence: prisma } as never, core as never);
+    const user = { companyId: 7, id: 1, role: AppRole.SUPER_ADMIN, permissions: [] } as unknown as AuthUser;
+
+    const result = await service.findCandidates(user, { target: 'cash-voucher' } as never);
+
+    expect(result.records[0]).toEqual(
+      expect.objectContaining({ availableAmount: 750, fundAccountId: '21', fundAccountCode: 'A1112', fundAccountTitle: 'Petty Cash Fund' }),
+    );
   });
 });

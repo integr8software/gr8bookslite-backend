@@ -1,25 +1,52 @@
-import { ChartAccountLevel, DefaultAccountUsageType } from '#gr8neo/prisma/books';
+import { ChartAccountLevel, ChartAccountType, DefaultAccountUsageType } from '#gr8neo/prisma/books';
 
+type AccountRoleCatalogEntry = {
+  moduleCode: string;
+  accountRole: string;
+  label: string;
+  section: string;
+  // null: any account type (tax accounts can be assets or liabilities).
+  accountType: ChartAccountType | null;
+  required: boolean;
+  accountCode: string;
+  requiredLevel: ChartAccountLevel;
+  usageType: DefaultAccountUsageType;
+  description: string;
+};
+
+/** Every system account role. Companies map each role to an account in Default Accounts. accountCode is the standard chart account only. */
 export const StandardDefaultAccountMappings = [
   {
     moduleCode: 'BM',
-    accountRole: 'CASH_IN_BANK_PARENT',
-    accountCode: '1010102000',
-    requiredLevel: ChartAccountLevel.SUB3,
-    usageType: DefaultAccountUsageType.PARENT,
-    description: 'Parent for Bank Accounts generated Cash in Bank accounts.',
-  },
-  {
-    moduleCode: 'BM',
     accountRole: 'CASH_ON_HAND_PARENT',
+    label: 'Cash on Hand Group',
+    section: 'Cash and Bank',
+    accountType: ChartAccountType.ASSET,
+    required: true,
     accountCode: '1010101000',
     requiredLevel: ChartAccountLevel.SUB3,
     usageType: DefaultAccountUsageType.SELECTION_GROUP,
     description: 'Cash on Hand account group reference.',
   },
   {
+    moduleCode: 'CV',
+    accountRole: 'CASH_ON_HAND',
+    label: 'Cash on Hand',
+    section: 'Cash and Bank',
+    accountType: ChartAccountType.ASSET,
+    required: true,
+    accountCode: '1010101001',
+    requiredLevel: ChartAccountLevel.SPECIFIC,
+    usageType: DefaultAccountUsageType.POSTING,
+    description: 'Default cash credit account for Cash Vouchers.',
+  },
+  {
     moduleCode: 'CD',
     accountRole: 'PETTY_CASH_FUND',
+    label: 'Petty Cash Fund',
+    section: 'Cash and Bank',
+    accountType: ChartAccountType.ASSET,
+    required: false,
     accountCode: '1010101002',
     requiredLevel: ChartAccountLevel.SPECIFIC,
     usageType: DefaultAccountUsageType.POSTING,
@@ -28,38 +55,22 @@ export const StandardDefaultAccountMappings = [
   {
     moduleCode: 'CD',
     accountRole: 'ACCOUNTS_PAYABLE_PARENT',
+    label: 'Supplier Payments Accounts Payable Group',
+    section: 'Disbursement and Collection Types',
+    accountType: ChartAccountType.LIABILITY,
+    required: false,
     accountCode: '2010001000',
     requiredLevel: ChartAccountLevel.SUB3,
     usageType: DefaultAccountUsageType.SELECTION_GROUP,
     description: 'Accounts payable group for supplier payment debit choices.',
   },
   {
-    moduleCode: 'DA',
-    accountRole: 'EXPENSE_PARENT',
-    accountCode: '6010000000',
-    requiredLevel: ChartAccountLevel.SUB1,
-    usageType: DefaultAccountUsageType.PARENT,
-    description: 'Parent for Default Account generated expense accounts.',
-  },
-  {
-    moduleCode: 'DA',
-    accountRole: 'REVENUE_PARENT',
-    accountCode: '4010000000',
-    requiredLevel: ChartAccountLevel.SUB1,
-    usageType: DefaultAccountUsageType.PARENT,
-    description: 'Parent for Default Account generated collection accounts under Sales.',
-  },
-  {
-    moduleCode: 'SM',
-    accountRole: 'SERVICE_REVENUE_PARENT',
-    accountCode: '4020000000',
-    requiredLevel: ChartAccountLevel.SUB1,
-    usageType: DefaultAccountUsageType.PARENT,
-    description: 'Parent for Services generated service revenue accounts.',
-  },
-  {
     moduleCode: 'DSM',
     accountRole: 'SALES_DISCOUNT_PARENT',
+    label: 'Sales Discount Group',
+    section: 'Discounts',
+    accountType: ChartAccountType.REVENUE,
+    required: true,
     accountCode: '4010001000',
     requiredLevel: ChartAccountLevel.SUB3,
     usageType: DefaultAccountUsageType.SELECTION_GROUP,
@@ -68,6 +79,10 @@ export const StandardDefaultAccountMappings = [
   {
     moduleCode: 'DSM',
     accountRole: 'PURCHASE_DISCOUNT_PARENT',
+    label: 'Purchase Discount Group',
+    section: 'Discounts',
+    accountType: ChartAccountType.EXPENSE,
+    required: true,
     accountCode: '5000003000',
     requiredLevel: ChartAccountLevel.SUB3,
     usageType: DefaultAccountUsageType.SELECTION_GROUP,
@@ -76,6 +91,10 @@ export const StandardDefaultAccountMappings = [
   {
     moduleCode: 'IC',
     accountRole: 'INVENTORY_PARENT',
+    label: 'Inventory Group',
+    section: 'Item Categories',
+    accountType: ChartAccountType.ASSET,
+    required: true,
     accountCode: '1010105100',
     requiredLevel: ChartAccountLevel.SUB3,
     usageType: DefaultAccountUsageType.PARENT,
@@ -84,6 +103,10 @@ export const StandardDefaultAccountMappings = [
   {
     moduleCode: 'IC',
     accountRole: 'SALES_PARENT',
+    label: 'Sales Group',
+    section: 'Item Categories',
+    accountType: ChartAccountType.REVENUE,
+    required: true,
     accountCode: '4010002000',
     requiredLevel: ChartAccountLevel.SUB2,
     usageType: DefaultAccountUsageType.PARENT,
@@ -92,6 +115,10 @@ export const StandardDefaultAccountMappings = [
   {
     moduleCode: 'IC',
     accountRole: 'COST_OF_SALES_PARENT',
+    label: 'Cost of Sales Group',
+    section: 'Item Categories',
+    accountType: ChartAccountType.EXPENSE,
+    required: true,
     accountCode: '5000001100',
     requiredLevel: ChartAccountLevel.SUB3,
     usageType: DefaultAccountUsageType.PARENT,
@@ -100,6 +127,10 @@ export const StandardDefaultAccountMappings = [
   {
     moduleCode: 'IC',
     accountRole: 'EXPENSE_PARENT',
+    label: 'Item Expense Group',
+    section: 'Item Categories',
+    accountType: ChartAccountType.EXPENSE,
+    required: true,
     accountCode: '6000001000',
     requiredLevel: ChartAccountLevel.SUB1,
     usageType: DefaultAccountUsageType.PARENT,
@@ -108,6 +139,10 @@ export const StandardDefaultAccountMappings = [
   {
     moduleCode: 'PM',
     accountRole: 'ACCOUNTS_RECEIVABLE_GROUP',
+    label: 'Accounts Receivable Group',
+    section: 'Parties',
+    accountType: ChartAccountType.ASSET,
+    required: true,
     accountCode: '1010103000',
     requiredLevel: ChartAccountLevel.SUB3,
     usageType: DefaultAccountUsageType.SELECTION_GROUP,
@@ -116,6 +151,10 @@ export const StandardDefaultAccountMappings = [
   {
     moduleCode: 'PM',
     accountRole: 'ACCOUNTS_PAYABLE_GROUP',
+    label: 'Accounts Payable Group',
+    section: 'Parties',
+    accountType: ChartAccountType.LIABILITY,
+    required: true,
     accountCode: '2010001000',
     requiredLevel: ChartAccountLevel.SUB3,
     usageType: DefaultAccountUsageType.SELECTION_GROUP,
@@ -124,6 +163,10 @@ export const StandardDefaultAccountMappings = [
   {
     moduleCode: 'PM',
     accountRole: 'OTHER_CURRENT_LIABILITIES_GROUP',
+    label: 'Other Current Liabilities Group',
+    section: 'Parties',
+    accountType: ChartAccountType.LIABILITY,
+    required: true,
     accountCode: '2010004000',
     requiredLevel: ChartAccountLevel.SUB3,
     usageType: DefaultAccountUsageType.SELECTION_GROUP,
@@ -132,6 +175,10 @@ export const StandardDefaultAccountMappings = [
   {
     moduleCode: 'PM',
     accountRole: 'DEFAULT_RECEIVABLE_ACCOUNT',
+    label: 'Default Receivable',
+    section: 'Parties',
+    accountType: ChartAccountType.ASSET,
+    required: true,
     accountCode: '1010103001',
     requiredLevel: ChartAccountLevel.SPECIFIC,
     usageType: DefaultAccountUsageType.POSTING,
@@ -140,6 +187,10 @@ export const StandardDefaultAccountMappings = [
   {
     moduleCode: 'PM',
     accountRole: 'CUSTOMER_ADVANCE_ACCOUNT',
+    label: 'Customer Advances',
+    section: 'Parties',
+    accountType: ChartAccountType.LIABILITY,
+    required: true,
     accountCode: '2010004004',
     requiredLevel: ChartAccountLevel.SPECIFIC,
     usageType: DefaultAccountUsageType.POSTING,
@@ -148,6 +199,10 @@ export const StandardDefaultAccountMappings = [
   {
     moduleCode: 'PM',
     accountRole: 'DEFAULT_PAYABLE_ACCOUNT',
+    label: 'Default Payable',
+    section: 'Parties',
+    accountType: ChartAccountType.LIABILITY,
+    required: true,
     accountCode: '2010001001',
     requiredLevel: ChartAccountLevel.SPECIFIC,
     usageType: DefaultAccountUsageType.POSTING,
@@ -156,6 +211,10 @@ export const StandardDefaultAccountMappings = [
   {
     moduleCode: 'PM',
     accountRole: 'VENDOR_ADVANCE_ACCOUNT',
+    label: 'Vendor Advances',
+    section: 'Parties',
+    accountType: ChartAccountType.ASSET,
+    required: true,
     accountCode: '1010103003',
     requiredLevel: ChartAccountLevel.SPECIFIC,
     usageType: DefaultAccountUsageType.POSTING,
@@ -164,6 +223,10 @@ export const StandardDefaultAccountMappings = [
   {
     moduleCode: 'PM',
     accountRole: 'EMPLOYEE_ADVANCE_ACCOUNT',
+    label: 'Employee Advances',
+    section: 'Parties',
+    accountType: ChartAccountType.ASSET,
+    required: true,
     accountCode: '1010103004',
     requiredLevel: ChartAccountLevel.SPECIFIC,
     usageType: DefaultAccountUsageType.POSTING,
@@ -172,6 +235,10 @@ export const StandardDefaultAccountMappings = [
   {
     moduleCode: 'PM',
     accountRole: 'EMPLOYEE_PAYABLE_ACCOUNT',
+    label: 'Employee Payable',
+    section: 'Parties',
+    accountType: ChartAccountType.LIABILITY,
+    required: true,
     accountCode: '2010004005',
     requiredLevel: ChartAccountLevel.SPECIFIC,
     usageType: DefaultAccountUsageType.POSTING,
@@ -179,67 +246,131 @@ export const StandardDefaultAccountMappings = [
   },
   {
     moduleCode: 'TXM',
-    accountRole: 'TAXES_PAYABLES_GROUP',
-    accountCode: '2010002000',
-    requiredLevel: ChartAccountLevel.SUB3,
-    usageType: DefaultAccountUsageType.SELECTION_GROUP,
-    description: 'Taxes payable group for tax account choices.',
-  },
-  {
-    moduleCode: 'TXM',
     accountRole: 'INPUT_TAX_ACCOUNT',
+    label: 'Input Value Added Tax (VAT)',
+    section: 'Tax',
+    accountType: null,
+    required: true,
     accountCode: '2010002011',
     requiredLevel: ChartAccountLevel.SPECIFIC,
     usageType: DefaultAccountUsageType.POSTING,
-    description: 'Default input tax account for VAT tax maintenance.',
+    description: 'Tax paid on purchases and expenses that the company can deduct from the VAT it owes. Recorded here when a purchase or expense is posted.',
   },
   {
     moduleCode: 'TXM',
     accountRole: 'OUTPUT_VAT_ACCOUNT',
+    label: 'Output Value Added Tax (VAT)',
+    section: 'Tax',
+    accountType: null,
+    required: true,
     accountCode: '2010002005',
     requiredLevel: ChartAccountLevel.SPECIFIC,
     usageType: DefaultAccountUsageType.POSTING,
-    description: 'Default output VAT account for tax posting.',
+    description:
+      'Tax the company charges customers on taxable sales. Recorded here when a taxable sales or service invoice is posted, including invoices billed on credit.',
+  },
+  {
+    moduleCode: 'TXM',
+    accountRole: 'VAT_PAYABLE',
+    label: 'Value Added Tax (VAT) Payable',
+    section: 'Tax',
+    accountType: null,
+    required: false,
+    accountCode: '2010002006',
+    requiredLevel: ChartAccountLevel.SPECIFIC,
+    usageType: DefaultAccountUsageType.POSTING,
+    description:
+      'What the company owes the BIR after deducting Input VAT and other allowed credits from Output VAT. Recorded here at VAT settlement. Paying the BIR reduces the balance.',
   },
   {
     moduleCode: 'TXM',
     accountRole: 'DEFERRED_VAT_ACCOUNT',
+    label: 'Deferred Output Value Added Tax (VAT)',
+    section: 'Tax',
+    accountType: null,
+    required: false,
     accountCode: '2010002004',
     requiredLevel: ChartAccountLevel.SPECIFIC,
     usageType: DefaultAccountUsageType.POSTING,
-    description: 'Default deferred VAT account for tax posting.',
+    description:
+      'Tax on qualifying older service invoices that the customer has not paid yet. When a collection is posted, the tax on the amount collected moves to Output VAT.',
   },
   {
     moduleCode: 'TXM',
     accountRole: 'EXPANDED_WITHHOLDING_TAX_ACCOUNT',
+    label: 'Expanded Withholding Tax Payable',
+    section: 'Tax',
+    accountType: null,
+    required: true,
     accountCode: '2010002002',
     requiredLevel: ChartAccountLevel.SPECIFIC,
     usageType: DefaultAccountUsageType.POSTING,
-    description: 'Default expanded withholding tax account for tax posting.',
+    description:
+      'Income tax the company deducts from supplier payments and must pay to the BIR. Recorded here when the withholding is posted. Paying the BIR reduces the balance.',
   },
   {
     moduleCode: 'TXM',
     accountRole: 'CREDITABLE_WITHHOLDING_TAX_ACCOUNT',
+    label: 'Creditable Withholding Income Tax',
+    section: 'Tax',
+    accountType: null,
+    required: true,
     // Sales CWT withheld by customers is a receivable (asset), not the 2010002001 liability.
     accountCode: '1010104008',
     requiredLevel: ChartAccountLevel.SPECIFIC,
     usageType: DefaultAccountUsageType.POSTING,
-    description: 'Default creditable withholding tax account for tax posting.',
+    description:
+      'Income tax a customer deducts from its payment to the company. The company can use it to lower its own income tax. Recorded here when the collection is posted, and together with the cash received it reduces what the customer owes.',
   },
   {
     moduleCode: 'TXM',
     accountRole: 'WITHHOLDING_VATABLE_TAX_ACCOUNT',
+    label: 'Creditable Withholding Value Added Tax (VAT)',
+    section: 'Tax',
+    accountType: null,
+    required: true,
     accountCode: '2010002009',
     requiredLevel: ChartAccountLevel.SPECIFIC,
     usageType: DefaultAccountUsageType.POSTING,
-    description: 'Default withholding vatable tax account for tax posting.',
+    description:
+      'Tax a customer deducts from its payment to the company. The company can use it to lower the VAT it owes. Recorded here when the collection is posted, and together with the cash received it reduces what the customer owes.',
+  },
+  {
+    moduleCode: 'TXM',
+    accountRole: 'WITHHOLDING_VAT_PAYABLE',
+    label: 'Withholding Value Added Tax (VAT) Payable',
+    section: 'Tax',
+    accountType: null,
+    required: false,
+    accountCode: '2010002009',
+    requiredLevel: ChartAccountLevel.SPECIFIC,
+    usageType: DefaultAccountUsageType.POSTING,
+    description:
+      "Tax the company deducts from supplier payments and must pay to the BIR on the supplier's behalf. Recorded here when the supplier payment is posted. Paying the BIR reduces the balance.",
   },
   {
     moduleCode: 'TXM',
     accountRole: 'FINAL_WITHHOLDING_TAX_ACCOUNT',
+    label: 'Final Withholding Income Tax Payable',
+    section: 'Tax',
+    accountType: null,
+    required: true,
     accountCode: '2010002003',
     requiredLevel: ChartAccountLevel.SPECIFIC,
     usageType: DefaultAccountUsageType.POSTING,
-    description: 'Default final withholding tax account for tax posting.',
+    description:
+      "Income tax the company deducts from certain payments and must pay to the BIR. It fully settles the payee's tax on that income. Recorded here when the payment is posted. Paying the BIR reduces the balance.",
   },
-] as const;
+] as const satisfies readonly AccountRoleCatalogEntry[];
+
+export type AccountRoleDefinition = (typeof StandardDefaultAccountMappings)[number];
+
+export function getAccountRoleDefinition(moduleCode: string, accountRole: string): AccountRoleDefinition {
+  const definition = StandardDefaultAccountMappings.find((entry) => entry.moduleCode === moduleCode && entry.accountRole === accountRole);
+
+  if (!definition) {
+    throw new Error(`Unknown account role ${moduleCode}:${accountRole}.`);
+  }
+
+  return definition;
+}

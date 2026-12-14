@@ -1,5 +1,6 @@
 import { resolveCashAdvanceReleaseAccount } from '../cash-advance/copy-from/cash-advance-release-account';
 import {
+  getGeneratedLineKind,
   parsePaymentVoucherLineSource,
   pickPaymentVoucherLineSource,
   resolvePaymentVoucherSourceLinks,
@@ -1184,6 +1185,7 @@ export class DisbursementVoucherService {
           accountId: line.account?.id ?? parseOptionalPositiveBigIntId(line.input.accountId) ?? null,
           accountCodeSnapshot: (line.account?.accountCode || line.input.accountCode || '').trim(),
           accountTitleSnapshot: (line.account?.accountTitle || line.input.accountTitle || '').trim(),
+          generatedKind: getGeneratedLineKind(line.input.id),
           particulars: cleanOptional(line.input.particulars),
           debit: new Prisma.Decimal(String(line.input.debit || 0)),
           credit: new Prisma.Decimal(String(line.input.credit || 0)),
@@ -1443,7 +1445,13 @@ export class DisbursementVoucherService {
         const serviceType =
           !isCashAdvanceLine && !disbursementType && !disbursementTypeId && disbursementTypeName
             ? await tx.serviceMaintenance.findFirst({
-                where: { companyId, serviceName: disbursementTypeName, deletedAt: null, status: 'ACTIVE', revenueCoa: { accountCode: account?.accountCode } },
+                where: {
+                  companyId,
+                  serviceName: disbursementTypeName,
+                  deletedAt: null,
+                  status: 'ACTIVE',
+                  OR: [{ revenueCoa: { accountCode: account?.accountCode } }, { expenseCoa: { accountCode: account?.accountCode } }],
+                },
               })
             : null;
         if ((line.disbursementTypeId || disbursementTypeName) && !disbursementType && !serviceType)

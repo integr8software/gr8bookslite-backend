@@ -1,5 +1,6 @@
 import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { ConflictException } from '@nestjs/common';
+import { toChartCodeSettings } from './settings/chart-code-settings';
 import { ChartOfAccountsService } from './chart-of-accounts.service';
 
 describe('ChartOfAccountsService account title ownership', () => {
@@ -12,7 +13,7 @@ describe('ChartOfAccountsService account title ownership', () => {
 
     return {
       prisma,
-      service: new ChartOfAccountsService(...booksPersistence(prisma)),
+      service: new ChartOfAccountsService(...booksPersistence(prisma), codeSettings('STRUCTURED')),
     };
   }
 
@@ -33,6 +34,7 @@ describe('ChartOfAccountsService account title ownership', () => {
       where: {
         companyId: 11,
         parentAccountId: 100n,
+        deletedAt: null,
         accountTitle: { equals: 'Office Supplies', mode: 'insensitive' },
         id: { not: 205n },
       },
@@ -57,6 +59,15 @@ describe('ChartOfAccountsService account title ownership', () => {
 describe('ChartOfAccountsService update and status', () => {
   const user = { id: 7, companyId: 11 } as never;
 
+  const specificInput = {
+    parentAccountId: '300',
+    accountTitle: 'Trade Receivable',
+    accountLevel: 'SPECIFIC',
+    accountType: 'ASSET',
+    accountNature: 'DEBIT',
+    statementSection: 'Current Assets',
+  };
+
   function account(overrides: Record<string, unknown> = {}) {
     return {
       id: 300n,
@@ -72,7 +83,7 @@ describe('ChartOfAccountsService update and status', () => {
     };
   }
 
-  function createService(accounts: Record<string, ReturnType<typeof account>>) {
+  function createService(accounts: Record<string, ReturnType<typeof account>>, codeMode: 'STRUCTURED' | 'CUSTOM' | Record<string, unknown> = 'STRUCTURED') {
     const prisma = {
       $transaction: jest.fn((callback: (tx: unknown) => unknown) => callback(prisma)),
       chartAccount: {
@@ -81,14 +92,18 @@ describe('ChartOfAccountsService update and status', () => {
         create: jest.fn().mockResolvedValue(account()),
         update: jest.fn().mockResolvedValue(account()),
         updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+        findUniqueOrThrow: jest.fn().mockResolvedValue({ _count: {} }),
       },
       bankAccount: {
         create: jest.fn(),
         update: jest.fn(),
         updateMany: jest.fn(),
       },
+      companyAccountMapping: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
     };
-    const service = new ChartOfAccountsService(...booksPersistence(prisma));
+    const service = new ChartOfAccountsService(...booksPersistence(prisma), codeSettings(codeMode));
     const internals = service as unknown as { authorizeManage: () => Promise<void>; mapChartAccountsWithAuditUsers: () => Promise<unknown[]> };
     jest.spyOn(internals, 'authorizeManage').mockResolvedValue();
     jest.spyOn(internals, 'mapChartAccountsWithAuditUsers').mockResolvedValue([{}]);
@@ -136,8 +151,34 @@ describe('ChartOfAccountsService update and status', () => {
       isPostingAccount: true,
     } as never);
 
-    expect(prisma.chartAccount.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'ACTIVE', deletedAt: null }) }));
+    expect(prisma.chartAccount.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'ACTIVE' }) }));
     expect(prisma.bankAccount.create).not.toHaveBeenCalled();
+  });
+
+  it('saves the typed code when Module Settings sets codes to CUSTOM', async () => {
+    const { prisma, service } = createService({ '300': account() }, 'CUSTOM');
+
+    await service.create(user, { parentAccountId: '300', accountCode: ' AR-TRADE ', accountTitle: 'Trade', accountLevel: 'SPECIFIC' } as never);
+    await expect(service.create(user, { parentAccountId: '300', accountTitle: 'No code', accountLevel: 'SPECIFIC' } as never)).rejects.toThrow(
+      'Enter an Account Code.',
+    );
+
+    expect(prisma.chartAccount.create).toHaveBeenCalledTimes(1);
+    expect(prisma.chartAccount.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ accountCode: 'AR-TRADE' }) }));
+  });
+
+  it('keeps CUSTOM codes when an account moves', async () => {
+    const { prisma, service } = createService(
+      { '300': account({ accountCode: 'AR' }), '400': account({ id: 400n, parentAccountId: 100n, accountCode: 'ASSETS-2', accountLevel: 'SUB1' }) },
+      'CUSTOM',
+    );
+
+    await service.update(user, '300', { parentAccountId: '400' });
+
+    expect(prisma.chartAccount.update).toHaveBeenCalledTimes(1);
+    expect(prisma.chartAccount.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 300n }, data: expect.objectContaining({ accountCode: 'AR', parentAccountId: 400n }) }),
+    );
   });
 
   it('activates an account without needing a linked bank', async () => {
@@ -168,6 +209,114 @@ describe('ChartOfAccountsService update and status', () => {
     expect(prisma.bankAccount.updateMany).toHaveBeenCalledWith({ where: { companyId: 11, coaId: { in: [300n, 301n] } }, data: { status: 'INACTIVE' } });
   });
 
+  function mappedAccount(overrides: Record<string, unknown> = {}) {
+    return {
+      id: 301n,
+      accountCode: '2010103',
+      accountTitle: 'Due to Employees',
+      accountType: 'LIABILITY',
+      isPostingAccount: true,
+      status: 'ACTIVE',
+      deletedAt: null,
+      ...overrides,
+    };
+  }
+
+  it('blocks deactivating a parent whose descendant fills a required default account', async () => {
+    const { prisma, service } = createService({ '300': account() });
+    prisma.chartAccount.findMany.mockResolvedValueOnce([{ id: 301n, accountCode: '2010103' }]).mockResolvedValueOnce([]);
+    prisma.companyAccountMapping.findMany.mockResolvedValue([{ moduleCode: 'PM', accountRole: 'EMPLOYEE_PAYABLE_ACCOUNT', chartAccount: mappedAccount() }]);
+
+    await expect(service.updateStatus(user, '300', { status: 'INACTIVE' } as never)).rejects.toThrow(
+      'This change would break required default accounts: Employee Payable (2010103 Due to Employees).',
+    );
+
+    expect(prisma.companyAccountMapping.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { companyId: 11, chartAccountId: { in: [300n, 301n] } } }),
+    );
+    expect(prisma.chartAccount.updateMany).not.toHaveBeenCalled();
+    expect(prisma.chartAccount.update).not.toHaveBeenCalled();
+  });
+
+  it('allows deactivating an account mapped only to an optional role', async () => {
+    const { prisma, service } = createService({ '300': account() });
+    prisma.companyAccountMapping.findMany.mockResolvedValue([
+      { moduleCode: 'CD', accountRole: 'PETTY_CASH_FUND', chartAccount: mappedAccount({ accountType: 'ASSET', accountTitle: 'Petty Cash Fund' }) },
+    ]);
+
+    await service.updateStatus(user, '300', { status: 'INACTIVE' } as never);
+
+    expect(prisma.chartAccount.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'INACTIVE' }) }));
+  });
+
+  it('blocks turning off posting on a required posting account but allows other edits', async () => {
+    const { prisma, service } = createService({ '300': account({ accountLevel: 'SPECIFIC' }) });
+    prisma.companyAccountMapping.findMany.mockResolvedValue([
+      { moduleCode: 'PM', accountRole: 'EMPLOYEE_PAYABLE_ACCOUNT', chartAccount: mappedAccount({ id: 300n }) },
+    ]);
+
+    await expect(service.update(user, '300', { isPostingAccount: false })).rejects.toThrow('Employee Payable');
+    await service.update(user, '300', { accountTitle: 'Employee Payables', isPostingAccount: true });
+
+    expect(prisma.chartAccount.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the suggested code and ignores a typed one while override is off', async () => {
+    const { prisma, service } = createService({ '300': account({ accountType: 'ASSET' }) });
+
+    await service.create(user, { ...specificInput, accountCode: '1010299999' } as never);
+
+    expect(prisma.chartAccount.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ accountCode: '1010200001' }) }));
+  });
+
+  it('validates a typed code when override is on', async () => {
+    const { prisma, service } = createService({ '300': account({ accountType: 'ASSET' }) }, { allowCodeOverride: true });
+
+    await expect(service.create(user, { ...specificInput, accountCode: '1030200005' } as never)).rejects.toThrow('must start with the parent code 10102');
+    await service.create(user, { ...specificInput, accountCode: '1010200005' } as never);
+
+    expect(prisma.chartAccount.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ accountCode: '1010200005' }) }));
+  });
+
+  it('refuses a code edit while override is off', async () => {
+    const { prisma, service } = createService({ '300': account() });
+
+    await expect(service.update(user, '300', { accountCode: '1010300000' })).rejects.toThrow('Allow code override in Module Settings');
+    await service.update(user, '300', { accountCode: '1010200000', accountTitle: 'Same code' });
+
+    expect(prisma.chartAccount.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a child whose type differs from its parent', async () => {
+    const { service } = createService({ '300': account({ accountType: 'ASSET' }) });
+
+    await expect(service.create(user, { ...specificInput, accountType: 'EXPENSE' } as never)).rejects.toThrow(
+      'Account type must match the parent account (ASSET).',
+    );
+  });
+
+  it('refuses posting on a non-Specific account', async () => {
+    const { service } = createService({ '300': account({ accountType: 'ASSET' }) });
+
+    await expect(service.create(user, { ...specificInput, accountLevel: 'SUB3', isPostingAccount: true } as never)).rejects.toThrow(
+      'Only a Specific Account can be a posting account.',
+    );
+  });
+
+  it('soft deletes an unused account and refuses one that is used', async () => {
+    const { prisma, service } = createService({ '300': account() });
+    prisma.chartAccount.findUniqueOrThrow.mockResolvedValueOnce({ _count: { childAccounts: 0, companyAccountMappings: 1, journalEntryDetails: 2 } });
+
+    await expect(service.remove(user, '300')).rejects.toThrow('used (Default Accounts, journal entries)');
+    expect(prisma.chartAccount.update).not.toHaveBeenCalled();
+
+    await expect(service.remove(user, '300')).resolves.toEqual({ message: 'Chart account deleted.' });
+    expect(prisma.chartAccount.update).toHaveBeenCalledWith({
+      where: { id: 300n },
+      data: expect.objectContaining({ status: 'INACTIVE', deletedAt: expect.any(Date), whoModified: '7' }),
+    });
+  });
+
   it('activates only the parent and blocks a child under an inactive parent', async () => {
     const { prisma, service } = createService({
       '200': account({ id: 200n, parentAccountId: null, status: 'INACTIVE' }),
@@ -183,4 +332,9 @@ describe('ChartOfAccountsService update and status', () => {
 
 function callPrivate(service: ChartOfAccountsService, methodName: string, ...args: unknown[]) {
   return (service as never as Record<string, (...values: unknown[]) => Promise<unknown>>)[methodName](...args);
+}
+
+function codeSettings(settings: 'STRUCTURED' | 'CUSTOM' | Record<string, unknown>) {
+  const stored = typeof settings === 'string' ? { codeMode: settings } : settings;
+  return { getSettings: jest.fn().mockResolvedValue(toChartCodeSettings(stored)) } as never;
 }

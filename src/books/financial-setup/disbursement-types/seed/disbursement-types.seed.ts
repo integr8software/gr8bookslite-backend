@@ -8,7 +8,7 @@ type ChartAccountReference = {
   status: ChartAccountStatus;
 };
 
-export async function seedCompanyDisbursementTypes(tx: BooksSeedTransaction, companyId: number) {
+export async function seedCompanyDisbursementTypes(tx: BooksSeedTransaction, companyId: number, skip: ReadonlySet<string> = new Set()) {
   const copiedChartAccountByCode = new Map<string, ChartAccountReference>();
   const accountCodes = StandardDisbursementTypeTemplates.map((template) => template.expenseAccountCode);
   const chartAccountFindManyArgs1 = {
@@ -33,6 +33,7 @@ export async function seedCompanyDisbursementTypes(tx: BooksSeedTransaction, com
   }
 
   for (const template of StandardDisbursementTypeTemplates) {
+    if (skip.has(template.name)) continue;
     const expenseAccount = getCopiedTemplateAccount(copiedChartAccountByCode, template.expenseAccountCode, template.name);
     const templateStatus = expenseAccount.status === ChartAccountStatus.ACTIVE ? ChartAccountStatus.ACTIVE : ChartAccountStatus.INACTIVE;
     const templateDeletedAt = templateStatus === ChartAccountStatus.INACTIVE ? new Date() : null;

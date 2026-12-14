@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { ChartAccountStatus, DefaultAccountTemplateType, Prisma, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
+import { ChartAccountStatus, DefaultAccountTemplateType, Prisma } from '#gr8neo/prisma/books';
 import { CollectionTypeOptionQueryDto } from '../dto/collection-type-option-query.dto';
 import { GetCollectionTypeDto } from '../dto/get-collection-type.dto';
 
@@ -93,15 +93,5 @@ export function normalizeTemplateDescription(value: string | undefined): string 
 export function ensureSupportedDefaultAccountType(type: DefaultAccountTemplateType | undefined): void {
   if (type && !SupportedCollectionTypeTemplateTypes.includes(type as (typeof SupportedCollectionTypeTemplateTypes)[number])) {
     throw new BadRequestException('Collection type must be Collection.');
-  }
-}
-
-export function validateAccountSetup(
-  dto: { revenueCoaId?: string | null },
-  accountSetupMode: ServiceAccountSetupMode,
-  options?: { requireExistingAccount?: boolean },
-): void {
-  if (accountSetupMode === ServiceAccountSetupMode.EXISTING && options?.requireExistingAccount && !dto.revenueCoaId?.trim()) {
-    throw new BadRequestException('Account is required when selecting an existing account.');
   }
 }

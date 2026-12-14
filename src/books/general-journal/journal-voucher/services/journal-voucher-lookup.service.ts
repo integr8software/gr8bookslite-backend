@@ -78,8 +78,13 @@ export class JournalVoucherLookupService {
     const accountSelect = { id: true, accountCode: true, accountTitle: true } as const;
     const [services, defaults] = await Promise.all([
       this.prisma.serviceMaintenance.findMany({
-        where: { companyId, deletedAt: null, status: ChartAccountStatus.ACTIVE, revenueCoa: { status: ChartAccountStatus.ACTIVE } },
-        select: { id: true, serviceName: true, revenueCoa: { select: accountSelect } },
+        where: {
+          companyId,
+          deletedAt: null,
+          status: ChartAccountStatus.ACTIVE,
+          OR: [{ revenueCoa: { status: ChartAccountStatus.ACTIVE } }, { expenseCoa: { status: ChartAccountStatus.ACTIVE } }],
+        },
+        select: { id: true, serviceName: true, revenueCoa: { select: accountSelect }, expenseCoa: { select: accountSelect } },
         orderBy: [{ serviceName: 'asc' }, { id: 'asc' }],
       }),
       this.prisma.defaultAccount.findMany({
@@ -99,14 +104,18 @@ export class JournalVoucherLookupService {
 
     return {
       options: [
-        ...services.map((service) => ({
-          id: service.id.toString(),
-          source: 'SERVICE' as const,
-          name: service.serviceName,
-          accountId: service.revenueCoa.id.toString(),
-          accountCode: service.revenueCoa.accountCode,
-          accountTitle: service.revenueCoa.accountTitle,
-        })),
+        ...services.map((service) => {
+          // A SALES service has a revenue account, a PURCHASES service an expense account; the where clause guarantees one.
+          const account = (service.revenueCoa ?? service.expenseCoa)!;
+          return {
+            id: service.id.toString(),
+            source: 'SERVICE' as const,
+            name: service.serviceName,
+            accountId: account.id.toString(),
+            accountCode: account.accountCode,
+            accountTitle: account.accountTitle,
+          };
+        }),
         ...defaults.map((item) => {
           const account = item.type === DefaultAccountTemplateType.COLLECTION ? item.revenueCoa : item.expenseCoa;
           return {

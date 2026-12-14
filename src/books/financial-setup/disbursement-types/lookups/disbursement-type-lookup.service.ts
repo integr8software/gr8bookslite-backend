@@ -8,7 +8,7 @@ import { ensureModuleAction } from '../../../../common/utils/module-permissions.
 import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 import { DisbursementTypeOptionQueryDto } from '../dto/disbursement-type-option-query.dto';
 import { buildDefaultAccountOptionWhere } from '../utils/disbursement-type-data.util';
-import { getExpenseParentOptions, findSelectableExpenseAccounts } from '../utils/disbursement-type-account.util';
+import { findSelectableExpenseAccounts } from '../utils/disbursement-type-account.util';
 
 @Injectable()
 export class DisbursementTypeLookupService {
@@ -34,24 +34,6 @@ export class DisbursementTypeLookupService {
 
     return {
       options: await this.findDefaultAccountOptions(companyId, query, DefaultAccountTemplateType.EXPENSE),
-    };
-  }
-
-  async findExpenseParentOptionsForCompanyUser(user: AuthUser, context: { moduleCode: string; label: string }) {
-    const companyId = getActiveCompanyId(user);
-    await this.core.assertCompanyAccess(user, companyId);
-    ensureModuleAction(user, companyId, context.moduleCode, PermissionAction.VIEW, `You do not have permission to view ${context.label}.`);
-
-    const parentOptions = await getExpenseParentOptions(companyId, this.prisma);
-
-    return {
-      options: parentOptions.map((account) => ({
-        id: account.id.toString(),
-        accountCode: account.accountCode,
-        accountTitle: account.accountTitle,
-        accountLevel: account.accountLevel,
-        parentAccountId: account.parentAccountId?.toString() ?? null,
-      })),
     };
   }
 

@@ -244,26 +244,26 @@ describe('CashVoucherService', () => {
 describe('CashVoucherService default cash account', () => {
   const user = { id: 1, companyId: 17, role: AppRole.SUPER_ADMIN, permissions: [] } as never;
 
-  it('uses the Cash Voucher Settings account first', async () => {
-    const settingsAccount = { accountId: '21', accountCode: '1010101005', accountTitle: 'Cash on Hand - Main' };
-    const prisma = { companyAccountMapping: { findFirst: jest.fn() }, chartAccount: { findFirst: jest.fn() } };
-    const service = createService(prisma, {}, settingsAccount);
+  it('uses the Cash on Hand account set in Cash Voucher Settings (CV mapping) first', async () => {
+    const mapped = { id: 21n, accountCode: 'A1111', accountTitle: 'Cash on Hand - Main' };
+    const prisma = { companyAccountMapping: { findFirst: jest.fn().mockResolvedValue({ chartAccount: mapped }) }, chartAccount: { findFirst: jest.fn() } };
+    const service = createService(prisma);
+    const account = { accountId: '21', accountCode: 'A1111', accountTitle: 'Cash on Hand - Main' };
 
-    await expect(service.getDefaultAccounts(user)).resolves.toEqual({ defaultCashAccount: settingsAccount, creditAccount: settingsAccount });
-    expect(prisma.companyAccountMapping.findFirst).not.toHaveBeenCalled();
+    await expect(service.getDefaultAccounts(user)).resolves.toEqual({ defaultCashAccount: account, creditAccount: account });
+    expect(prisma.chartAccount.findFirst).not.toHaveBeenCalled();
   });
 
-  it('falls back to the Cash on Hand title without fixed account codes', async () => {
-    const chartAccount = { findFirst: jest.fn().mockResolvedValue(null) };
+  it('uses only the Cash on Hand mapping, never an account title or code', async () => {
+    const chartAccount = { findFirst: jest.fn() };
     const service = createService({ companyAccountMapping: { findFirst: jest.fn().mockResolvedValue(null) }, chartAccount });
 
     await expect(service.getDefaultAccounts(user)).rejects.toThrow('Set the Default Cash Account in Cash Voucher Settings.');
-    expect(chartAccount.findFirst).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify(chartAccount.findFirst.mock.calls[0][0].where)).not.toContain('accountCode');
+    expect(chartAccount.findFirst).not.toHaveBeenCalled();
   });
 });
 
-function createService(prisma: Record<string, unknown> = {}, core: Record<string, unknown> = {}, defaultCashAccount: unknown = null) {
+function createService(prisma: Record<string, unknown> = {}, core: Record<string, unknown> = {}) {
   const coreLookup = {
     assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
     findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 1 }),
@@ -292,7 +292,6 @@ function createService(prisma: Record<string, unknown> = {}, core: Record<string
     } as unknown as RequestForPaymentCopySourceService,
     { validateFundSource: jest.fn(), syncForVoucher: jest.fn() } as never,
     { signalApprovalSubmitted: jest.fn() } as never,
-    { findDefaultCashAccount: jest.fn().mockResolvedValue(defaultCashAccount) } as never,
   );
 }
 

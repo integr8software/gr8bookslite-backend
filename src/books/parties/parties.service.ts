@@ -221,7 +221,6 @@ export class PartiesService {
     const parties = await Promise.all(
       dto.parties.map((party) =>
         this.normalizeCreateDto(companyId, party, {
-          forceActiveStatus: true,
           requirePartyCode: isManual,
           resolveAddressNames: true,
         }),
@@ -412,7 +411,6 @@ export class PartiesService {
     companyId: number,
     dto: CreatePartyDto,
     options: {
-      forceActiveStatus?: boolean;
       requirePartyCode?: boolean;
       resolveAddressNames?: boolean;
     } = {},
@@ -448,7 +446,7 @@ export class PartiesService {
       partyEntityTypeId: partyEntityType?.id ?? null,
       partyEntityTypeIsGovernment,
       partyTypes,
-      status: options.forceActiveStatus ? PartyStatus.ACTIVE : (dto.status ?? PartyStatus.ACTIVE),
+      status: dto.status ?? PartyStatus.ACTIVE,
       partyName: this.normalizeOptionalString(dto.partyName),
       tradeName: this.normalizeOptionalString(dto.tradeName),
       firstName: this.normalizeOptionalString(dto.firstName),

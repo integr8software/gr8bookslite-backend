@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { Prisma, JournalVoucherDetail } from '#gr8neo/prisma/books';
+import { ChartAccountStatus, Prisma, JournalVoucherDetail } from '#gr8neo/prisma/books';
 import type { JournalVoucherSourceDetailDto } from '../dto/create-journal-voucher.dto';
 
 export function journalVoucherSourceDetails(voucher: { details?: JournalVoucherDetail[] }): JournalVoucherSourceDetailDto[] {
@@ -61,7 +61,9 @@ export async function buildJournalVoucherDetails(tx: Prisma.TransactionClient, c
     row.voucherNo?.trim() ? (sourceVoucherIds.get(`${row.source}:${row.voucherNo.trim().toLowerCase()}`) ?? null) : null;
   return Promise.all(
     rows.map(async (row, index) => {
-      const account = row.accountCode ? await tx.chartAccount.findFirst({ where: { companyId, accountCode: row.accountCode, deletedAt: null } }) : null;
+      const account = row.accountCode
+        ? await tx.chartAccount.findFirst({ where: { companyId, accountCode: row.accountCode, deletedAt: null, status: ChartAccountStatus.ACTIVE } })
+        : null;
       const party =
         row.partyId || row.partyCode || row.partyName
           ? await tx.party.findFirst({
@@ -107,6 +109,7 @@ export async function buildJournalVoucherDetails(tx: Prisma.TransactionClient, c
         throw new BadRequestException('Journal Voucher detail references must belong to the active company and maintenance category.');
       const maintenanceAccountId =
         service?.revenueCoaId ??
+        service?.expenseCoaId ??
         (defaults?.type === 'COLLECTION' ? defaults.revenueCoaId : defaults?.type === 'FIXED_ASSET' ? defaults.assetCoaId : defaults?.expenseCoaId);
       if (account && (service || defaults) && maintenanceAccountId !== account.id)
         throw new BadRequestException('Journal Voucher detail account must match its maintenance selection.');

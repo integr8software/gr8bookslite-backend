@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { ChartAccountStatus, DefaultAccountTemplateType, Prisma, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
+import { ChartAccountStatus, DefaultAccountTemplateType, Prisma } from '#gr8neo/prisma/books';
 import { DisbursementTypeOptionQueryDto } from '../dto/disbursement-type-option-query.dto';
 import { GetDisbursementTypeDto } from '../dto/get-disbursement-type.dto';
 
@@ -93,15 +93,5 @@ export function normalizeTemplateDescription(value: string | undefined): string 
 export function ensureSupportedDefaultAccountType(type: DefaultAccountTemplateType | undefined): void {
   if (type && !SupportedDisbursementTypeTemplateTypes.includes(type as (typeof SupportedDisbursementTypeTemplateTypes)[number])) {
     throw new BadRequestException('Disbursement type must be Expense.');
-  }
-}
-
-export function validateAccountSetup(
-  dto: { expenseCoaId?: string | null },
-  accountSetupMode: ServiceAccountSetupMode,
-  options?: { requireExistingAccount?: boolean },
-): void {
-  if (accountSetupMode === ServiceAccountSetupMode.EXISTING && options?.requireExistingAccount && !dto.expenseCoaId?.trim()) {
-    throw new BadRequestException('Account is required when selecting an existing account.');
   }
 }

@@ -19,6 +19,7 @@ describe('AccountsPayableVoucherLookupService', () => {
       defaultAccount: {
         findMany: jest.fn().mockResolvedValue([{ id: 902n, name: 'Employee Reimbursement Payable', description: null, expenseCoa: account }]),
       },
+      companyAccountMapping: { findMany: jest.fn().mockResolvedValue([{ accountRole: 'EMPLOYEE_PAYABLE_ACCOUNT', chartAccountId: 82n }]) },
     };
     const service = new AccountsPayableVoucherLookupService(...booksPersistence(prisma));
     const result = await service.findPayableAccounts({ companyId: 11, id: 1, role: AppRole.SUPER_ADMIN, permissions: [] } as never);

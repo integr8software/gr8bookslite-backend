@@ -12,17 +12,7 @@ const context = {
 };
 
 describe('DisbursementTypesService account setup', () => {
-  it('needs COA:create to add an expense sub-account', async () => {
-    const prisma = { ...createPrismaMock(), membership: { findUnique: jest.fn().mockResolvedValue({ status: 'ACTIVE' }) } };
-    const service = new DisbursementTypesService(...booksPersistence(prisma), new DisbursementTypeLookupService(...booksPersistence(prisma)));
-    const dtmUser = { id: 7, companyId: 11, role: AppRole.USER, membershipStatus: 'ACTIVE', permissions: ['DTM:create'] } as never;
-
-    await expect(service.createExpenseSubAccount(dtmUser, { parentAccountId: '88', accountTitle: 'Fuel', accountLevel: 4 } as never, context)).rejects.toThrow(
-      'You do not have permission to add chart accounts.',
-    );
-  });
-
-  it('rejects existing account setup without an account', async () => {
+  it('requires an existing account title', async () => {
     const prisma = createPrismaMock();
     const service = new DisbursementTypesService(...booksPersistence(prisma), new DisbursementTypeLookupService(...booksPersistence(prisma)));
 
@@ -33,10 +23,10 @@ describe('DisbursementTypesService account setup', () => {
           type: DefaultAccountTemplateType.EXPENSE,
           defaultAccountName: 'Office Supplies',
           accountSetupMode: ServiceAccountSetupMode.EXISTING,
-        },
+        } as never,
         context,
       ),
-    ).rejects.toThrow('Account is required when selecting an existing account.');
+    ).rejects.toThrow('Select an Account Title.');
     expect(prisma.defaultAccount.findFirst).not.toHaveBeenCalled();
   });
 

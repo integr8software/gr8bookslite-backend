@@ -211,12 +211,13 @@ describe('JournalVoucherLookupService', () => {
           companyId: 5,
           deletedAt: null,
           status: ChartAccountStatus.ACTIVE,
-          revenueCoa: { status: ChartAccountStatus.ACTIVE },
+          OR: [{ revenueCoa: { status: ChartAccountStatus.ACTIVE } }, { expenseCoa: { status: ChartAccountStatus.ACTIVE } }],
         },
         select: {
           id: true,
           serviceName: true,
           revenueCoa: { select: { id: true, accountCode: true, accountTitle: true } },
+          expenseCoa: { select: { id: true, accountCode: true, accountTitle: true } },
         },
         orderBy: [{ serviceName: 'asc' }, { id: 'asc' }],
       });

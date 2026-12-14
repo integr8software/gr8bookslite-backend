@@ -38,17 +38,21 @@ describe('BooksCompanyProvisioningService', () => {
     [variationSeeds, 'seedCompanyItemVariationDefaults', 'item-variations'],
     [unitSeeds, 'seedCompanyUnitOfMeasurementDefaults', 'units'],
     [paymentSeeds, 'seedCompanyPaymentMethodsDefaults', 'payment-types'],
-    [chartSeeds, 'seedCompanyChartAccountDefaults', 'chart-of-accounts'],
-    [serviceSeeds, 'seedCompanyServicesDefaults', 'services'],
-    [creditDebitSeeds, 'seedCompanyCreditDebitTypesDefaults', 'credit-debit'],
-    [disbursementSeeds, 'seedCompanyDisbursementTypes', 'disbursement-types'],
-    [cashAdvanceTypeSeeds, 'seedCompanyCashAdvanceTypeDefaults', 'cash-advance-types'],
     [userPartySeed, 'ensureUserParty', 'user-party'],
-    [collectionSeeds, 'seedCompanyCollectionTypes', 'collection-types'],
-    [categorySeeds, 'seedCompanyItemCategoryDefaults', 'item-categories'],
-    [discountSeeds, 'seedCompanyDiscountsDefaults', 'discounts'],
     [responsibilitySeeds, 'seedCompanyResponsibilityCenterDefaults', 'responsibility-centers'],
     [warehouseSeeds, 'seedCompanyWarehouseMaintenanceDefaults', 'warehouses'],
+  ] as const;
+
+  // Seeded later from Accounting Setup, when the company picks the standard chart.
+  const accountingSetupSeeds = [
+    [chartSeeds, 'seedCompanyChartAccountDefaults'],
+    [serviceSeeds, 'seedCompanyServicesDefaults'],
+    [disbursementSeeds, 'seedCompanyDisbursementTypes'],
+    [cashAdvanceTypeSeeds, 'seedCompanyCashAdvanceTypeDefaults'],
+    [collectionSeeds, 'seedCompanyCollectionTypes'],
+    [categorySeeds, 'seedCompanyItemCategoryDefaults'],
+    [discountSeeds, 'seedCompanyDiscountsDefaults'],
+    [creditDebitSeeds, 'seedCompanyCreditDebitTypesDefaults'],
   ] as const;
 
   afterEach(() => jest.restoreAllMocks());
@@ -92,16 +96,24 @@ describe('BooksCompanyProvisioningService', () => {
     expect(calls).toEqual(operations.map(([, , label]) => label));
   });
 
+  it('does not seed the chart of accounts or the records that post to it', async () => {
+    mockOperations([]);
+    const spies = accountingSetupSeeds.map(([module, method]) => jest.spyOn(module, method as never));
+
+    await expect(service.initializeCompany(tx, { company, userId: 7, headOfficeId: 43 })).resolves.toEqual({ success: true });
+    spies.forEach((spy) => expect(spy).not.toHaveBeenCalled());
+  });
+
   it('returns the original failure and stops later initialization steps', async () => {
     const calls: string[] = [];
     mockOperations(calls);
-    const failure = new Error('Chart of Accounts defaults failed');
-    jest.spyOn(chartSeeds, 'seedCompanyChartAccountDefaults').mockRejectedValue(failure);
+    const failure = new Error('Payment method defaults failed');
+    jest.spyOn(paymentSeeds, 'seedCompanyPaymentMethodsDefaults').mockRejectedValue(failure);
 
     const result = await service.initializeCompany(tx, { company, userId: 7, headOfficeId: 43 });
 
     expect(result).toEqual({ success: false, error: failure });
-    expect(calls).toEqual(['company-party', 'terms', 'item-variations', 'units', 'payment-types']);
+    expect(calls).toEqual(['company-party', 'terms', 'item-variations', 'units']);
   });
 
   it('allows explicit re-entry through the same initialization sequence', async () => {

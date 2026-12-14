@@ -184,9 +184,12 @@ export const CreditDebitTypesDefaults = [
   },
 ] as const;
 
-export async function seedCompanyCreditDebitTypesDefaults(tx: BooksSeedTransaction | PrismaClient, companyId: number) {
+/** Name shown in Accounting Setup; the kind is part of it because "Price Adjustment" is both a credit and a debit type. */
+export const creditDebitTypeLabel = (row: { memoType: string; memoKind: string }) => `${row.memoType} (${row.memoKind})`;
+
+export async function seedCompanyCreditDebitTypesDefaults(tx: BooksSeedTransaction | PrismaClient, companyId: number, skip: ReadonlySet<string> = new Set()) {
   const creditDebitTypesCreateManyArgs1 = {
-    data: CreditDebitTypesDefaults.map((row) => ({ ...row, companyId })),
+    data: CreditDebitTypesDefaults.filter((row) => !skip.has(creditDebitTypeLabel(row))).map((row) => ({ ...row, companyId })),
     skipDuplicates: true,
   } satisfies Prisma.CreditDebitMaintenanceCreateManyArgs;
   const createManyCreditDebitMaintenance1 = tx.creditDebitMaintenance.createMany<typeof creditDebitTypesCreateManyArgs1>;

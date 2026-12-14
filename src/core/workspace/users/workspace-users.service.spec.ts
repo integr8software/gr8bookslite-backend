@@ -379,6 +379,7 @@ function createService() {
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     chartAccount: { findMany: jest.fn().mockResolvedValue([]) },
+    companyAccountMapping: { findMany: jest.fn().mockResolvedValue([]) },
     defaultAccount: { findMany: jest.fn().mockResolvedValue([]) },
     user: {
       create: jest.fn(),

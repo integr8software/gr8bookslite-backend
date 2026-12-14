@@ -267,6 +267,7 @@ model ChartAccount {
   defaultAssetAccounts                     DefaultAccount[]                   @relation("DefaultAccountAssetCoa")
   defaultAccumulatedDepreciationAccounts   DefaultAccount[]                   @relation("DefaultAccountAccumulatedDepreciationCoa")
   serviceMaintenanceRevenueAccounts        ServiceMaintenance[]               @relation("ServiceMaintenanceRevenueCoa")
+  serviceMaintenanceExpenseAccounts        ServiceMaintenance[]               @relation("ServiceMaintenanceExpenseCoa")
   itemCategoryInventoryAccounts            ItemCategory[]                     @relation("ItemCategoryInventoryAccount")
   itemCategorySalesAccounts                ItemCategory[]                     @relation("ItemCategorySalesAccount")
   itemCategoryCostOfSalesAccounts          ItemCategory[]                     @relation("ItemCategoryCostOfSalesAccount")
@@ -410,7 +411,8 @@ model BankAccount {
 model ServiceMaintenance {
   id                        BigInt                  @id @default(autoincrement())
   companyId                 Int                     @map("company_id")
-  revenueCoaId              BigInt                  @map("revenue_coa_id")
+  revenueCoaId              BigInt?                 @map("revenue_coa_id")
+  expenseCoaId              BigInt?                 @map("expense_coa_id")
   serviceName               String                  @map("service_name") @db.VarChar(150)
   serviceType               ServiceMaintenanceType  @default(SALES) @map("service_type")
   description               String?                 @db.VarChar(500)
@@ -422,7 +424,9 @@ model ServiceMaintenance {
   createdAt                 DateTime                @default(now()) @map("created_at")
   updatedAt                 DateTime?               @map("updated_at")
   deletedAt                 DateTime?               @map("deleted_at")
-  revenueCoa                ChartAccount            @relation("ServiceMaintenanceRevenueCoa", fields: [revenueCoaId], references: [id], onDelete: Restrict)
+  // SALES services use revenueCoa, PURCHASES services use expenseCoa (decision 2026-12-14).
+  revenueCoa                ChartAccount?           @relation("ServiceMaintenanceRevenueCoa", fields: [revenueCoaId], references: [id], onDelete: Restrict)
+  expenseCoa                ChartAccount?           @relation("ServiceMaintenanceExpenseCoa", fields: [expenseCoaId], references: [id], onDelete: Restrict)
   purchaseRequestEntries    PurchaseRequestEntry[]
   purchaseOrderEntries      PurchaseOrderEntry[]
   journalVoucherDetails     JournalVoucherDetail[]
@@ -431,6 +435,7 @@ model ServiceMaintenance {
   @@index([companyId], map: "services_maintenance_company_id_idx")
   @@index([companyId, status], map: "services_maintenance_company_status_idx")
   @@index([revenueCoaId], map: "services_maintenance_revenue_coa_id_idx")
+  @@index([expenseCoaId], map: "services_maintenance_expense_coa_id_idx")
   @@map("services_maintenance")
 }
 

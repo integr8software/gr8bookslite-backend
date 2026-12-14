@@ -1,6 +1,5 @@
 import type { TransactionNumberReferences } from '../../system-administration/transaction-number-sequences/types/transaction-number-sequence-runtime.types';
 import type { BooksSeedTransaction } from '../../../prisma/books-seed-client';
-import { BadRequestException } from '@nestjs/common';
 import { PartyClassification, PartyStatus, PartyType, Prisma } from '#gr8neo/prisma/books';
 import { resolveSeedPartyCode } from './party-code.seed';
 import { findPartyAccountingAccountOptions } from '../utils/party-accounting-account.util';
@@ -26,10 +25,8 @@ export async function ensureUserParty(
   }
   if (!user) throw new Error(`User not found for ID ${userId}`);
   const { defaultAccounts } = await findPartyAccountingAccountOptions(tx, companyId);
-  if (!defaultAccounts.employeePayableAccount) {
-    throw new BadRequestException('Configure the default Employee payable account before creating an Employee party.');
-  }
-  const employeePayableDisbursementTypeId = BigInt(defaultAccounts.employeePayableAccount);
+  // Before Accounting Setup there is no chart yet; Accounting Setup assigns the employee payable later.
+  const employeePayableDisbursementTypeId = defaultAccounts.employeePayableAccount ? BigInt(defaultAccounts.employeePayableAccount) : null;
   const nameParts = user.name.trim().split(/\s+/);
   const lastName = nameParts.length > 1 ? nameParts.pop()! : null;
   const partyCodeNo = await resolveSeedPartyCode(tx, companyId, branchUnitId, references);

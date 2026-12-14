@@ -1,42 +1,26 @@
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import {
-  AccountNature,
-  ChartAccountLevel,
-  ChartAccountStatus,
-  ChartAccountType,
-  Prisma,
-  ServiceAccountSetupMode,
-  ServiceMaintenanceType,
-} from '#gr8neo/prisma/books';
+import { ChartAccountStatus, ServiceMaintenanceType } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { MaintenanceTransactionOptions } from '../../../common/constants/transaction.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
-import { generateNextAccountCodeFromSiblings } from '../chart-of-accounts/utils/chart-account-code.util';
 import { CreateServiceMaintenanceDto } from './dto/create-service-maintenance.dto';
 import { GetServiceMaintenanceListQueryDto } from './dto/get-service-maintenance-list-query.dto';
 import { UpdateServiceMaintenanceStatusDto } from './dto/update-service-maintenance-status.dto';
 import { UpdateServiceMaintenanceDto } from './dto/update-service-maintenance.dto';
 import { mapServicesWithAuditUsers } from './mappers/service-maintenance.mapper';
 import { ServiceMaintenanceInclude } from './prisma/service-maintenance.include';
-import type { ServicesPrismaClient } from './types/service-maintenance.type';
 import {
   buildServiceMaintenanceListWhere,
   buildServiceMaintenanceOrderBy,
-  resolveServiceRevenueAccountTitle,
   toCreateServiceMaintenanceData,
   toUpdateServiceMaintenanceData,
   validateServiceMaintenanceInput,
 } from './utils/service-maintenance-data.util';
-import {
-  buildServiceRevenueAccountGroupTags,
-  findSelectableServiceAccountOrThrow,
-  findServiceRevenueParentOrThrow,
-  generateNextServiceRevenueAccountCode,
-} from './utils/service-maintenance-account.util';
+import { findSelectableServiceAccountOrThrow } from './utils/service-maintenance-account.util';
 
 import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { ensureModuleAction, getModulePermissions } from '../../../common/utils/module-permissions.util';
@@ -91,117 +75,37 @@ export class ServicesService {
     };
   }
 
-  async findOptions(user: AuthUser, query: GetServiceMaintenanceListQueryDto) {
-    const companyId = getActiveCompanyId(user);
-    await this.core.assertCompanyAccess(user, companyId);
-    const search = query.search?.trim();
-
-    const services = await this.prisma.serviceMaintenance.findMany({
-      where: {
-        companyId,
-        deletedAt: null,
-        status: ChartAccountStatus.ACTIVE,
-        ...(search ? { serviceName: { contains: search, mode: 'insensitive' } } : {}),
-      },
-      select: {
-        id: true,
-        serviceName: true,
-        serviceType: true,
-        status: true,
-        revenueCoa: { select: { accountCode: true, accountTitle: true } },
-      },
-      orderBy: [{ serviceName: 'asc' }, { id: 'asc' }],
-    });
-
-    return {
-      services: services.map((service) => ({
-        id: service.id.toString(),
-        serviceName: service.serviceName,
-        name: service.serviceName,
-        serviceType: service.serviceType,
-        status: service.status,
-        revenueAccountCode: service.revenueCoa.accountCode,
-        revenueAccountTitle: service.revenueCoa.accountTitle,
-      })),
-    };
-  }
-
-  async findOne(user: AuthUser, id: string) {
-    const companyId = getActiveCompanyId(user);
-    await this.core.assertCompanyAccess(user, companyId);
-    ensureModuleAction(user, companyId, ServicesModuleCode, PermissionAction.VIEW, 'You do not have permission to manage service records.');
-    const service = await this.findServiceOrThrow(companyId, parsePositiveBigIntId(id));
-
-    return {
-      service: (await mapServicesWithAuditUsers(this.core, [service]))[0],
-      permissions: getModulePermissions(user, companyId, ServicesModuleCode, { includeImport: true }),
-    };
-  }
-
-  async getAccountOptions(user: AuthUser) {
-    const companyId = getActiveCompanyId(user);
-    await this.core.assertCompanyAccess(user, companyId);
-    ensureModuleAction(user, companyId, ServicesModuleCode, PermissionAction.VIEW, 'You do not have permission to manage service records.');
-
-    return {
-      accounts: await this.findAccountOptions(companyId),
-    };
-  }
-
-  async getNextAccountCode(user: AuthUser) {
-    const companyId = getActiveCompanyId(user);
-    await this.core.assertCompanyAccess(user, companyId);
-    ensureModuleAction(user, companyId, ServicesModuleCode, PermissionAction.CREATE, 'You do not have permission to manage service records.');
-
-    const parent = await findServiceRevenueParentOrThrow(companyId, this.prisma);
-    const accountCode = await generateNextServiceRevenueAccountCode(companyId, parent.id, parent.accountCode, this.prisma);
-
-    return {
-      accountCode,
-      parentAccountId: parent.id.toString(),
-      parentAccountCode: parent.accountCode,
-      parentAccountLevel: parent.accountLevel,
-      parentAccountTitle: parent.accountTitle,
-    };
-  }
-
   async create(user: AuthUser, dto: CreateServiceMaintenanceDto) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, ServicesModuleCode, PermissionAction.CREATE, 'You do not have permission to manage service records.');
     validateServiceMaintenanceInput(dto);
+    const accountId = dto.serviceType === ServiceMaintenanceType.PURCHASES ? dto.expenseCoaId : dto.revenueCoaId;
+    if (!accountId?.trim()) {
+      throw new BadRequestException('Select an Account Title.');
+    }
     const serviceName = this.validateServiceName(dto.serviceName);
     await this.ensureServiceNameAvailable(companyId, serviceName);
 
     try {
       const service = await this.prisma.$transaction(async (tx) => {
-        const requestedStatus = dto.status ?? ChartAccountStatus.ACTIVE;
-        const revenueAccount =
-          dto.accountSetupMode === ServiceAccountSetupMode.EXISTING
-            ? await findSelectableServiceAccountOrThrow(companyId, dto.revenueCoaId ?? '', dto.serviceType, tx)
-            : await this.createGeneratedAccount(companyId, serviceName, dto.serviceType, dto.expenseParentCoaId, requestedStatus, tx, user.id);
+        const account = await findSelectableServiceAccountOrThrow(companyId, accountId, dto.serviceType, tx);
 
         return tx.serviceMaintenance.create({
           data: {
             companyId,
-            ...toCreateServiceMaintenanceData(dto, revenueAccount.id, dto.accountSetupMode === ServiceAccountSetupMode.AUTO),
+            ...toCreateServiceMaintenanceData(dto, account.id),
             serviceName,
-            status: requestedStatus,
+            status: dto.status ?? ChartAccountStatus.ACTIVE,
             createdByUserId: user.id,
           },
           include: ServiceMaintenanceInclude,
         });
       }, MaintenanceTransactionOptions);
 
-      const mappedService = (await mapServicesWithAuditUsers(this.core, [service]))[0];
-      const message =
-        dto.accountSetupMode === ServiceAccountSetupMode.AUTO && mappedService.revenueAccountCode
-          ? `Service created successfully. Saved with Account Code - Account Title: ${mappedService.revenueAccountCode} - ${mappedService.revenueAccountTitle}.`
-          : 'Service created successfully.';
-
       return {
-        message,
-        service: mappedService,
+        message: 'Service created successfully.',
+        service: (await mapServicesWithAuditUsers(this.core, [service]))[0],
       };
     } catch (error) {
       throwConflictOnPrismaUniqueError(error, 'A service with this name already exists.');
@@ -224,83 +128,22 @@ export class ServicesService {
 
     try {
       const service = await this.prisma.$transaction(async (tx) => {
-        const requestedStatus = dto.status ?? currentService.status;
-        const nextSetupMode = dto.accountSetupMode ?? currentService.accountSetupMode;
         const nextServiceType = dto.serviceType ?? currentService.serviceType;
-        let revenueCoaId: bigint | undefined;
-        let isGeneratedRevenueAccount: boolean | undefined;
-
-        if (nextSetupMode === ServiceAccountSetupMode.EXISTING) {
-          if (currentService.isGeneratedRevenueAccount && dto.revenueCoaId === undefined) {
-            throw new BadRequestException('Select an existing account before changing account setup.');
-          }
-
-          const revenueAccount =
-            dto.revenueCoaId !== undefined
-              ? await findSelectableServiceAccountOrThrow(companyId, dto.revenueCoaId ?? '', nextServiceType, tx)
-              : currentService.revenueCoa;
-
-          await this.ensureSelectedAccountIsValid(companyId, revenueAccount.id, nextServiceType, tx);
-          revenueCoaId = revenueAccount.id;
-          isGeneratedRevenueAccount = false;
+        // A legacy auto-generated service keeps its account until the user picks another one.
+        // A type change without a new account re-checks the current account against the new type.
+        const currentAccountId = currentService.expenseCoaId ?? currentService.revenueCoaId;
+        const nextAccountId = (nextServiceType === ServiceMaintenanceType.PURCHASES ? dto.expenseCoaId : dto.revenueCoaId) ?? currentAccountId?.toString();
+        if (!nextAccountId) {
+          throw new BadRequestException('Select an Account Title.');
         }
-
-        if (nextSetupMode === ServiceAccountSetupMode.AUTO) {
-          if (currentService.isGeneratedRevenueAccount) {
-            revenueCoaId = currentService.revenueCoaId;
-            isGeneratedRevenueAccount = true;
-            await tx.chartAccount.update({
-              where: { id: currentService.revenueCoaId },
-              data: {
-                accountTitle: resolveServiceRevenueAccountTitle(nextServiceName),
-                status: requestedStatus,
-                deletedAt: requestedStatus === ChartAccountStatus.INACTIVE ? new Date() : null,
-                whoModified: String(user.id),
-              },
-            });
-          } else {
-            const generatedAccount = await this.createGeneratedAccount(
-              companyId,
-              nextServiceName,
-              nextServiceType,
-              dto.expenseParentCoaId,
-              requestedStatus,
-              tx,
-              user.id,
-            );
-            revenueCoaId = generatedAccount.id;
-            isGeneratedRevenueAccount = true;
-          }
-        }
-
-        if (currentService.isGeneratedRevenueAccount && nextSetupMode === ServiceAccountSetupMode.EXISTING) {
-          await tx.chartAccount.update({
-            where: { id: currentService.revenueCoaId },
-            data: {
-              status: ChartAccountStatus.INACTIVE,
-              deletedAt: new Date(),
-              whoModified: String(user.id),
-            },
-          });
-        }
-
-        if (currentService.isGeneratedRevenueAccount && dto.status !== undefined && nextSetupMode !== ServiceAccountSetupMode.AUTO) {
-          await tx.chartAccount.update({
-            where: { id: currentService.revenueCoaId },
-            data: {
-              status: dto.status,
-              deletedAt: dto.status === ChartAccountStatus.INACTIVE ? new Date() : null,
-              whoModified: String(user.id),
-            },
-          });
-        }
+        const account = await findSelectableServiceAccountOrThrow(companyId, nextAccountId, nextServiceType, tx);
 
         return tx.serviceMaintenance.update({
           where: { id: serviceId },
           data: {
-            ...toUpdateServiceMaintenanceData(dto, revenueCoaId, isGeneratedRevenueAccount),
+            ...toUpdateServiceMaintenanceData(dto, nextServiceType, account.id),
             serviceName: nextServiceName,
-            status: requestedStatus,
+            status: dto.status ?? currentService.status,
             updatedByUserId: user.id,
           },
           include: ServiceMaintenanceInclude,
@@ -322,156 +165,22 @@ export class ServicesService {
     await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, ServicesModuleCode, PermissionAction.UPDATE, 'You do not have permission to manage service records.');
     const serviceId = parsePositiveBigIntId(id);
-    const currentService = await this.findServiceOrThrow(companyId, serviceId);
+    await this.findServiceOrThrow(companyId, serviceId);
 
-    const service = await this.prisma.$transaction(async (tx) => {
-      if (currentService.isGeneratedRevenueAccount) {
-        await tx.chartAccount.update({
-          where: { id: currentService.revenueCoaId },
-          data: {
-            status: dto.status,
-            deletedAt: dto.status === ChartAccountStatus.INACTIVE ? new Date() : null,
-            whoModified: String(user.id),
-          },
-        });
-      }
-
-      return tx.serviceMaintenance.update({
-        where: { id: serviceId },
-        data: {
-          status: dto.status,
-          updatedByUserId: user.id,
-        },
-        include: ServiceMaintenanceInclude,
-      });
-    }, MaintenanceTransactionOptions);
+    // The linked chart account belongs to the Chart of Accounts; its status is not changed here.
+    const service = await this.prisma.serviceMaintenance.update({
+      where: { id: serviceId },
+      data: {
+        status: dto.status,
+        updatedByUserId: user.id,
+      },
+      include: ServiceMaintenanceInclude,
+    });
 
     return {
       message: dto.status === ChartAccountStatus.ACTIVE ? 'Service activated successfully.' : 'Service inactivated successfully.',
       service: (await mapServicesWithAuditUsers(this.core, [service]))[0],
     };
-  }
-
-  private async createGeneratedAccount(
-    companyId: number,
-    serviceName: string,
-    serviceType: ServiceMaintenanceType,
-    expenseParentCoaId: string | null | undefined,
-    status: ChartAccountStatus,
-    tx: ServicesPrismaClient,
-    userId: number,
-  ) {
-    if (serviceType === ServiceMaintenanceType.PURCHASES) {
-      if (!expenseParentCoaId?.trim()) {
-        throw new BadRequestException('Expense type is required to automatically generate an account for purchase of service.');
-      }
-      const parentId = parsePositiveBigIntId(expenseParentCoaId);
-      const parent = await tx.chartAccount.findFirst({
-        where: {
-          id: parentId,
-          companyId,
-          accountType: ChartAccountType.EXPENSE,
-          status: ChartAccountStatus.ACTIVE,
-          deletedAt: null,
-          isPostingAccount: false,
-        },
-      });
-      if (!parent) {
-        throw new BadRequestException('Expense parent account not found or is inactive.');
-      }
-      const accountCode = await this.generateNextAccountCode(companyId, parent.id, parent.accountCode, ChartAccountLevel.SPECIFIC, tx);
-
-      return tx.chartAccount.create({
-        data: {
-          companyId,
-          parentAccountId: parent.id,
-          accountCode,
-          accountTitle: resolveServiceRevenueAccountTitle(serviceName),
-          accountLevel: ChartAccountLevel.SPECIFIC,
-          accountType: ChartAccountType.EXPENSE,
-          accountNature: AccountNature.DEBIT,
-          accountGroup: (parent.accountGroup as Prisma.InputJsonValue) ?? Prisma.JsonNull,
-          statementSection: parent.statementSection,
-          reportAlias: parent.reportAlias,
-          isPostingAccount: true,
-          status,
-          deletedAt: status === ChartAccountStatus.INACTIVE ? new Date() : null,
-          whoCreated: String(userId),
-        },
-      });
-    }
-
-    const parent = await findServiceRevenueParentOrThrow(companyId, tx);
-    const accountCode = await generateNextServiceRevenueAccountCode(companyId, parent.id, parent.accountCode, tx);
-
-    return tx.chartAccount.create({
-      data: {
-        companyId,
-        parentAccountId: parent.id,
-        accountCode,
-        accountTitle: resolveServiceRevenueAccountTitle(serviceName),
-        accountLevel: ChartAccountLevel.SPECIFIC,
-        accountType: ChartAccountType.REVENUE,
-        accountNature: AccountNature.CREDIT,
-        accountGroup: buildServiceRevenueAccountGroupTags(),
-        statementSection: parent.statementSection,
-        reportAlias: parent.reportAlias,
-        isPostingAccount: true,
-        status,
-        deletedAt: status === ChartAccountStatus.INACTIVE ? new Date() : null,
-        whoCreated: String(userId),
-      },
-    });
-  }
-
-  private async generateNextAccountCode(
-    companyId: number,
-    parentAccountId: bigint,
-    parentAccountCode: string,
-    accountLevel: ChartAccountLevel,
-    tx: ServicesPrismaClient,
-  ) {
-    const siblings = await tx.chartAccount.findMany({
-      where: {
-        companyId,
-        parentAccountId,
-        accountLevel,
-      },
-      select: { accountCode: true },
-      orderBy: { accountCode: 'asc' },
-    });
-
-    return generateNextAccountCodeFromSiblings({
-      parentCode: parentAccountCode,
-      accountLevel,
-      siblingCodes: siblings.map((sibling) => sibling.accountCode),
-    });
-  }
-
-  private async findAccountOptions(companyId: number) {
-    const accounts = await this.prisma.chartAccount.findMany({
-      where: {
-        companyId,
-        status: ChartAccountStatus.ACTIVE,
-        deletedAt: null,
-        isPostingAccount: true,
-      },
-      orderBy: [{ accountCode: 'asc' }],
-    });
-
-    return accounts.map((account) => ({
-      id: account.id.toString(),
-      accountNumber: account.accountCode,
-      accountName: account.accountTitle,
-      description: account.description ?? '',
-      accountType: account.accountType ?? '',
-      accountCategory: account.accountLevel === ChartAccountLevel.SPECIFIC ? 'Detail' : 'Header',
-      status: account.status === ChartAccountStatus.ACTIVE ? 'Active' : 'Inactive',
-    }));
-  }
-
-  private async ensureSelectedAccountIsValid(companyId: number, revenueCoaId: bigint, serviceType: ServiceMaintenanceType, tx: ServicesPrismaClient) {
-    await findSelectableServiceAccountOrThrow(companyId, revenueCoaId.toString(), serviceType, tx);
   }
 
   private async getStatistics(companyId: number) {
@@ -482,7 +191,7 @@ export class ServicesService {
         _count: { _all: true },
       }),
       this.prisma.serviceMaintenance.groupBy({
-        by: ['revenueCoaId'],
+        by: ['revenueCoaId', 'expenseCoaId'],
         where: { companyId, deletedAt: null },
         _count: { _all: true },
       }),

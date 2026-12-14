@@ -1,12 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  ChartAccountLevel,
-  ChartAccountStatus,
-  ChartAccountType,
-  AccountNature,
-  DefaultAccountTemplateType,
-  ServiceAccountSetupMode,
-} from '#gr8neo/prisma/books';
+import { ChartAccountStatus, ChartAccountType, AccountNature, DefaultAccountTemplateType, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
 
 export class GeneratedDisbursementTypeResponseDto {
   @ApiProperty({ enum: ['EXPENSE', 'REVENUE'] })
@@ -148,28 +141,6 @@ export class DisbursementTypeContainerResponseDto {
   permissions!: DisbursementTypePermissionsResponseDto;
 }
 
-export class DisbursementTypeExpenseParentOptionResponseDto {
-  @ApiProperty()
-  id!: string;
-
-  @ApiProperty()
-  accountCode!: string;
-
-  @ApiProperty()
-  accountTitle!: string;
-
-  @ApiProperty({ enum: ChartAccountLevel })
-  accountLevel!: ChartAccountLevel;
-
-  @ApiProperty({ nullable: true })
-  parentAccountId!: string | null;
-}
-
-export class DisbursementTypeExpenseParentOptionsResponseDto {
-  @ApiProperty({ type: [DisbursementTypeExpenseParentOptionResponseDto] })
-  options!: DisbursementTypeExpenseParentOptionResponseDto[];
-}
-
 export class DisbursementTypeAccountOptionResponseDto {
   @ApiProperty()
   id!: string;
@@ -242,19 +213,6 @@ export class DisbursementTypeOptionResponseDto {
 export class DisbursementTypeOptionsResponseDto {
   @ApiProperty({ type: [DisbursementTypeOptionResponseDto] })
   options!: DisbursementTypeOptionResponseDto[];
-}
-
-export class CreateDefaultAccountExpenseSubAccountResponseDto {
-  @ApiProperty()
-  id!: string;
-}
-
-export class SaveDisbursementTypeExpenseSubAccountResponseDto {
-  @ApiProperty()
-  message!: string;
-
-  @ApiProperty({ type: CreateDefaultAccountExpenseSubAccountResponseDto })
-  account!: CreateDefaultAccountExpenseSubAccountResponseDto;
 }
 
 export class SaveDisbursementTypeResponseDto {

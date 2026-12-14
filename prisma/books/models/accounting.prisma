@@ -111,6 +111,8 @@ model CashVoucherDetail {
   accountId                BigInt? @map("account_id")
   accountCodeSnapshot      String  @map("account_code_snapshot") @db.VarChar(80)
   accountTitleSnapshot     String  @map("account_title_snapshot") @db.VarChar(255)
+  /// Line the form generated from a source row (input-vat, ewt, credit, payment-credit); null for user rows.
+  generatedKind            String? @map("generated_kind") @db.VarChar(20)
 
   grossAmount      Decimal @default(0) @map("gross_amount") @db.Decimal(18, 2)
   netOfVatAmount   Decimal @default(0) @map("net_of_vat_amount") @db.Decimal(18, 2)
@@ -283,6 +285,8 @@ model DisbursementVoucherDetail {
   accountId                BigInt? @map("account_id")
   accountCodeSnapshot      String  @map("account_code_snapshot") @db.VarChar(80)
   accountTitleSnapshot     String  @map("account_title_snapshot") @db.VarChar(255)
+  /// Line the form generated from a source row (input-vat, ewt, credit, payment-credit); null for user rows.
+  generatedKind            String? @map("generated_kind") @db.VarChar(20)
 
   grossAmount      Decimal @default(0) @map("gross_amount") @db.Decimal(18, 2)
   netOfVatAmount   Decimal @default(0) @map("net_of_vat_amount") @db.Decimal(18, 2)

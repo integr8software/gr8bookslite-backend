@@ -62,6 +62,7 @@ export const AccountingSidebarTemplate = [
     iconName: 'accounting',
     children: [
       link('financial-setup-chart-of-accounts', 'COA', 'scale'),
+      link('financial-setup-account-defaults', 'DFA', 'fileCog'),
       link('financial-setup-bank-accounts', 'BM', 'bank'),
       link('financial-setup-disbursement-types', 'DTM', 'fileCog'),
       link('financial-setup-collection-types', 'CTM', 'receipt'),
@@ -73,7 +74,7 @@ export const AccountingSidebarTemplate = [
       link('financial-setup-discounts', 'DSM', 'promotion'),
       link('financial-setup-payment-terms', 'TM', 'calendar'),
       link('financial-setup-responsibility-centers', 'RC', 'target'),
-      link('cash-disbursements-recurring-transactions', 'RT', 'cashOut'),
+      link('financial-setup-recurring-transactions', 'RT', 'calendar'),
     ],
   },
   {

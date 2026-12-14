@@ -9,14 +9,18 @@ describe('discount-chart-account.util', () => {
       create: jest.fn(),
     };
 
-    return { chartAccount };
+    const companyAccountMapping = { findUnique: jest.fn() };
+    // No stored Chart of Accounts settings: the default 10-digit format applies.
+    const moduleSetting = { findFirst: jest.fn().mockResolvedValue(null) };
+
+    return { chartAccount, companyAccountMapping, moduleSetting };
   }
 
   it('reuses an existing active account with the same title under the discount parent', async () => {
     const tx = createWriteClient();
     const parent = createParentAccount();
     const existing = { id: 91n, accountTitle: 'Purchase Discount - Loyalty' };
-    tx.chartAccount.findMany.mockResolvedValueOnce([parent]);
+    tx.companyAccountMapping.findUnique.mockResolvedValueOnce({ chartAccount: parent });
     tx.chartAccount.findFirst.mockResolvedValue(existing);
 
     const result = await resolveDiscountChartAccount(tx as never, {
@@ -36,6 +40,7 @@ describe('discount-chart-account.util', () => {
           mode: 'insensitive',
         },
         deletedAt: null,
+        status: ChartAccountStatus.ACTIVE,
       },
     });
     expect(tx.chartAccount.create).not.toHaveBeenCalled();
@@ -45,7 +50,8 @@ describe('discount-chart-account.util', () => {
     const tx = createWriteClient();
     const parent = createParentAccount();
     const created = { id: 92n, accountCode: '5010203002' };
-    tx.chartAccount.findMany.mockResolvedValueOnce([parent]).mockResolvedValueOnce([{ accountCode: '5010203001' }, { accountCode: '5010203003' }]);
+    tx.companyAccountMapping.findUnique.mockResolvedValueOnce({ chartAccount: parent });
+    tx.chartAccount.findMany.mockResolvedValueOnce([{ accountCode: '5010203001' }, { accountCode: '5010203003' }]);
     tx.chartAccount.findFirst.mockResolvedValue(null);
     tx.chartAccount.create.mockResolvedValue(created);
 
@@ -89,7 +95,8 @@ describe('discount-chart-account.util', () => {
       accountNature: AccountNature.DEBIT,
       accountGroup: ['Discounts Sales Parent'],
     });
-    tx.chartAccount.findMany.mockResolvedValueOnce([parent]).mockResolvedValueOnce([]);
+    tx.companyAccountMapping.findUnique.mockResolvedValueOnce({ chartAccount: parent });
+    tx.chartAccount.findMany.mockResolvedValueOnce([]);
     tx.chartAccount.findFirst.mockResolvedValue(null);
     tx.chartAccount.create.mockResolvedValue({
       accountCode: '4010203001',

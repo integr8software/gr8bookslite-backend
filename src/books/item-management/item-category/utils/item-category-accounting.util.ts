@@ -1,5 +1,6 @@
 import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
 import { ChartAccount, ChartAccountLevel, ChartAccountStatus, Prisma } from '#gr8neo/prisma/books';
+import { readChartCodeSettings } from '../../../financial-setup/chart-of-accounts/settings/chart-code-settings';
 import { generateNextAccountCodeFromSiblings } from '../../../financial-setup/chart-of-accounts/utils/chart-account-code.util';
 import { findSystemAccountGroupOrThrow, SystemAccountGroups } from '../../../financial-setup/chart-of-accounts/utils/system-account-groups.util';
 
@@ -192,5 +193,6 @@ async function generateNextPostingAccountCode(tx: PrismaClientLike, companyId: n
     parentCode: parentAccount.accountCode,
     accountLevel: ChartAccountLevel.SPECIFIC,
     siblingCodes: siblings.map((sibling) => sibling.accountCode),
+    settings: await readChartCodeSettings(tx, companyId),
   });
 }

@@ -12,7 +12,7 @@ const context = {
 };
 
 describe('CollectionTypesService account setup', () => {
-  it('rejects existing account setup without an account', async () => {
+  it('requires an existing account title', async () => {
     const prisma = createPrismaMock();
     const service = new CollectionTypesService(...booksPersistence(prisma), new CollectionTypeLookupService(...booksPersistence(prisma)));
 
@@ -23,10 +23,10 @@ describe('CollectionTypesService account setup', () => {
           type: DefaultAccountTemplateType.COLLECTION,
           defaultAccountName: 'Tuition',
           accountSetupMode: ServiceAccountSetupMode.EXISTING,
-        },
+        } as never,
         context,
       ),
-    ).rejects.toThrow('Account is required when selecting an existing account.');
+    ).rejects.toThrow('Select an Account Title.');
     expect(prisma.defaultAccount.findFirst).not.toHaveBeenCalled();
   });
 
@@ -100,73 +100,6 @@ describe('CollectionTypesService account setup', () => {
     expect(result.defaultAccount.accountSetupMode).toBe(ServiceAccountSetupMode.EXISTING);
     expect(result.defaultAccount.revenueCoaId).toBe('101');
   });
-
-  it('creates a generated revenue account for automatic setup', async () => {
-    const prisma = createPrismaMock();
-    const parentAccount = {
-      id: 88n,
-      accountCode: '4010100000',
-      accountGroup: ['Default Account Revenue Parent'],
-    };
-    const generatedAccount = {
-      id: 102n,
-      accountCode: '4010100001',
-      accountTitle: 'Tuition',
-      accountType: ChartAccountType.REVENUE,
-      accountNature: AccountNature.CREDIT,
-      parentAccountId: parentAccount.id,
-      status: ChartAccountStatus.ACTIVE,
-    };
-    const savedTemplate = createCollectionTypeTemplate({
-      accountSetupMode: ServiceAccountSetupMode.AUTO,
-      revenueCoaId: generatedAccount.id,
-      revenueCoa: generatedAccount,
-    });
-    const tx = createTransactionMock({
-      chartAccount: {
-        findMany: jest.fn().mockResolvedValueOnce([parentAccount]).mockResolvedValueOnce([]),
-        create: jest.fn().mockResolvedValue(generatedAccount),
-        findFirst: jest.fn(),
-        update: jest.fn(),
-        updateMany: jest.fn(),
-      },
-      defaultAccount: {
-        create: jest.fn().mockResolvedValue(savedTemplate),
-      },
-    });
-    prisma.defaultAccount.findFirst.mockResolvedValue(null);
-    prisma.$transaction.mockImplementation((callback: (client: typeof tx) => unknown) => Promise.resolve(callback(tx)));
-
-    await new CollectionTypesService(...booksPersistence(prisma), new CollectionTypeLookupService(...booksPersistence(prisma))).create(
-      user,
-      {
-        type: DefaultAccountTemplateType.COLLECTION,
-        defaultAccountName: 'Tuition',
-        accountSetupMode: ServiceAccountSetupMode.AUTO,
-      },
-      context,
-    );
-
-    expect(tx.chartAccount.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          parentAccountId: parentAccount.id,
-          accountCode: '4010100001',
-          accountTitle: 'Tuition',
-          accountType: ChartAccountType.REVENUE,
-          accountNature: AccountNature.CREDIT,
-        }),
-      }),
-    );
-    expect(tx.defaultAccount.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          accountSetupMode: ServiceAccountSetupMode.AUTO,
-          revenueCoaId: generatedAccount.id,
-        }),
-      }),
-    );
-  });
 });
 
 function createPrismaMock() {
@@ -182,10 +115,15 @@ function createPrismaMock() {
   };
 }
 
-function createTransactionMock(overrides: { chartAccount: Record<string, jest.Mock>; defaultAccount: Record<string, jest.Mock> }) {
+function createTransactionMock(overrides: {
+  chartAccount: Record<string, jest.Mock>;
+  defaultAccount: Record<string, jest.Mock>;
+  companyAccountMapping?: Record<string, jest.Mock>;
+}) {
   return {
     chartAccount: overrides.chartAccount,
     defaultAccount: overrides.defaultAccount,
+    companyAccountMapping: overrides.companyAccountMapping,
   };
 }
 

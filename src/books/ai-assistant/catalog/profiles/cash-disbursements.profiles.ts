@@ -104,11 +104,4 @@ export const CashDisbursementProfiles = defineAiModuleProfiles([
     aliases: ['advances to supplier', 'supplier advances', 'advance to supplier'],
     summary: 'Records advances paid to suppliers before final billing or settlement.',
   },
-  {
-    moduleCode: 'RT',
-    name: 'Recurring Transactions',
-    area: 'Cash Disbursements',
-    aliases: ['recurring transaction', 'recurring disbursement'],
-    summary: 'Maintains recurring transaction definitions for supported repeat disbursements.',
-  },
 ]);

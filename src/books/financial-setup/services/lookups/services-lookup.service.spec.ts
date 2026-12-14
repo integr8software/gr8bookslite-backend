@@ -38,6 +38,8 @@ describe('ServicesLookupService', () => {
         status: ChartAccountStatus.ACTIVE,
         revenueAccountCode: '4020000001',
         revenueAccountTitle: 'Service Revenue',
+        expenseAccountCode: null,
+        expenseAccountTitle: null,
       },
     ]);
   });

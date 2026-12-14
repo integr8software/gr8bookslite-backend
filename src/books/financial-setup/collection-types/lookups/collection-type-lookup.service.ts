@@ -60,18 +60,24 @@ export class CollectionTypeLookupService {
     return {
       options: [
         ...options,
-        ...services.map((service) => ({
-          id: `service:${service.id}`,
-          type: 'SERVICE' as const,
-          defaultAccountName: service.serviceName,
-          description: service.description ?? '',
-          status: service.status,
-          chartAccountId: service.revenueCoa.id.toString(),
-          accountCode: service.revenueCoa.accountCode,
-          accountTitle: service.revenueCoa.accountTitle,
-          accountType: service.revenueCoa.accountType,
-          accountNature: service.revenueCoa.accountNature,
-        })),
+        ...services.flatMap(({ revenueCoa, ...service }) =>
+          revenueCoa
+            ? [
+                {
+                  id: `service:${service.id}`,
+                  type: 'SERVICE' as const,
+                  defaultAccountName: service.serviceName,
+                  description: service.description ?? '',
+                  status: service.status,
+                  chartAccountId: revenueCoa.id.toString(),
+                  accountCode: revenueCoa.accountCode,
+                  accountTitle: revenueCoa.accountTitle,
+                  accountType: revenueCoa.accountType,
+                  accountNature: revenueCoa.accountNature,
+                },
+              ]
+            : [],
+        ),
       ],
     };
   }

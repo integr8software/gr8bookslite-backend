@@ -6,7 +6,6 @@ import {
   buildDefaultAccountOptionWhere,
   ensureSupportedDefaultAccountType,
   normalizeTemplateDescription,
-  validateAccountSetup,
   validateDefaultAccountName,
 } from './collection-type-data.util';
 
@@ -70,14 +69,10 @@ describe('collection-type-data.util', () => {
     expect(normalizeTemplateDescription('  School fees  ')).toBe('School fees');
     expect(normalizeTemplateDescription('   ')).toBeNull();
     expect(() => ensureSupportedDefaultAccountType(DefaultAccountTemplateType.COLLECTION)).not.toThrow();
-    expect(() => validateAccountSetup({ revenueCoaId: '10' }, ServiceAccountSetupMode.EXISTING, { requireExistingAccount: true })).not.toThrow();
   });
 
   it('throws for invalid name, unsupported type, and missing existing account', () => {
     expect(() => validateDefaultAccountName('   ')).toThrow(new BadRequestException('Collection Type Name is required.'));
     expect(() => ensureSupportedDefaultAccountType(DefaultAccountTemplateType.EXPENSE)).toThrow(new BadRequestException('Collection type must be Collection.'));
-    expect(() => validateAccountSetup({ revenueCoaId: '   ' }, ServiceAccountSetupMode.EXISTING, { requireExistingAccount: true })).toThrow(
-      new BadRequestException('Account is required when selecting an existing account.'),
-    );
   });
 });

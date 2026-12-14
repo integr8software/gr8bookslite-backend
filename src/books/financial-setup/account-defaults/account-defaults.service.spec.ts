@@ -1,0 +1,104 @@
+import { BadRequestException } from '@nestjs/common';
+import { ChartAccountStatus, ChartAccountType } from '#gr8neo/prisma/books';
+import { AppRole } from '../../../common/enums/app-role.enum';
+import { booksPersistence } from '../../../../test/helpers/books-persistence';
+import { AccountDefaultsService } from './account-defaults.service';
+
+const user = { companyId: 11, id: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never;
+
+function createPrisma(accounts: unknown[] = [], mappings: unknown[] = []) {
+  const prisma = {
+    chartAccount: { findMany: jest.fn().mockResolvedValue(accounts) },
+    companyAccountMapping: { findMany: jest.fn().mockResolvedValue(mappings), upsert: jest.fn().mockReturnValue('upsert') },
+    $transaction: jest.fn().mockResolvedValue([]),
+  };
+  return { prisma, service: new AccountDefaultsService(...booksPersistence(prisma)) };
+}
+
+const activeGroup = (id: bigint, accountType: ChartAccountType) => ({
+  id,
+  accountCode: `C${id}`,
+  accountTitle: `Account ${id}`,
+  status: ChartAccountStatus.ACTIVE,
+  deletedAt: null,
+  accountType,
+  isPostingAccount: false,
+});
+
+describe('AccountDefaultsService', () => {
+  it('splits roles by screen: Default Accounts (tax included), Cash Voucher Settings and the setup wizard', async () => {
+    const { service } = createPrisma();
+    const general = await service.findAll(user, 'general');
+    const cashVoucher = await service.findAll(user, 'cashVoucher');
+    const setup = await service.findAll(user, 'setup');
+    const keys = (roles: Array<{ moduleCode: string; accountRole: string }>) => roles.map((role) => `${role.moduleCode}:${role.accountRole}`);
+
+    expect(keys(cashVoucher.roles)).toEqual(['BM:CASH_ON_HAND_PARENT', 'CV:CASH_ON_HAND']);
+    expect(keys(general.roles)).not.toEqual(expect.arrayContaining(['BM:CASH_ON_HAND_PARENT']));
+    expect(keys(general.roles)).not.toEqual(expect.arrayContaining(['CV:CASH_ON_HAND']));
+    // The wizard sets every role, tax and Cash on Hand included.
+    expect(keys(setup.roles).sort()).toEqual([...keys(general.roles), ...keys(cashVoucher.roles)].sort());
+    // Tax roles are part of Default Accounts, in the Tax section.
+    const tax = general.roles.filter((role) => role.moduleCode === 'TXM');
+    expect(tax.every((role) => role.section === 'Tax')).toBe(true);
+    expect(tax.map((role) => role.label)).toEqual(
+      expect.arrayContaining([
+        'Input Value Added Tax (VAT)',
+        'Output Value Added Tax (VAT)',
+        'Value Added Tax (VAT) Payable',
+        'Withholding Value Added Tax (VAT) Payable',
+        'Final Withholding Income Tax Payable',
+      ]),
+    );
+  });
+
+  it('reports unset required roles and the mapped account', async () => {
+    const { service } = createPrisma(
+      [],
+      [{ moduleCode: 'DSM', accountRole: 'SALES_DISCOUNT_PARENT', chartAccount: activeGroup(5n, ChartAccountType.REVENUE) }],
+    );
+    const { roles } = await service.findAll(user, 'general');
+
+    expect(roles.find((role) => role.accountRole === 'SALES_DISCOUNT_PARENT')).toMatchObject({ account: { id: '5' }, issue: null });
+    expect(roles.find((role) => role.accountRole === 'INVENTORY_PARENT')).toMatchObject({ account: null, issue: 'is not set' });
+  });
+
+  it('saves valid mappings in one transaction', async () => {
+    const { prisma, service } = createPrisma([activeGroup(5n, ChartAccountType.REVENUE)]);
+    const result = await service.update(user, 'general', {
+      mappings: [{ moduleCode: 'DSM', accountRole: 'SALES_DISCOUNT_PARENT', chartAccountId: '5' }],
+    });
+
+    expect(prisma.$transaction).toHaveBeenCalledWith(['upsert']);
+    expect(prisma.companyAccountMapping.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ update: expect.objectContaining({ chartAccountId: 5n, updatedByUserId: 7 }) }),
+    );
+    expect(result.message).toBe('Default Accounts saved.');
+  });
+
+  it('rejects an account that does not fit the role, and a Cash on Hand role saved from Default Accounts', async () => {
+    const { prisma, service } = createPrisma([{ ...activeGroup(5n, ChartAccountType.EXPENSE) }]);
+
+    await expect(
+      service.update(user, 'general', { mappings: [{ moduleCode: 'DSM', accountRole: 'SALES_DISCOUNT_PARENT', chartAccountId: '5' }] }),
+    ).rejects.toThrow(new BadRequestException('Sales Discount Group must be a revenue account.'));
+    await expect(service.update(user, 'general', { mappings: [{ moduleCode: 'CV', accountRole: 'CASH_ON_HAND', chartAccountId: '5' }] })).rejects.toThrow(
+      new BadRequestException('Unknown account role CV:CASH_ON_HAND.'),
+    );
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('checks each screen permission: DFA view, CV_SETTINGS update, COA create', async () => {
+    const { service } = createPrisma();
+    const member = (permissions: string[]) => ({ companyId: 11, id: 8, role: AppRole.USER, membershipStatus: 'ACTIVE', permissions }) as never;
+    const core = (service as unknown as { core: { assertCompanyAccess: jest.Mock } }).core;
+    core.assertCompanyAccess = jest.fn().mockResolvedValue(undefined);
+
+    await expect(service.findAll(member(['DFA:view']), 'general')).resolves.toBeDefined();
+    await expect(service.update(member(['DFA:view']), 'general', { mappings: [] })).rejects.toThrow('You do not have permission to manage Default Accounts.');
+    await expect(service.findAll(member(['CV:view']), 'cashVoucher')).rejects.toThrow('You do not have permission to view Cash Voucher Settings.');
+    await expect(service.findAll(member(['CV_SETTINGS:update']), 'cashVoucher')).resolves.toBeDefined();
+    await expect(service.findAll(member(['DFA:update']), 'setup')).rejects.toThrow('You do not have permission to view Default Accounts.');
+    await expect(service.findAll(member(['COA:create']), 'setup')).resolves.toBeDefined();
+  });
+});

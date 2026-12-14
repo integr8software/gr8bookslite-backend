@@ -1,6 +1,6 @@
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { ChartAccountLevel, ChartAccountStatus, Prisma } from '#gr8neo/prisma/books';
+import { ChartAccountLevel, ChartAccountStatus, ChartAccountType, Prisma } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { MaintenanceTransactionOptions } from '../../../common/constants/transaction.constant';
 import { parseOptionalPositiveBigIntIdOrUndefined, parsePositiveBigIntId } from '../../../common/utils/id.util';
@@ -14,9 +14,17 @@ import { UpdateChartAccountStatusDto } from './dto/update-chart-account-status.d
 import { UpdateChartAccountDto } from './dto/update-chart-account.dto';
 import { mapChartAccount, mapChartAccountTreeNode, parseChartAccountAuditUserId } from './mappers/chart-account.mapper';
 import { ChartAccountInclude } from './prisma/chart-account.include';
+import { ChartOfAccountsSettingsService } from './settings/chart-of-accounts-settings.service';
 import type { ChartAccountPayload, ChartAccountResponse, ChartAccountTreePayload, ChartAccountTreeResponse } from './types/chart-account.type';
-import { assertCanCreateAccountLevel, generateNextAccountCodeFromSiblings, replaceChartAccountCodePrefix } from './utils/chart-account-code.util';
-import { toAccountGroupJson } from './utils/system-account-groups.util';
+import type { ChartCodeSettings } from './settings/chart-code-settings';
+import {
+  assertCanCreateAccountLevel,
+  generateNextAccountCodeFromSiblings,
+  replaceChartAccountCodePrefix,
+  validateAccountCode,
+} from './utils/chart-account-code.util';
+import { StandardDefaultAccountMappings } from './seed/chart-of-accounts-system-groups.seed';
+import { getAccountRoleIssue, toAccountGroupJson } from './utils/system-account-groups.util';
 
 import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
@@ -33,6 +41,7 @@ export class ChartOfAccountsService {
   constructor(
     private readonly prismaProvider: BooksPrismaService,
     private readonly core: CoreLookupService,
+    private readonly settings: ChartOfAccountsSettingsService,
   ) {}
 
   async findAll(user: AuthUser, query: GetChartAccountListQueryDto) {
@@ -44,6 +53,7 @@ export class ChartOfAccountsService {
     const accounts = await this.prisma.chartAccount.findMany({
       where: {
         companyId,
+        deletedAt: null,
         ...(query.accountLevel ? { accountLevel: query.accountLevel } : {}),
         ...(query.status ? { status: query.status } : {}),
         ...(query.accountType ? { accountType: query.accountType } : {}),
@@ -114,6 +124,7 @@ export class ChartOfAccountsService {
     const accounts = await this.prisma.chartAccount.findMany({
       where: {
         companyId,
+        deletedAt: null,
       },
       include: ChartAccountInclude,
       orderBy: [{ accountCode: 'asc' }, { orderNo: 'asc' }, { accountTitle: 'asc' }],
@@ -140,16 +151,29 @@ export class ChartOfAccountsService {
     const parentAccountId = parseOptionalPositiveBigIntIdOrUndefined(query.parentAccountId, 'parentAccountId');
     const parentAccount = parentAccountId ? await this.findActiveParentAccount(companyId, parentAccountId) : null;
 
-    assertCanCreateAccountLevel(parentAccount?.accountLevel ?? null, query.accountLevel);
+    const settings = await this.settings.getSettings(companyId);
+    assertCanCreateAccountLevel(parentAccount?.accountLevel ?? null, query.accountLevel, settings.segmentDigits);
+    const editable = isCodeEditable(settings);
+    const accountType = parentAccount?.accountType ?? query.accountType ?? null;
+
+    // CUSTOM: the user types the code. A Major waits for its type, which picks the number.
+    if (settings.codeMode === 'CUSTOM' || (query.accountLevel === ChartAccountLevel.MAJOR && !accountType)) {
+      return { accountCode: '', editable };
+    }
+
     const accountCode = await this.generateNextAccountCode({
       companyId,
       parentAccountId: parentAccount?.id ?? null,
       parentAccountCode: parentAccount?.accountCode ?? null,
       accountLevel: query.accountLevel,
+      accountType,
+      subGroupName: query.subGroupName,
+      settings,
     });
 
     return {
       accountCode,
+      editable,
     };
   }
 
@@ -157,25 +181,40 @@ export class ChartOfAccountsService {
     const companyId = getActiveCompanyId(user);
     await this.authorizeManage(user, companyId, PermissionAction.CREATE);
     const parentAccountId = parseOptionalPositiveBigIntIdOrUndefined(dto.parentAccountId, 'parentAccountId');
+    const settings = await this.settings.getSettings(companyId);
+    const customCode = settings.codeMode === 'CUSTOM' ? requireCustomAccountCode(dto.accountCode) : null;
+    // Decision 2026-12-12: the suggested code is used unless Module Settings allows an override.
+    const typedCode = settings.codeMode === 'STRUCTURED' && settings.allowCodeOverride ? dto.accountCode?.trim() || null : null;
 
     try {
       const account = await this.prisma.$transaction<ChartAccountPayload>(async (tx) => {
         const parentAccount = parentAccountId ? await this.findActiveParentAccount(companyId, parentAccountId, tx) : null;
 
-        assertCanCreateAccountLevel(parentAccount?.accountLevel ?? null, dto.accountLevel);
+        assertCanCreateAccountLevel(parentAccount?.accountLevel ?? null, dto.accountLevel, settings.segmentDigits);
+        assertTypeMatchesParent(dto.accountType, parentAccount);
+        assertPostingOnlySpecific(dto.isPostingAccount, dto.accountLevel);
+        if (typedCode) {
+          assertCodeFits(typedCode, dto.accountLevel, dto.accountType, parentAccount?.accountCode ?? null, settings);
+        }
         await this.assertUniqueAccountTitleUnderParent({
           companyId,
           parentAccountId: parentAccount?.id ?? null,
           accountTitle: dto.accountTitle,
           tx,
         });
-        const accountCode = await this.generateNextAccountCode({
-          companyId,
-          parentAccountId: parentAccount?.id ?? null,
-          parentAccountCode: parentAccount?.accountCode ?? null,
-          accountLevel: dto.accountLevel,
-          tx,
-        });
+        const accountCode =
+          customCode ??
+          typedCode ??
+          (await this.generateNextAccountCode({
+            companyId,
+            parentAccountId: parentAccount?.id ?? null,
+            parentAccountCode: parentAccount?.accountCode ?? null,
+            accountLevel: dto.accountLevel,
+            accountType: dto.accountType,
+            subGroupName: dto.subGroupName,
+            settings,
+            tx,
+          }));
 
         const requestedStatus = dto.status ?? ChartAccountStatus.ACTIVE;
 
@@ -188,7 +227,6 @@ export class ChartOfAccountsService {
             companyId,
             parentAccountId: parentAccount?.id ?? null,
             status: requestedStatus,
-            deletedAt: requestedStatus === ChartAccountStatus.INACTIVE ? new Date() : null,
             whoCreated: String(user.id),
           },
           include: ChartAccountInclude,
@@ -216,13 +254,54 @@ export class ChartOfAccountsService {
     }
 
     const parentAccountId = parseOptionalPositiveBigIntIdOrUndefined(dto.parentAccountId, 'parentAccountId');
+    const settings = await this.settings.getSettings(companyId);
+    const customCodes = settings.codeMode === 'CUSTOM';
 
     try {
       const account = await this.prisma.$transaction(async (tx) => {
         const currentAccount = await this.findAccountOrThrow(companyId, accountId, tx);
+
+        if (dto.accountType !== undefined || dto.isPostingAccount !== undefined) {
+          await this.assertRequiredRolesStillFit(tx, companyId, [accountId], {
+            ...(dto.accountType !== undefined ? { accountType: dto.accountType } : {}),
+            ...(dto.isPostingAccount !== undefined ? { isPostingAccount: dto.isPostingAccount } : {}),
+          });
+        }
+
         const nextParentAccountId = dto.parentAccountId === undefined ? currentAccount.parentAccountId : (parentAccountId ?? null);
         const isReparented = nextParentAccountId !== currentAccount.parentAccountId;
-        let nextAccountCode = currentAccount.accountCode;
+        const typedCode = dto.accountCode?.trim();
+        const isCodeEdited = dto.accountCode !== undefined && typedCode !== currentAccount.accountCode;
+        if (isCodeEdited && !isCodeEditable(settings)) {
+          throw new BadRequestException('Account codes are set by Books. Allow code override in Module Settings to edit them.');
+        }
+        if (isCodeEdited && isReparented && !customCodes) {
+          throw new BadRequestException('Change the parent and the account code in separate saves.');
+        }
+        // CUSTOM codes belong to the user: a move keeps them, and only an edit changes them.
+        let nextAccountCode = customCodes && isCodeEdited ? requireCustomAccountCode(dto.accountCode) : currentAccount.accountCode;
+        const nextAccountType = dto.accountType ?? currentAccount.accountType;
+        assertPostingOnlySpecific(dto.isPostingAccount, currentAccount.accountLevel);
+
+        if (!isReparented && currentAccount.parentAccountId && dto.accountType !== undefined) {
+          assertTypeMatchesParent(nextAccountType, await this.findAccountOrThrow(companyId, currentAccount.parentAccountId, tx));
+        }
+
+        if (isCodeEdited && !customCodes) {
+          const parent = currentAccount.parentAccountId ? await this.findAccountOrThrow(companyId, currentAccount.parentAccountId, tx) : null;
+          nextAccountCode = typedCode ?? '';
+          assertCodeFits(nextAccountCode, currentAccount.accountLevel, nextAccountType, parent?.accountCode ?? null, settings);
+          // Children keep their own part and take the new prefix.
+          for (const descendant of await this.findDescendantAccounts(companyId, accountId, tx)) {
+            await tx.chartAccount.update({
+              where: { id: descendant.id },
+              data: {
+                accountCode: replaceChartAccountCodePrefix(descendant.accountCode, nextAccountCode, currentAccount.accountLevel, settings.segmentDigits),
+                whoModified: String(user.id),
+              },
+            });
+          }
+        }
 
         if (isReparented) {
           if (nextParentAccountId === accountId) {
@@ -236,24 +315,31 @@ export class ChartOfAccountsService {
             throw new BadRequestException('An account cannot be moved under its own child account.');
           }
 
-          assertCanCreateAccountLevel(parentAccount?.accountLevel ?? null, currentAccount.accountLevel);
-          nextAccountCode = await this.generateNextAccountCode({
-            companyId,
-            parentAccountId: parentAccount?.id ?? null,
-            parentAccountCode: parentAccount?.accountCode ?? null,
-            accountLevel: currentAccount.accountLevel,
-            excludeAccountId: accountId,
-            tx,
-          });
+          assertCanCreateAccountLevel(parentAccount?.accountLevel ?? null, currentAccount.accountLevel, settings.segmentDigits);
+          assertTypeMatchesParent(nextAccountType, parentAccount);
 
-          for (const descendant of descendants) {
-            await tx.chartAccount.update({
-              where: { id: descendant.id },
-              data: {
-                accountCode: replaceChartAccountCodePrefix(descendant.accountCode, nextAccountCode, currentAccount.accountLevel),
-                whoModified: String(user.id),
-              },
+          if (!customCodes) {
+            nextAccountCode = await this.generateNextAccountCode({
+              companyId,
+              parentAccountId: parentAccount?.id ?? null,
+              parentAccountCode: parentAccount?.accountCode ?? null,
+              accountLevel: currentAccount.accountLevel,
+              accountType: nextAccountType,
+              subGroupName: dto.subGroupName,
+              excludeAccountId: accountId,
+              settings,
+              tx,
             });
+
+            for (const descendant of descendants) {
+              await tx.chartAccount.update({
+                where: { id: descendant.id },
+                data: {
+                  accountCode: replaceChartAccountCodePrefix(descendant.accountCode, nextAccountCode, currentAccount.accountLevel, settings.segmentDigits),
+                  whoModified: String(user.id),
+                },
+              });
+            }
           }
         }
 
@@ -312,9 +398,10 @@ export class ChartOfAccountsService {
         const descendantIds = (await this.findDescendantAccounts(companyId, accountId, tx)).map((descendant) => descendant.id);
         const deactivatedIds = [accountId, ...descendantIds];
 
+        await this.assertRequiredRolesStillFit(tx, companyId, deactivatedIds, { status: ChartAccountStatus.INACTIVE });
         await tx.chartAccount.updateMany({
           where: { companyId, id: { in: descendantIds }, status: ChartAccountStatus.ACTIVE },
-          data: { status: ChartAccountStatus.INACTIVE, deletedAt: new Date(), whoModified: String(user.id) },
+          data: { status: ChartAccountStatus.INACTIVE, whoModified: String(user.id) },
         });
         await tx.bankAccount.updateMany({
           where: { companyId, coaId: { in: deactivatedIds } },
@@ -328,7 +415,6 @@ export class ChartOfAccountsService {
         },
         data: {
           status: dto.status,
-          deletedAt: dto.status === ChartAccountStatus.INACTIVE ? new Date() : null,
           whoModified: String(user.id),
         },
         include: ChartAccountInclude,
@@ -339,6 +425,62 @@ export class ChartOfAccountsService {
       message: dto.status === ChartAccountStatus.ACTIVE ? 'Chart account activated.' : 'Chart account deactivated.',
       account: (await this.mapChartAccountsWithAuditUsers([account]))[0],
     };
+  }
+
+  /** Soft delete (decision 2026-12-12): only an account nothing uses. Its code stays reserved. */
+  async remove(user: AuthUser, id: string) {
+    const companyId = getActiveCompanyId(user);
+    await this.authorizeManage(user, companyId, PermissionAction.UPDATE);
+    const accountId = parsePositiveBigIntId(id);
+
+    await this.prisma.$transaction(async (tx) => {
+      await this.findAccountOrThrow(companyId, accountId, tx);
+      const usage = await tx.chartAccount.findUniqueOrThrow({
+        where: { id: accountId },
+        select: { _count: { select: ChartAccountUsageCount } },
+      });
+      const usedBy = Object.entries(usage._count).filter(([, count]) => count > 0);
+      if (usedBy.length > 0) {
+        throw new BadRequestException(
+          `This account cannot be deleted because it is used (${usedBy.map(([relation]) => ChartAccountUsageLabels[relation] ?? relation).join(', ')}). Deactivate it instead.`,
+        );
+      }
+
+      await tx.chartAccount.update({
+        where: { id: accountId },
+        data: { status: ChartAccountStatus.INACTIVE, deletedAt: new Date(), whoModified: String(user.id) },
+      });
+    }, MaintenanceTransactionOptions);
+
+    return { message: 'Chart account deleted.' };
+  }
+
+  /**
+   * Blocks a change that would make a mapped required Default Accounts role (tax roles included) invalid:
+   * setup status would fall back to IN_PROGRESS and every Books page would redirect to Accounting Setup.
+   */
+  private async assertRequiredRolesStillFit(
+    tx: Prisma.TransactionClient,
+    companyId: number,
+    accountIds: bigint[],
+    next: { status?: ChartAccountStatus; accountType?: ChartAccountType; isPostingAccount?: boolean },
+  ) {
+    const mappings = await tx.companyAccountMapping.findMany({
+      where: { companyId, chartAccountId: { in: accountIds } },
+      include: { chartAccount: true },
+    });
+    const brokenRoles = mappings.flatMap(({ moduleCode, accountRole, chartAccount }) => {
+      const role = StandardDefaultAccountMappings.find((entry) => entry.required && entry.moduleCode === moduleCode && entry.accountRole === accountRole);
+      // A mapping that already does not fit is not made worse by this change.
+      const breaks = role && !getAccountRoleIssue(role, chartAccount) && getAccountRoleIssue(role, { ...chartAccount, ...next });
+      return breaks ? [`${role.label} (${chartAccount.accountCode} ${chartAccount.accountTitle})`] : [];
+    });
+
+    if (brokenRoles.length > 0) {
+      throw new BadRequestException(
+        `This change would break required default accounts: ${brokenRoles.join(', ')}. Choose another account for them in Default Accounts first.`,
+      );
+    }
   }
 
   private async findDescendantAccounts(companyId: number, accountId: bigint, tx: Prisma.TransactionClient) {
@@ -422,16 +564,23 @@ export class ChartOfAccountsService {
     parentAccountId,
     parentAccountCode,
     accountLevel,
+    accountType,
+    subGroupName,
     excludeAccountId,
+    settings,
     tx = this.prisma,
   }: {
     companyId: number;
     parentAccountId: bigint | null;
     parentAccountCode: string | null;
     accountLevel: ChartAccountLevel;
+    accountType?: ChartAccountType | null;
+    subGroupName?: string;
     excludeAccountId?: bigint;
+    settings: ChartCodeSettings;
     tx?: Prisma.TransactionClient;
   }) {
+    // Soft-deleted siblings stay in the scan: their codes are still reserved by the unique key.
     const siblings = await tx.chartAccount.findMany({
       where: {
         companyId,
@@ -457,6 +606,9 @@ export class ChartOfAccountsService {
       parentCode: parentAccountCode,
       accountLevel,
       siblingCodes: siblings.map((sibling) => sibling.accountCode),
+      accountType,
+      subGroupName,
+      settings,
     });
   }
 
@@ -465,6 +617,7 @@ export class ChartOfAccountsService {
       where: {
         id: accountId,
         companyId,
+        deletedAt: null,
       },
       include: ChartAccountInclude,
     });
@@ -515,6 +668,7 @@ export class ChartOfAccountsService {
       where: {
         companyId,
         parentAccountId,
+        deletedAt: null,
         accountTitle: {
           equals: normalizedTitle,
           mode: 'insensitive',
@@ -587,3 +741,103 @@ function buildChartAccountTree(accounts: ChartAccountTreePayload[]): ChartAccoun
 
   return rootNodes;
 }
+
+function requireCustomAccountCode(code: string | undefined) {
+  const accountCode = code?.trim() ?? '';
+  if (!accountCode) {
+    throw new BadRequestException('Enter an Account Code. Module Settings sets Chart of Accounts codes to be typed by users.');
+  }
+  return accountCode;
+}
+
+function isCodeEditable(settings: ChartCodeSettings) {
+  return settings.codeMode === 'CUSTOM' || settings.allowCodeOverride;
+}
+
+function assertCodeFits(
+  code: string,
+  accountLevel: ChartAccountLevel,
+  accountType: ChartAccountType | null | undefined,
+  parentCode: string | null,
+  settings: ChartCodeSettings,
+) {
+  const reason = validateAccountCode({ code, accountLevel, accountType, parentCode, settings });
+  if (reason) {
+    throw new BadRequestException(reason);
+  }
+}
+
+/** A child keeps its Major Account's type; parents without a type (old uploads) are not checked. */
+function assertTypeMatchesParent(accountType: ChartAccountType | null | undefined, parent: { accountType: ChartAccountType | null } | null) {
+  if (parent?.accountType && accountType && accountType !== parent.accountType) {
+    throw new BadRequestException(`Account type must match the parent account (${parent.accountType}).`);
+  }
+}
+
+function assertPostingOnlySpecific(isPostingAccount: boolean | undefined, accountLevel: ChartAccountLevel) {
+  if (isPostingAccount === true && accountLevel !== ChartAccountLevel.SPECIFIC) {
+    throw new BadRequestException('Only a Specific Account can be a posting account.');
+  }
+}
+
+/** Every relation that keeps an account in use. Children count only when not deleted. */
+const ChartAccountUsageCount = {
+  childAccounts: { where: { deletedAt: null } },
+  bankAccounts: true,
+  discounts: true,
+  partyDefaultReceivableAccounts: true,
+  partyCustomerAdvanceAccounts: true,
+  partyDefaultPayableAccounts: true,
+  partyVendorAdvanceAccounts: true,
+  defaultExpenseAccounts: true,
+  defaultRevenueAccounts: true,
+  defaultAssetAccounts: true,
+  defaultAccumulatedDepreciationAccounts: true,
+  serviceMaintenanceRevenueAccounts: true,
+  itemCategoryInventoryAccounts: true,
+  itemCategorySalesAccounts: true,
+  itemCategoryCostOfSalesAccounts: true,
+  itemCategoryExpenseAccounts: true,
+  companyAccountMappings: true,
+  journalVoucherDetails: true,
+  purchaseJournalDetails: true,
+  accountsPayableVouchers: true,
+  accountsPayableVoucherDetails: true,
+  officialReceipts: true,
+  serviceInvoices: true,
+  collectionReceipts: true,
+  bankDepositItems: true,
+  billingInvoices: true,
+  billings: true,
+  billingStatements: true,
+  journalEntryDetails: true,
+  acknowledgementReceipts: true,
+  provisionalReceipts: true,
+  cashAdvances: true,
+  cashAdvanceTypeAdvanceAccounts: true,
+  officialReceiptDetails: true,
+  collectionReceiptDetails: true,
+  acknowledgementReceiptDetails: true,
+  advancesToSuppliers: true,
+  cashVouchers: true,
+  cashVoucherDetails: true,
+  disbursementVouchers: true,
+  disbursementVoucherDetails: true,
+  pettyCashVoucherExpenseDetails: true,
+  requestForPaymentExpenseDetails: true,
+  revolvingFundExpenseDetails: true,
+  pettyCashReplenishmentExpenseDetails: true,
+  revolvingFundReplenishmentExpenseDetails: true,
+  funds: true,
+  cashShortFunds: true,
+  cashOverFunds: true,
+} satisfies Prisma.ChartAccountCountOutputTypeSelect;
+
+const ChartAccountUsageLabels: Record<string, string> = {
+  childAccounts: 'child accounts',
+  bankAccounts: 'Bank Accounts',
+  companyAccountMappings: 'Default Accounts',
+  discounts: 'Discounts',
+  journalEntryDetails: 'journal entries',
+  funds: 'Funds',
+};

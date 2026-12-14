@@ -81,7 +81,7 @@ There is no delete route.
   - `nationality` becomes `Filipino` for an Employee or Member that sends none.
   - `memberRegistrationDate` becomes today for a Member that sends none.
   - `defaultTaxTreatment` becomes `Inclusive` for a Vendor and `None` otherwise.
-  - Import always saves parties as `ACTIVE`.
+  - Import saves each party with its `status` (decision 2026-12-14: client records brought from another system keep their status); blank means `ACTIVE`. The import template has a Status column.
 - **Employee:** a Default Employee Payable Account is required (`Default Employee Payable Account is required.`). Its value is an **active Disbursement Type** whose expense account is an active posting account of the company (`Select an active Disbursement Type from this company.`).
 - **Accounting accounts:** each one sent must be an active posting account of the company (`Select active posting accounts from this company.`). Nothing else is checked on the server; see Known gaps.
 - **Tax defaults:** each source key must name a tax with the right transaction type and tax type (`Select a valid <label> tax.`).

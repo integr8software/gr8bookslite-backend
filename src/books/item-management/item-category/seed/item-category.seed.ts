@@ -225,10 +225,12 @@ export function createItemCategorySeedPathName(path: readonly string[]) {
   return `/${path.join('/')}`;
 }
 
-export async function seedCompanyItemCategoryDefaults(tx: ItemCategoryWriteClient, companyId: number) {
+export async function seedCompanyItemCategoryDefaults(tx: ItemCategoryWriteClient, companyId: number, skip: ReadonlySet<string> = new Set()) {
   let createdCount = 0;
 
   for (const [index, record] of ItemCategorySeedRecords.entries()) {
+    // Skipping a top-level category skips its whole branch; the index stays so seed codes do not shift.
+    if (skip.has(record.name)) continue;
     createdCount += await seedCategoryBranch(tx, companyId, record, null, createSeedCode([index]));
   }
 
