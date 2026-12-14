@@ -32,6 +32,7 @@ export interface WorkspaceUserResponse {
   lastLogin: string | null;
   profileImageUrl: string | null;
   companyAssignments: WorkspaceUserCompanyAssignmentResponse[];
+  isSharedAccount: boolean;
   createdAt: Date;
   updatedAt: Date | null;
 }
