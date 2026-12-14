@@ -9851,6 +9851,47 @@
         ]
       }
     },
+    "/api/v1/financial-setup/bank-accounts/used-check-numbers": {
+      "get": {
+        "operationId": "BankAccountsController_findUsedCheckNumbers_v1",
+        "parameters": [
+          {
+            "name": "side",
+            "required": true,
+            "in": "query",
+            "description": "ISSUED: checks this bank pays out (Cash and Disbursement Vouchers). RECEIVED: payer checks deposited to this bank (receipts).",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ISSUED",
+                "RECEIVED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankUsedCheckNumbersListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get used check numbers per bank account, for suggesting the next free check number",
+        "tags": [
+          "Bank Accounts"
+        ]
+      }
+    },
     "/api/v1/financial-setup/bank-accounts/{id}": {
       "get": {
         "operationId": "BankAccountsController_findOne_v1",
@@ -48473,6 +48514,44 @@
           "banks"
         ]
       },
+      "BankUsedCheckNumbersResponseDto": {
+        "type": "object",
+        "properties": {
+          "bankId": {
+            "type": "string"
+          },
+          "accountCode": {
+            "type": "string",
+            "description": "Chart of accounts code of the bank, as Disbursement Vouchers store it."
+          },
+          "checkNumbers": {
+            "description": "Used check numbers, normalized: digits without leading zeros, other values lowercased.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "bankId",
+          "accountCode",
+          "checkNumbers"
+        ]
+      },
+      "BankUsedCheckNumbersListResponseDto": {
+        "type": "object",
+        "properties": {
+          "banks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BankUsedCheckNumbersResponseDto"
+            }
+          }
+        },
+        "required": [
+          "banks"
+        ]
+      },
       "BankAccountContainerResponseDto": {
         "type": "object",
         "properties": {
@@ -57867,6 +57946,7 @@
           },
           "fromAccountNo": {
             "type": "string",
+            "maxLength": 80,
             "description": "From Account No. snapshot"
           },
           "toBank": {
@@ -57875,6 +57955,7 @@
           },
           "toAccountNo": {
             "type": "string",
+            "maxLength": 80,
             "description": "To Account No. for bank transfer"
           },
           "status": {
@@ -59056,6 +59137,7 @@
           },
           "fromAccountNo": {
             "type": "string",
+            "maxLength": 80,
             "description": "From Account No. snapshot"
           },
           "toBank": {
@@ -59064,6 +59146,7 @@
           },
           "toAccountNo": {
             "type": "string",
+            "maxLength": 80,
             "description": "To Account No. for bank transfer"
           },
           "status": {
