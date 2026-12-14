@@ -83160,11 +83160,6 @@
             "type": "string",
             "description": "Classification of the Payment Type (CASH routes to a Cash Voucher)"
           },
-          "allowPartialPayments": {
-            "type": "boolean",
-            "description": "Several Cash and/or Disbursement Vouchers may pay the request",
-            "example": false
-          },
           "allowedVoucherTypes": {
             "type": "array",
             "items": {
@@ -83321,7 +83316,6 @@
           "dateNeeded",
           "partyCode",
           "partyName",
-          "allowPartialPayments",
           "allowedVoucherTypes",
           "reservedAmount",
           "paidAmount",
@@ -83545,9 +83539,6 @@
             ],
             "type": "string"
           },
-          "allowPartialPayments": {
-            "type": "boolean"
-          },
           "allowedVoucherTypes": {
             "type": "array",
             "items": {
@@ -83642,7 +83633,6 @@
           "dateNeeded",
           "partyCode",
           "partyName",
-          "allowPartialPayments",
           "allowedVoucherTypes",
           "currency",
           "exchangeRate",
@@ -83946,11 +83936,6 @@
             "maxLength": 500,
             "example": "Payment for approved purchase"
           },
-          "allowPartialPayments": {
-            "type": "boolean",
-            "description": "When true, several Cash and/or Disbursement Vouchers may pay the request until its balance is zero.",
-            "default": false
-          },
           "status": {
             "enum": [
               "DRAFT",
@@ -84097,11 +84082,6 @@
             "type": "string",
             "maxLength": 500,
             "example": "Payment for approved purchase"
-          },
-          "allowPartialPayments": {
-            "type": "boolean",
-            "description": "When true, several Cash and/or Disbursement Vouchers may pay the request until its balance is zero.",
-            "default": false
           },
           "status": {
             "enum": [

@@ -13,16 +13,7 @@ export function isCashPaymentType(classification: PaymentTypeClassification | nu
   return classification === PaymentTypeClassification.CASH;
 }
 
-/**
- * Which vouchers may pay the request:
- * - Allow Partial Payments on, or no Payment Method: Cash Voucher and/or Disbursement Voucher.
- * - Payment Method classified CASH: Cash Voucher only.
- * - Any other Payment Method: Disbursement Voucher only.
- */
-export function getAllowedVoucherTypes(input: {
-  allowPartialPayments: boolean;
-  paymentTypeClassification: PaymentTypeClassification | null | undefined;
-}): RequestForPaymentVoucherType[] {
-  if (input.allowPartialPayments || !input.paymentTypeClassification) return ['CV', 'DV'];
+export function getAllowedVoucherTypes(input: { paymentTypeClassification: PaymentTypeClassification | null | undefined }): RequestForPaymentVoucherType[] {
+  if (!input.paymentTypeClassification) return ['CV', 'DV'];
   return isCashPaymentType(input.paymentTypeClassification) ? ['CV'] : ['DV'];
 }
