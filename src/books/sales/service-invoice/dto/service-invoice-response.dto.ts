@@ -148,6 +148,9 @@ export class ServiceInvoiceResponseDto {
   referenceNo!: string | null;
 
   @ApiPropertyOptional({ nullable: true })
+  customerPoNo!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
   partyId!: string | null;
 
   @ApiProperty()

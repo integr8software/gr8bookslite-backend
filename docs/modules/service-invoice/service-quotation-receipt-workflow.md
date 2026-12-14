@@ -15,3 +15,10 @@ Service Invoice uses Approval Management with module scope `SVI` (direct source 
 - The SVI journal header keeps `referenceType: 'SI'`; approval actions update its status through `getSourceJournalReferenceType`.
 - Approval history in the SVI service reads scope `SVI` (previously `SI`, which is the Sales Invoice approval scope).
 - The manual `updateStatus` transitions remain available.
+
+## Invoice Information fields (2026-12-14)
+
+- `transactionNo` is the SVI No. and `referenceNo` holds the source SQS number. `invoiceNo` keeps manual numbers saved earlier; the form no longer edits it.
+- `customerPoNo` (`service_invoices.customer_po_no`) stores the customer's own purchase order number. Service Invoice has no Sales Order number and no header responsibility center; responsibility centers are per service line.
+- Payment terms are resolved by `termId`, or by the `terms` name within the company. Only active, non-hour terms are accepted, except that an invoice keeps its saved term after the term is deactivated.
+- When a term is set, the server computes the due date as SVI Date + term (`calculateTermDueDate`). Without a term, the submitted due date is stored.
