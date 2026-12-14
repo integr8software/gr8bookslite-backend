@@ -30,6 +30,10 @@ describe('BranchRolesService permission architecture', () => {
       permission: {
         findUnique: jest.fn(),
       },
+      masterDefaultRole: {
+        findMany: jest.fn().mockResolvedValue([]),
+        findUnique: jest.fn().mockResolvedValue(null),
+      },
       ...prismaOverrides,
     };
     const entitlementService = {
@@ -111,6 +115,60 @@ describe('BranchRolesService permission architecture', () => {
           ],
         },
       ],
+    });
+  });
+
+  it('flags roles whose code matches a Super Admin default role', async () => {
+    const baseRole = { description: null, roleType: 'CUSTOM', scopeLevel: 'BRANCH', isSystem: false, isActive: true, permissions: [] };
+    const { service } = createService({
+      companyRole: {
+        findMany: jest.fn().mockResolvedValue([
+          { ...baseRole, id: 1, code: 'ACCOUNTANT', name: 'Accountant' },
+          { ...baseRole, id: 2, code: 'OWN_ROLE', name: 'Own Role' },
+        ]),
+      },
+      masterDefaultRole: { findMany: jest.fn().mockResolvedValue([{ code: 'ACCOUNTANT', isActive: false }]) },
+    });
+
+    const { roles } = await service.findAll(superAdmin, 10);
+
+    expect(roles.map(({ code, isDefaultRole, isDeactivatedBySuperAdmin }) => [code, isDefaultRole, isDeactivatedBySuperAdmin])).toEqual([
+      ['ACCOUNTANT', true, true],
+      ['OWN_ROLE', false, false],
+    ]);
+  });
+
+  describe('activating a role', () => {
+    const accountant = {
+      id: 1,
+      code: 'ACCOUNTANT',
+      name: 'Accountant',
+      description: null,
+      roleType: 'CUSTOM',
+      scopeLevel: 'BRANCH',
+      isSystem: false,
+      isActive: false,
+      permissions: [],
+    };
+    const activate = (defaultRole: { isActive: boolean } | null) => {
+      const update = jest.fn().mockResolvedValue({ ...accountant, isActive: true });
+      const { service } = createService({
+        companyRole: { findFirst: jest.fn().mockResolvedValue(accountant), update },
+        masterDefaultRole: { findUnique: jest.fn().mockResolvedValue(defaultRole) },
+      });
+      return { result: service.updateStatus(superAdmin, 10, 1, { isActive: true }), update };
+    };
+
+    it('is blocked when the Super Admin deactivated the default role', async () => {
+      const { result, update } = activate({ isActive: false });
+
+      await expect(result).rejects.toThrow("This role was deactivated by the Super Admin and can't be activated.");
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('is allowed for active default roles and company-created roles', async () => {
+      await expect(activate({ isActive: true }).result).resolves.toMatchObject({ role: { isActive: true } });
+      await expect(activate(null).result).resolves.toMatchObject({ role: { isActive: true } });
     });
   });
 
