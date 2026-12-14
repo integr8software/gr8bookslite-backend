@@ -9,11 +9,13 @@ import {
   BankAccountContainerResponseDto,
   BankAccountListResponseDto,
   BankAccountOptionsResponseDto,
+  BankUsedCheckNumbersListResponseDto,
   ImportBankAccountsResponseDto,
   SaveBankAccountResponseDto,
 } from './dto/bank-account-response.dto';
 import { CreateBankAccountDto } from './dto/create-bank-account.dto';
 import { GetBankAccountListQueryDto } from './dto/get-bank-account-list-query.dto';
+import { GetBankUsedCheckNumbersQueryDto } from './dto/get-bank-used-check-numbers-query.dto';
 import { ImportBankAccountsDto } from './dto/import-bank-accounts.dto';
 import { UpdateBankAccountStatusDto } from './dto/update-bank-account-status.dto';
 import { UpdateBankAccountDto } from './dto/update-bank-account.dto';
@@ -43,6 +45,13 @@ export class BankAccountsController {
   @ApiOkResponse({ type: BankAccountOptionsResponseDto })
   findOptions(@CurrentUser() user: AuthUser, @Query() query: GetBankAccountListQueryDto) {
     return this.bankAccountsLookupService.findOptionsForCompanyUser(user, query);
+  }
+
+  @Get('used-check-numbers')
+  @ApiOperation({ summary: 'Get used check numbers per bank account, for suggesting the next free check number' })
+  @ApiOkResponse({ type: BankUsedCheckNumbersListResponseDto })
+  findUsedCheckNumbers(@CurrentUser() user: AuthUser, @Query() query: GetBankUsedCheckNumbersQueryDto) {
+    return this.bankAccountsLookupService.findUsedCheckNumbersForCompanyUser(user, query);
   }
 
   @Get(':id')
