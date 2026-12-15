@@ -34,7 +34,6 @@ export class BankAccountsLookupService {
     };
   }
 
-  // Company access only: Disbursement Voucher and receipt users need the numbers without Bank Accounts rights.
   async findUsedCheckNumbersForCompanyUser(user: AuthUser, query: GetBankUsedCheckNumbersQueryDto) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);

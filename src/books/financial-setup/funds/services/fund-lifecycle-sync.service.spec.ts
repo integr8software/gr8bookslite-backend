@@ -264,7 +264,6 @@ describe('FundLifecycleSyncService replenishment closing', () => {
   });
 });
 
-/** Round 2 (decision 2026-11-28): fund returns and count sheet settlements read the saved document and its journal lines. */
 describe('FundLifecycleSyncService fund documents', () => {
   const activeFund = { ...fund, status: FundStatus.ACTIVE as FundStatus };
   const baseBalance = {
@@ -322,7 +321,6 @@ describe('FundLifecycleSyncService fund documents', () => {
       collectionReceipt: { count: jest.fn().mockResolvedValue(0), findMany: jest.fn().mockResolvedValue([]) },
       journalVoucher: { findMany: jest.fn().mockResolvedValue([]) },
       pcfRfCountSheet: {
-        // The "newer approved count" lookup excludes the sheet itself; every other lookup returns the sheet.
         findFirst: jest.fn(async (args: { where: { id?: { not?: bigint } } }) =>
           args.where.id?.not !== undefined ? (options.newerSheet ?? null) : options.sheet === undefined ? shortageSheet : options.sheet,
         ),
@@ -432,7 +430,6 @@ describe('FundLifecycleSyncService fund documents', () => {
         overShortAmount: 500,
         fund: { fundAccountId: 77n, fundCode: 'PCF-1', cashOverAccountId: 55n },
       };
-      // Fund account effects by document; the Cash Over account (55) gets `overShortCredit` from AR 3.
       function overage(fundEffects: Record<string, number>, options: { overShortCredit?: number; sheet?: object } = {}) {
         const ctx = documents({ receiptRow: settlementRow, sheet: { ...overageSheet, ...options.sheet }, settlementEffects: fundEffects });
         const balance = (ctx.service as unknown as { fundBalance: { documentAccountEffects: jest.Mock } }).fundBalance;

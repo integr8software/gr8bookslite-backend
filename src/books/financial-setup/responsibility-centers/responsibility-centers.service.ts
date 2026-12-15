@@ -261,7 +261,6 @@ export class ResponsibilityCentersService {
     try {
       const center = await this.prisma.$transaction(async (tx) => {
         if (!dto.code?.trim()) {
-          // Row lock on the type serializes auto codes for its prefix until commit (no raw SQL locks).
           await tx.responsibilityCenterType.update({ where: { id: type.id }, data: { updatedAt: new Date() } });
         }
         const code = dto.code?.trim() ? dto.code.trim().toUpperCase() : await this.generateNextCode(tx, companyId, type);
@@ -321,7 +320,6 @@ export class ResponsibilityCentersService {
       await this.ensureNameAvailable(companyId, dto.name, centerId);
     }
 
-    // A move may target an inactive parent; the center then becomes inactive too (decision 2026-12-10).
     const parent = dto.parentId ? await this.findParentOrThrow(companyId, dto.parentId) : null;
     const parentId = dto.parentId === undefined ? undefined : (parent?.id ?? null);
 
@@ -361,7 +359,6 @@ export class ResponsibilityCentersService {
 
         if (!statusChanged || nextStatus === undefined) return updated;
 
-        // Same cascade as PATCH /:id/status, so a child never stays active under an inactive parent.
         await this.applyStatusCascade(tx, companyId, centerId, updated.parentId, nextStatus, user.id);
         return tx.responsibilityCenter.findFirstOrThrow({ where: { id: centerId, companyId }, include: ResponsibilityCenterInclude });
       });
@@ -519,7 +516,6 @@ export class ResponsibilityCentersService {
     return center;
   }
 
-  // Create needs an active parent; only a move (update) may target an inactive one.
   private async resolveParentId(companyId: number, parentId: string) {
     const parent = await this.findParentOrThrow(companyId, parentId);
 
@@ -721,7 +717,6 @@ export class ResponsibilityCentersService {
     return `${prefix}-${String(latestSequence + 1).padStart(3, '0')}`;
   }
 
-  // Deactivating cascades to descendants; activating also activates ancestors.
   private async applyStatusCascade(
     tx: Prisma.TransactionClient,
     companyId: number,

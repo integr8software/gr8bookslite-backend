@@ -4,15 +4,6 @@ import { allocateJournalEntryNumber } from '../../../../common/utils/journal-ent
 import { TaxModuleCode } from '../../../tax/tax.service';
 import { FundVoucherJournalReferenceType, PostedJournalStatus } from './fund-opening-settlement.util';
 
-/**
- * Fluctuating fund Release Cash journal (decision 2026-12-01). The expense, input VAT and withholding are posted when the
- * cash leaves the fund, and the fund account is credited with the cash paid out:
- *   Dr expense (net of VAT, or gross when there is no VAT)   Dr input VAT
- *   Cr expanded withholding tax payable                      Cr fund account (net payable)
- * The fund account is credited once for the whole voucher (sum of the lines' net payable), on the header's center.
- * The replenishment later only restores the fund (Dr fund account, Cr cash/bank), so nothing is recognized twice.
- */
-
 export const CancelledJournalStatus = 'Cancelled';
 
 export type FundVoucherJournalAccount = { id: bigint; accountCode: string; accountTitle: string };
@@ -53,7 +44,6 @@ export type FundVoucherJournalAccounts = {
 
 const toCents = (value: Prisma.Decimal | number) => Math.round(Number(value) * 100);
 
-/** Pure: builds the balanced release journal lines of a voucher, or throws when an account is missing or a line does not balance. */
 export function buildFundVoucherJournalLines(
   label: string,
   voucher: {
@@ -115,7 +105,6 @@ export function buildFundVoucherJournalLines(
   return lines;
 }
 
-/** Default account of a tax, as Tax Maintenance shows it: the first active recognition posting rule's company mapping. */
 async function resolveTaxAccounts(tx: Prisma.TransactionClient, companyId: number, taxIds: number[]): Promise<Map<number, FundVoucherJournalAccount>> {
   if (!taxIds.length) return new Map();
   const taxes = await tx.tax.findMany({
@@ -165,10 +154,6 @@ export type PostFundVoucherReleaseJournalInput = {
   details: FundVoucherJournalDetail[];
 };
 
-/**
- * Posts the release journal inside the release transaction, so the cash movement and the journal commit together.
- * A journal left Cancelled by an earlier Undo Release is replaced (the table holds one journal per document).
- */
 export async function postFundVoucherReleaseJournal(tx: Prisma.TransactionClient, input: PostFundVoucherReleaseJournalInput) {
   if (!input.branchUnitId) throw new BadRequestException(`${input.label} ${input.transactionNo} has no branch, so its release cannot be posted.`);
   const expenseIds = [...new Set(input.details.flatMap((detail) => (detail.disbursementAccountId ? [detail.disbursementAccountId] : [])))];
@@ -222,7 +207,6 @@ export async function postFundVoucherReleaseJournal(tx: Prisma.TransactionClient
   });
 }
 
-/** Undo Release of a fluctuating voucher: its posted journal is cancelled (CV/DV convention), never deleted. */
 export async function cancelFundVoucherReleaseJournal(
   tx: Prisma.TransactionClient,
   companyId: number,

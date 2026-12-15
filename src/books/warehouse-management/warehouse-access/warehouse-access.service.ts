@@ -45,8 +45,6 @@ export class WarehouseAccessService {
     const skip = (page - 1) * limit;
     const where = await this.buildListWhere(companyId, query);
     const orderBy = this.buildOrderBy(query);
-    // Resolve the complete filtered identifier set before pagination for Core-name ordering.
-    // No rows are filtered or sorted after a paginated Books query.
     let pageIds: bigint[] | undefined;
     if (query.sortBy === 'user') {
       const candidates = await this.prisma.warehouseAccess.findMany({ where, select: { id: true, userId: true } });
@@ -261,7 +259,7 @@ export class WarehouseAccessService {
     }
 
     if (sortBy === 'user') {
-      return [{ id: 'asc' }]; // Core ordering is resolved before the paginated query.
+      return [{ id: 'asc' }];
     }
 
     return [{ [sortBy]: sortDirection }, { id: 'asc' }];

@@ -346,7 +346,6 @@ describe('used bank check numbers', () => {
       { bankId: '5', accountCode: '1010000001', checkNumbers: ['101', '102', '103'] },
       { bankId: '6', accountCode: '1010000002', checkNumbers: ['500'] },
     ]);
-    // No branch filter: a check issued from another branch is still used for the bank.
     expect(db.disbursementVoucher.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: expect.not.objectContaining({ branchUnitId: expect.anything() }) }),
     );

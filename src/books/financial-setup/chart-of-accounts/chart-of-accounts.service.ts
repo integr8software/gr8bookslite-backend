@@ -6,6 +6,7 @@ import { MaintenanceTransactionOptions } from '../../../common/constants/transac
 import { parseOptionalPositiveBigIntIdOrUndefined, parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { RealtimeRooms, RealtimeService } from '../../../core/realtime/realtime.service';
 import { resolveAuditUserNames } from '../../../common/utils/audit-user.util';
 import { CreateChartAccountDto } from './dto/create-chart-account.dto';
 import { GetChartAccountListQueryDto } from './dto/get-chart-account-list-query.dto';
@@ -24,10 +25,10 @@ import { canAccessModuleAction, ensureModuleAction } from '../../../common/utils
 import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
 
 const ChartOfAccountsModuleCode = 'COA';
-// Read endpoints other module pages call too; each needs Chart of Accounts view or view on one of these modules.
 const ChartAccountTreeReaderModuleCodes = [ChartOfAccountsModuleCode, 'CV', 'DV'] as const;
 const ChartAccountNextCodeReaderModuleCodes = [ChartOfAccountsModuleCode, 'SM'] as const;
 const ChartAccountViewForbiddenMessage = 'You do not have permission to view the chart of accounts.';
+const ChartOfAccountsRealtimeScope = 'chart-of-accounts';
 
 @Injectable()
 export class ChartOfAccountsService {
@@ -38,7 +39,12 @@ export class ChartOfAccountsService {
   constructor(
     private readonly prismaProvider: BooksPrismaService,
     private readonly core: CoreLookupService,
+    private readonly realtime: RealtimeService,
   ) {}
+
+  private signalChartAccountsChanged(companyId: number) {
+    this.realtime.emit(RealtimeRooms.company(companyId), 'data.changed', { scope: ChartOfAccountsRealtimeScope });
+  }
 
   async findAll(user: AuthUser, query: GetChartAccountListQueryDto) {
     const companyId = getActiveCompanyId(user);
@@ -162,7 +168,6 @@ export class ChartOfAccountsService {
     };
   }
 
-  /** Company Admins and Super Admins pass; other members need the view permission of one of the given modules. */
   private assertCanViewChartAccounts(user: AuthUser, companyId: number, moduleCodes: readonly string[]) {
     if (moduleCodes.some((moduleCode) => canAccessModuleAction(user, companyId, moduleCode, PermissionAction.VIEW))) {
       return;
@@ -212,6 +217,7 @@ export class ChartOfAccountsService {
           include: ChartAccountInclude,
         });
       }, MaintenanceTransactionOptions);
+      this.signalChartAccountsChanged(companyId);
 
       return {
         message: 'Chart account created.',
@@ -299,6 +305,7 @@ export class ChartOfAccountsService {
 
         return this.findAccountOrThrow(companyId, accountId, tx);
       }, MaintenanceTransactionOptions);
+      this.signalChartAccountsChanged(companyId);
 
       return {
         message: 'Chart account updated.',
@@ -326,7 +333,6 @@ export class ChartOfAccountsService {
       }
 
       if (dto.status === ChartAccountStatus.INACTIVE) {
-        // Deactivating a parent deactivates every descendant; activating it later activates the parent only.
         const descendantIds = (await this.findDescendantAccounts(companyId, accountId, tx)).map((descendant) => descendant.id);
         const deactivatedIds = [accountId, ...descendantIds];
 
@@ -352,6 +358,7 @@ export class ChartOfAccountsService {
         include: ChartAccountInclude,
       });
     }, MaintenanceTransactionOptions);
+    this.signalChartAccountsChanged(companyId);
 
     return {
       message: dto.status === ChartAccountStatus.ACTIVE ? 'Chart account activated.' : 'Chart account deactivated.',
@@ -504,7 +511,6 @@ export class ChartOfAccountsService {
     return parentAccount;
   }
 
-  /** Admin and Super Admin pass through reserved-role access; other users need the COA module permission. */
   private async authorizeManage(user: AuthUser, companyId: number, action: PermissionAction) {
     await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, ChartOfAccountsModuleCode, action, 'You do not have permission to manage chart accounts.');

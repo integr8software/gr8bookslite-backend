@@ -153,7 +153,6 @@ describe('FundOpeningService (Existing Fund opening, decision 2026-12-01)', () =
     expect(result.opening.status).toBe(FundOpeningStatus.APPROVED);
     expect(getOpening()!.outstandingAmount.toString()).toBe('2000');
     const created = tx.pettyCashVoucher.create.mock.calls[0][0].data;
-    // Already paid before the cutoff: approved, released at the cutoff, flagged external; never released again.
     expect(created).toMatchObject({
       status: 'APPROVED',
       openingSource: FundOpeningItemSource.EXTERNAL,
@@ -163,7 +162,6 @@ describe('FundOpeningService (Existing Fund opening, decision 2026-12-01)', () =
       releasedAt: new Date('2025-01-31T00:00:00Z'),
     });
     expect(created.amount.toString()).toBe('2000');
-    // Replenishing it debits the fund account with no tax: the expense, VAT and withholding are already booked.
     const line = created.details.create[0];
     expect(line).toMatchObject({ disbursementAccountId: 77n, partyNameSnapshot: 'Office Depot' });
     expect(line.vatAmount).toBeUndefined();
@@ -253,7 +251,6 @@ describe('FundOpeningService (Existing Fund opening, decision 2026-12-01)', () =
       where: { id: 501n },
       data: expect.objectContaining({ status: 'CANCELLED', deletedAt: expect.any(Date) }),
     });
-    // syncFund re-derives the status from the now-unfunded balance (back to Pending).
     expect(fundLifecycle.syncFund).toHaveBeenCalledTimes(2);
   });
 });

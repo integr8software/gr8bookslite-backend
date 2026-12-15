@@ -3,10 +3,12 @@ import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
+import type { RealtimeService } from '../../../core/realtime/realtime.service';
 import { ChartOfAccountsService } from './chart-of-accounts.service';
 
 describe('ChartOfAccountsService account title ownership', () => {
   function createService() {
+    const realtime = { emit: jest.fn() } as unknown as RealtimeService;
     const prisma = {
       chartAccount: {
         findFirst: jest.fn(),
@@ -15,7 +17,7 @@ describe('ChartOfAccountsService account title ownership', () => {
 
     return {
       prisma,
-      service: new ChartOfAccountsService(...booksPersistence(prisma)),
+      service: new ChartOfAccountsService(...booksPersistence(prisma), realtime),
     };
   }
 
@@ -76,6 +78,7 @@ describe('ChartOfAccountsService update and status', () => {
   }
 
   function createService(accounts: Record<string, ReturnType<typeof account>>) {
+    const realtime = { emit: jest.fn() } as unknown as RealtimeService;
     const prisma = {
       $transaction: jest.fn((callback: (tx: unknown) => unknown) => callback(prisma)),
       chartAccount: {
@@ -91,12 +94,12 @@ describe('ChartOfAccountsService update and status', () => {
         updateMany: jest.fn(),
       },
     };
-    const service = new ChartOfAccountsService(...booksPersistence(prisma));
+    const service = new ChartOfAccountsService(...booksPersistence(prisma), realtime);
     const internals = service as unknown as { authorizeManage: () => Promise<void>; mapChartAccountsWithAuditUsers: () => Promise<unknown[]> };
     jest.spyOn(internals, 'authorizeManage').mockResolvedValue();
     jest.spyOn(internals, 'mapChartAccountsWithAuditUsers').mockResolvedValue([{}]);
 
-    return { prisma, service };
+    return { prisma, realtime, service };
   }
 
   it('lets a seeded account (no creator) be edited', async () => {
@@ -113,10 +116,10 @@ describe('ChartOfAccountsService update and status', () => {
       '400': account({ id: 400n, parentAccountId: 100n, accountCode: '1030000000', accountLevel: 'SUB1' }),
     });
     prisma.chartAccount.findMany
-      .mockResolvedValueOnce([{ id: 301n, accountCode: '1010201000' }]) // children of 300
-      .mockResolvedValueOnce([{ id: 302n, accountCode: '1010201005' }]) // grandchildren
-      .mockResolvedValueOnce([]) // end of descendants
-      .mockResolvedValueOnce([]); // siblings under the new parent
+      .mockResolvedValueOnce([{ id: 301n, accountCode: '1010201000' }])
+      .mockResolvedValueOnce([{ id: 302n, accountCode: '1010201005' }])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
 
     await service.update(user, '300', { parentAccountId: '400' });
 
@@ -141,6 +144,27 @@ describe('ChartOfAccountsService update and status', () => {
 
     expect(prisma.chartAccount.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'ACTIVE', deletedAt: null }) }));
     expect(prisma.bankAccount.create).not.toHaveBeenCalled();
+  });
+
+  it('signals company members to refetch after a committed create, and not after a failed one', async () => {
+    const { prisma, realtime, service } = createService({ '300': account() });
+    const dto = {
+      parentAccountId: '300',
+      accountTitle: 'BDO Savings',
+      accountLevel: 'SPECIFIC',
+      accountType: 'ASSET',
+      accountNature: 'DEBIT',
+      isPostingAccount: true,
+    } as never;
+
+    await service.create(user, dto);
+
+    expect(realtime.emit).toHaveBeenCalledTimes(1);
+    expect(realtime.emit).toHaveBeenCalledWith('company:11', 'data.changed', { scope: 'chart-of-accounts' });
+
+    prisma.$transaction.mockRejectedValueOnce(new Error('rolled back'));
+    await expect(service.create(user, dto)).rejects.toThrow('rolled back');
+    expect(realtime.emit).toHaveBeenCalledTimes(1);
   });
 
   it('activates an account without needing a linked bank', async () => {
@@ -186,12 +210,13 @@ describe('ChartOfAccountsService update and status', () => {
 
 describe('ChartOfAccountsService module permission on reads', () => {
   function createService() {
+    const realtime = { emit: jest.fn() } as unknown as RealtimeService;
     const prisma = {
       chartAccount: {
         findMany: jest.fn().mockResolvedValue([]),
       },
     };
-    const service = new ChartOfAccountsService(...booksPersistence(prisma));
+    const service = new ChartOfAccountsService(...booksPersistence(prisma), realtime);
     jest.spyOn(service['core'], 'assertCompanyAccess').mockResolvedValue(undefined);
 
     return { prisma, service };

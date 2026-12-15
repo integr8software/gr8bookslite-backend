@@ -3,10 +3,6 @@ import { PartyStatus, PartyType, Prisma } from '#gr8neo/prisma/books';
 import { parsePositiveBigIntId } from '../../../../common/utils/id.util';
 import { CustodianPartySelect, partyDisplayName } from '../../../cash-disbursements/pcf-rf-count-sheet/utils/pcf-rf-custodian.util';
 
-/**
- * An accountable fund custodian is an ACTIVE, non-deleted EMPLOYEE party of the active company
- * (decision 2026-11-27). Enforced here so a direct API call cannot bypass the employee picker.
- */
 export async function resolveFundCustodian(client: Pick<Prisma.TransactionClient, 'party'>, companyId: number, custodianPartyId: string | bigint) {
   const id = typeof custodianPartyId === 'bigint' ? custodianPartyId : parsePositiveBigIntId(custodianPartyId, 'Custodian Party ID');
   const party = await client.party.findFirst({

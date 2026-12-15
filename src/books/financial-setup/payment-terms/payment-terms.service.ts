@@ -220,7 +220,6 @@ export class PaymentTermsService {
         });
       })
       .catch((error: unknown) => {
-        // A concurrent save can pass the name check; terms_company_name_key then rejects it.
         throwConflictOnPrismaUniqueError(error, 'A term with this name already exists.');
         throw error;
       });

@@ -1,15 +1,12 @@
 import { BadRequestException } from '@nestjs/common';
 import { FundOpeningItemSource, Prisma } from '#gr8neo/prisma/books';
 
-/** Journal reference types of a PCV/RF whose Release Cash posted the expense (fluctuating fund, decision 2026-12-01). */
 export const FundVoucherJournalReferenceTypes = { PCV: 'PCV', RF: 'RF' } as const;
 export type FundVoucherJournalReferenceType = (typeof FundVoucherJournalReferenceTypes)[keyof typeof FundVoucherJournalReferenceTypes];
 export const PostedJournalStatus = 'Posted';
 
 export type ReplenishmentSourceLine = {
-  /** Normalized source voucher number of the line, or null for a line without a source voucher. */
   reference: string | null;
-  /** The line names a disbursement (expense) type. */
   hasDisbursementType: boolean;
   vatAmount?: number | null;
   atcAmount?: number | null;
@@ -18,20 +15,13 @@ export type ReplenishmentSourceLine = {
 export type ReplenishmentSourceVoucher = {
   transactionNo: string;
   openingSource: FundOpeningItemSource | null;
-  /** The voucher has a Posted release journal: its expense, VAT and withholding are already in the ledger. */
   expenseRecognized?: boolean;
 };
 
-/**
- * A source voucher whose expense is already booked against the fund account (decision 2026-12-01): an external opening
- * voucher, or a voucher whose Release Cash posted a journal (fluctuating fund). The actual journal decides, never the
- * fund's current accounting method, so history is not reinterpreted.
- */
 export function isRecognizedSource(source: Pick<ReplenishmentSourceVoucher, 'openingSource' | 'expenseRecognized'> | null | undefined) {
   return source?.openingSource === FundOpeningItemSource.EXTERNAL || source?.expenseRecognized === true;
 }
 
-/** Ids (as strings) of the given PCV/RF vouchers that have a Posted release journal. */
 export async function findPostedFundVoucherIds(
   client: Pick<Prisma.TransactionClient, 'journalEntryHeader'>,
   referenceType: FundVoucherJournalReferenceType,
@@ -45,7 +35,6 @@ export async function findPostedFundVoucherIds(
   return new Set(headers.map((header) => header.referenceId.toString()));
 }
 
-/** Adds `expenseRecognized` to loaded source vouchers from their release journals. */
 export async function withExpenseRecognition<T extends { id: bigint }>(
   client: Pick<Prisma.TransactionClient, 'journalEntryHeader'>,
   referenceType: FundVoucherJournalReferenceType,
@@ -59,12 +48,6 @@ export async function withExpenseRecognition<T extends { id: bigint }>(
   return vouchers.map((voucher) => ({ ...voucher, expenseRecognized: posted.has(voucher.id.toString()) }));
 }
 
-/**
- * Recognized-source settlement rule (decisions 2026-12-01). A recognized voucher's expense, VAT and withholding are
- * already booked and credited to the fund account, so its replenishment line is charged to the fund account with no tax
- * (the CV/DV then debits the fund and credits cash/bank). A replenishment is either all recognized sources or none, so
- * the CV/DV that pays it is checked as one unit.
- */
 export function assertOpeningSettlementLines(label: 'PCV' | 'RF', lines: ReplenishmentSourceLine[], sources: ReplenishmentSourceVoucher[]) {
   const byNo = new Map(sources.map((source) => [source.transactionNo, source]));
   const isRecognized = (line: ReplenishmentSourceLine) => (line.reference ? isRecognizedSource(byNo.get(line.reference)) : false);
@@ -77,7 +60,6 @@ export function assertOpeningSettlementLines(label: 'PCV' | 'RF', lines: Repleni
   }
   for (const line of recognized) {
     const source = byNo.get(line.reference!)!;
-    // The server charges the line to the fund account (see historicalLineAccount); an expense type would re-book the expense.
     if (line.hasDisbursementType) {
       throw new BadRequestException(`${label} ${source.transactionNo} is already booked: its replenishment takes no disbursement type.`);
     }
@@ -96,10 +78,6 @@ export type SettlementPaymentLine = {
   revolvingFundReplenishmentId?: string | null;
 };
 
-/**
- * The CV/DV that pays a recognized-source replenishment (all its sources are already booked) must debit the fund
- * account and carry no VAT or withholding: it only restores the fund (Dr fund account, Cr cash/bank).
- */
 export function assertOpeningSettlementPayment(
   label: 'PCR' | 'RFR',
   key: 'pettyCashReplenishmentId' | 'revolvingFundReplenishmentId',
@@ -124,7 +102,6 @@ export function assertOpeningSettlementPayment(
   }
 }
 
-/** Account a replenishment line of a recognized source is charged to: the fund account, never an expense. */
 export function historicalLineAccount(
   source:
     | {

@@ -5,7 +5,6 @@ import { PartyClassification, PartyStatus, PartyType, Prisma } from '#gr8neo/pri
 import { resolveSeedPartyCode } from './party-code.seed';
 import { findPartyAccountingAccountOptions } from '../utils/party-accounting-account.util';
 
-/** Give the company creator a party linked to their user account. */
 export async function ensureUserParty(
   tx: BooksSeedTransaction,
   companyId: number,

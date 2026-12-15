@@ -237,7 +237,6 @@ describe('FundsService', () => {
     prisma.fund.create.mockResolvedValue(fundRow({ id: 2n, fundName: 'IT Petty Cash' }));
 
     await expect(service.create(admin, { ...createDto, fundName: 'IT Petty Cash' })).resolves.toBeDefined();
-    // The only uniqueness check is on the fund name, never on the custodian.
     expect(prisma.fund.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({ where: expect.not.objectContaining({ custodianPartyId: expect.anything() }) }),
     );
@@ -359,7 +358,6 @@ describe('FundsService', () => {
     });
   });
 
-  // Round 2 (decision 2026-11-28): closure, turnover and closing gates.
   it('initiates a closure and cancels it only while no closure return is live', async () => {
     const { prisma, service } = createService();
     prisma.fund.findFirst.mockResolvedValueOnce(fundRow({ status: FundStatus.SUSPENDED }));

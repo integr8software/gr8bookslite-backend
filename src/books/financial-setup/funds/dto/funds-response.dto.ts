@@ -13,7 +13,6 @@ export class FundsAccountResponseDto {
   @ApiProperty() title!: string;
 }
 
-/** Fund fields shared by selectors and the full record. */
 export class FundsReferenceResponseDto {
   @ApiProperty() id!: string;
   @ApiProperty() fundCode!: string;
@@ -37,7 +36,6 @@ export class FundsReferenceResponseDto {
   project!: FundsCodeNameResponseDto | null;
 }
 
-/** Fund balance as of a cutoff. Only received funding, released vouchers and received replenishment move cash. */
 export class FundBalanceResponseDto {
   @ApiProperty() fundId!: string;
   @ApiProperty({ description: 'Cutoff the balance is computed at (ISO date-time)' }) asOf!: string;
@@ -69,7 +67,6 @@ export class FundClosureCountSheetResponseDto {
   @ApiProperty() sheetNo!: string;
 }
 
-/** Documents that closed the fund (decision 2026-12-01). */
 export class FundClosureLinksResponseDto {
   @ApiProperty({ type: FundClosureCountSheetResponseDto, nullable: true }) countSheet!: FundClosureCountSheetResponseDto | null;
   @ApiProperty({ type: [FundClosureDocumentResponseDto] }) returnReceipts!: FundClosureDocumentResponseDto[];
@@ -140,7 +137,6 @@ export class SaveFundsResponseDto {
   @ApiProperty({ type: FundsResponseDto }) fund!: FundsResponseDto;
 }
 
-/** One cash movement of a fund. Pending documents are not movements. */
 export class FundCashMovementResponseDto {
   @ApiProperty({ enum: ['FUNDING', 'SPEND', 'REPLENISHMENT', 'RETURN', 'ADJUSTMENT'] }) type!: 'FUNDING' | 'SPEND' | 'REPLENISHMENT' | 'RETURN' | 'ADJUSTMENT';
   @ApiProperty({ description: 'When the cash moved (ISO date-time)' }) at!: string;
@@ -176,7 +172,6 @@ export class FundCountSheetSummaryResponseDto {
   @ApiProperty() totalCashOnHand!: number;
 }
 
-/** Fund lifecycle history (decision 2026-11-28, round 2): cash movements with a running balance, custodians and counts. */
 export class FundHistoryResponseDto {
   @ApiProperty() fundId!: string;
   @ApiProperty() openingBalance!: number;
