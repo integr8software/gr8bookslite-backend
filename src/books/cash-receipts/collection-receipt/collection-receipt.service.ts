@@ -15,7 +15,11 @@ import {
   CashAdvanceSettlementDocumentPurpose,
   TransactionNumberInputMode,
 } from '#gr8neo/prisma/books';
-import { getJournalApprovalAmount, resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';
+import {
+  assertSubmissionApprovalPath,
+  getJournalApprovalAmount,
+  resolveSubmissionApproval,
+} from '../../system-administration/approval-management/utils/approval-rule-match.util';
 import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { MaintenanceTransactionOptions } from '../../../common/constants/transaction.constant';
@@ -1327,7 +1331,7 @@ export class CollectionReceiptService {
 
   /**
    * An edited posted receipt goes back to For Approval and its journal is unposted until approval.
-   * Without an active CR approval rule there is nobody to approve it, so it is posted again right away.
+   * Without an active CR approval rule there is nobody to approve it, so the edit is rejected and the receipt stays posted as it was.
    * It keeps its official CR number.
    */
   private async resubmitEditedPostedReceipt(
@@ -1351,29 +1355,27 @@ export class CollectionReceiptService {
       CollectionReceiptStatus.FOR_APPROVAL,
       await getJournalApprovalAmount(tx, companyId, CollectionReceiptReferenceType, receipt.id, receipt.grossAmount),
     );
-    if (targetStatus === CollectionReceiptStatus.POSTED) {
-      await assertCollectionReceiptInvoiceBalance(tx, companyId, receipt.id);
-      await assertFirstInvoiceForCollection(tx, companyId, receipt.id);
-    }
     await tx.journalEntryHeader.updateMany({
       where: { companyId, referenceId: receipt.id, referenceType: CollectionReceiptReferenceType },
-      data: { status: targetStatus === CollectionReceiptStatus.POSTED ? 'Posted' : 'For Approval' },
+      data: { status: 'For Approval' },
     });
     return tx.collectionReceipt.update({
       where: { id: receipt.id },
       data: {
         status: targetStatus,
-        ...(targetStatus === CollectionReceiptStatus.FOR_APPROVAL ? { postedAt: null, postedByUserId: null } : {}),
+        postedAt: null,
+        postedByUserId: null,
       },
       include: CollectionReceiptInclude,
     });
   }
 
-  /** Submitting For Approval follows the approval rule matching the receipt journal total (direct posts have their own guard). */
+  /** A receipt is posted, and gets its permanent number, only through approval: without a matching approver it cannot be submitted. */
   private async resolveSubmissionStatus(companyId: number, requestedStatus: CollectionReceiptStatus, amount: Prisma.Decimal.Value) {
     if (requestedStatus !== CollectionReceiptStatus.FOR_APPROVAL) return requestedStatus;
     const { path } = await resolveSubmissionApproval(this.prisma, companyId, CollectionReceiptModuleCode, amount);
-    return path.length ? CollectionReceiptStatus.FOR_APPROVAL : CollectionReceiptStatus.POSTED;
+    assertSubmissionApprovalPath(path, 'Collection Receipt');
+    return CollectionReceiptStatus.FOR_APPROVAL;
   }
 
   private recordReceiptAudit(user: AuthUser, companyId: number, record: { id: bigint; transactionNo: string; status: string }, action: string) {

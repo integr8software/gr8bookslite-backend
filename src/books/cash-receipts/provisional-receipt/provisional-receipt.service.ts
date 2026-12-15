@@ -14,7 +14,11 @@ import {
   ProvisionalReceiptStatus,
   TransactionNumberInputMode,
 } from '#gr8neo/prisma/books';
-import { getJournalApprovalAmount, resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';
+import {
+  assertSubmissionApprovalPath,
+  getJournalApprovalAmount,
+  resolveSubmissionApproval,
+} from '../../system-administration/approval-management/utils/approval-rule-match.util';
 import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { AppRole } from '../../../common/enums/app-role.enum';
@@ -1106,7 +1110,8 @@ export class ProvisionalReceiptService {
       [ProvisionalReceiptStatus.CANCELLED]: [ProvisionalReceiptStatus.DRAFT],
       [ProvisionalReceiptStatus.DISAPPROVED]: [ProvisionalReceiptStatus.DRAFT],
       [ProvisionalReceiptStatus.DRAFT]: [ProvisionalReceiptStatus.CANCELLED, ProvisionalReceiptStatus.FOR_APPROVAL],
-      [ProvisionalReceiptStatus.FOR_APPROVAL]: [ProvisionalReceiptStatus.CANCELLED, ProvisionalReceiptStatus.DISAPPROVED, ProvisionalReceiptStatus.POSTED],
+      // Posting is performed by Approval Management after its approval workflow succeeds.
+      [ProvisionalReceiptStatus.FOR_APPROVAL]: [ProvisionalReceiptStatus.CANCELLED, ProvisionalReceiptStatus.DISAPPROVED],
       [ProvisionalReceiptStatus.POSTED]: [],
     };
 
@@ -1115,11 +1120,12 @@ export class ProvisionalReceiptService {
     }
   }
 
-  /** Submitting For Approval follows the approval rule matching the receipt journal total (direct posts have their own guard). */
+  /** A receipt is posted, and gets its permanent number, only through approval: without a matching approver it cannot be submitted. */
   private async resolveSubmissionStatus(companyId: number, requestedStatus: ProvisionalReceiptStatus, amount: Prisma.Decimal.Value) {
     if (requestedStatus !== ProvisionalReceiptStatus.FOR_APPROVAL) return requestedStatus;
     const { path } = await resolveSubmissionApproval(this.prisma, companyId, ProvisionalReceiptModuleCode, amount);
-    return path.length ? ProvisionalReceiptStatus.FOR_APPROVAL : ProvisionalReceiptStatus.POSTED;
+    assertSubmissionApprovalPath(path, 'Provisional Receipt');
+    return ProvisionalReceiptStatus.FOR_APPROVAL;
   }
 
   private recordReceiptAudit(user: AuthUser, companyId: number, record: { id: bigint; transactionNo: string; status: string }, action: string) {

@@ -16,6 +16,9 @@ describe('MasterDefaultRolesService', () => {
     company: {
       findMany: jest.Mock;
     };
+    companyRole: {
+      updateMany: jest.Mock;
+    };
   };
 
   beforeEach(() => {
@@ -32,6 +35,9 @@ describe('MasterDefaultRolesService', () => {
       },
       company: {
         findMany: jest.fn(),
+      },
+      companyRole: {
+        updateMany: jest.fn().mockResolvedValue({ count: 2 }),
       },
     };
     service = new MasterDefaultRolesService({ persistence: prisma as never } as never);
@@ -100,5 +106,41 @@ describe('MasterDefaultRolesService', () => {
       }),
     );
     expect(result.role.code).toBe('BRANCH_MANAGER');
+  });
+
+  it.each([
+    ['updateDefaultRole', (svc: MasterDefaultRolesService) => svc.updateDefaultRole(3, { name: 'Clerk', syncToCompanies: true })],
+    ['updateStatus', (svc: MasterDefaultRolesService) => svc.updateStatus(3, { isActive: false })],
+  ])('%s always syncs the role to companies', async (_name, act) => {
+    prisma.masterDefaultRole.findUnique.mockResolvedValue({ id: 3 });
+    prisma.masterDefaultRole.update.mockResolvedValue({ id: 3 });
+    const propagate = jest.spyOn(service, 'propagateRole').mockResolvedValue({} as never);
+    jest.spyOn(service, 'getDefaultRole').mockResolvedValue({} as never);
+
+    await act(service);
+
+    expect(propagate).toHaveBeenCalledWith(3);
+  });
+
+  it('deactivates company copies of the role before deleting the master role', async () => {
+    prisma.masterDefaultRole.findUnique.mockResolvedValue({ id: 4, code: 'CLERK', name: 'Clerk' });
+
+    await service.deleteDefaultRole(4);
+
+    expect(prisma.companyRole.updateMany).toHaveBeenCalledWith({
+      where: { code: 'CLERK', roleType: 'CUSTOM', isSystem: false },
+      data: { isActive: false },
+    });
+    expect(prisma.masterDefaultRole.delete).toHaveBeenCalledWith({ where: { id: 4 } });
+  });
+
+  it('does not sync an edited role unless asked to', async () => {
+    prisma.masterDefaultRole.findUnique.mockResolvedValue({ id: 3 });
+    const propagate = jest.spyOn(service, 'propagateRole').mockResolvedValue({} as never);
+    jest.spyOn(service, 'getDefaultRole').mockResolvedValue({} as never);
+
+    await service.updateDefaultRole(3, { name: 'Clerk', syncToCompanies: false });
+
+    expect(propagate).not.toHaveBeenCalled();
   });
 });

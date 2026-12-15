@@ -56,6 +56,35 @@ describe('WorkspaceUsersService', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
+  describe('company role assignment', () => {
+    const assignments = [{ companyId: 20, companyRoleId: null, unitAssignments: [{ companyRoleId: 300 }] }];
+    const check = (service: WorkspaceUsersService, userId?: number) =>
+      (service as unknown as { ensureAssignableCompanyRoles: (a: unknown, u?: number) => Promise<void> }).ensureAssignableCompanyRoles(assignments, userId);
+
+    it('rejects an inactive role the user does not already hold', async () => {
+      const { prisma, service } = createService();
+      prisma.companyRole.findMany.mockResolvedValueOnce([{ id: 300, companyId: 20, name: 'Clerk', isActive: false, memberships: [], unitAccess: [] }]);
+
+      await expect(check(service, 50)).rejects.toThrow('Role "Clerk" is inactive and can no longer be assigned.');
+    });
+
+    it('keeps an inactive role for a user who already holds it', async () => {
+      const { prisma, service } = createService();
+      prisma.companyRole.findMany.mockResolvedValueOnce([
+        { id: 300, companyId: 20, name: 'Clerk', isActive: false, memberships: [], unitAccess: [{ userId: 50 }] },
+      ] as never);
+
+      await expect(check(service, 50)).resolves.toBeUndefined();
+    });
+
+    it("rejects another company's role", async () => {
+      const { prisma, service } = createService();
+      prisma.companyRole.findMany.mockResolvedValueOnce([{ id: 300, companyId: 99, name: 'Clerk', isActive: true, memberships: [], unitAccess: [] }]);
+
+      await expect(check(service)).rejects.toThrow('Selected role is not available for this company.');
+    });
+  });
+
   it('persists membership and per-unit roles for a trialing company', async () => {
     const assignmentTimestamp = new Date('2026-01-01T00:00:00.000Z');
     jest.useFakeTimers().setSystemTime(assignmentTimestamp);
@@ -686,6 +715,11 @@ function createService() {
     },
     user: {
       findUnique: jest.fn(),
+    },
+    companyRole: {
+      findMany: jest.fn(async ({ where }: { where: { id: { in: number[] } } }) =>
+        where.id.in.map((id) => ({ id, companyId: 20, name: `Role ${id}`, isActive: true, memberships: [], unitAccess: [] })),
+      ),
     },
     $transaction: jest.fn(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx)),
   };

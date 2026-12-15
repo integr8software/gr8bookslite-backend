@@ -80,7 +80,7 @@ function validateFrontendOrigin(environment: Record<string, unknown>, appEnviron
   }
 }
 
-function getConfiguredFrontendOrigin(environment: Record<string, unknown>) {
+export function getConfiguredFrontendOrigin(environment: Record<string, unknown>): string | undefined {
   const frontendUrl = getStringValue(environment.FRONTEND_URL);
 
   if (frontendUrl) {

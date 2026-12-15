@@ -277,7 +277,7 @@ export class WorkspaceUsersService {
   }
 
   async update(user: AuthUser, userId: number, dto: UpdateWorkspaceUserDto) {
-    const { assignments, manageableCompanyIds } = await this.validateAssignments(user, dto);
+    const { assignments, manageableCompanyIds } = await this.validateAssignments(user, dto, userId);
     const normalizedEmail = normalizeEmail(dto.email) as string;
     const existingUser = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -527,7 +527,7 @@ export class WorkspaceUsersService {
     if (!result.success) throw result.error;
   }
 
-  private async validateAssignments(user: AuthUser, dto: Pick<CreateWorkspaceUserDto, 'companyAssignments'>) {
+  private async validateAssignments(user: AuthUser, dto: Pick<CreateWorkspaceUserDto, 'companyAssignments'>, existingUserId?: number) {
     const assignments = dto.companyAssignments.map((assignment) => {
       const unitMap = new Map<number, number | null>();
       if (assignment.unitAssignments) {
@@ -611,6 +611,8 @@ export class WorkspaceUsersService {
       }
     }
 
+    await this.ensureAssignableCompanyRoles(assignments, existingUserId);
+
     return {
       assignments: assignments.map((assignment) => ({
         ...assignment,
@@ -620,6 +622,37 @@ export class WorkspaceUsersService {
       })),
       manageableCompanyIds: await this.getManageableCompanyIds(user),
     };
+  }
+
+  /** Roles must belong to the company and be active; an inactive role is only kept by a user who already holds it. */
+  private async ensureAssignableCompanyRoles(
+    assignments: { companyId: number; companyRoleId?: number | null; unitAssignments: { companyRoleId: number | null }[] }[],
+    existingUserId?: number,
+  ) {
+    const roleIdsOf = (a: (typeof assignments)[number]) =>
+      [a.companyRoleId, ...a.unitAssignments.map(({ companyRoleId }) => companyRoleId)].filter((id): id is number => id != null);
+    const roleIds = [...new Set(assignments.flatMap(roleIdsOf))];
+    if (roleIds.length === 0) return;
+
+    const heldBy = existingUserId === undefined ? false : { where: { userId: existingUserId }, select: { userId: true }, take: 1 };
+    const roles = await this.prisma.companyRole.findMany({
+      where: { id: { in: roleIds } },
+      select: { id: true, companyId: true, name: true, isActive: true, memberships: heldBy, unitAccess: heldBy },
+    });
+    const roleById = new Map(roles.map((role) => [role.id, role]));
+
+    for (const assignment of assignments) {
+      for (const roleId of roleIdsOf(assignment)) {
+        const role = roleById.get(roleId);
+        if (!role || role.companyId !== assignment.companyId) {
+          throw new BadRequestException('Selected role is not available for this company.');
+        }
+        const isHeld = Boolean(role.memberships?.length || role.unitAccess?.length);
+        if (!role.isActive && !isHeld) {
+          throw new BadRequestException(`Role "${role.name}" is inactive and can no longer be assigned.`);
+        }
+      }
+    }
   }
 
   private async replaceAssignments(
