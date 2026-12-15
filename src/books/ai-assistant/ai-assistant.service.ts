@@ -33,17 +33,17 @@ const PRODUCT_NAME = 'Gr8Books Neo';
 const SHORT_PRODUCT_NAME_PATTERN = /\bGr8Books\b(?!\s+Neo)/gi;
 const PURCHASE_REQUEST_ADD_ROUTE = '/books/purchasing/purchase-request/add?assistant=1';
 const TRANSACTION_ADD_ROUTES: Record<string, string> = {
-  PCV: '/books/cash-disbursement/petty-cash-voucher/add',
-  PCR: '/books/cash-disbursement/petty-cash-replenishment/add',
-  RF: '/books/cash-disbursement/revolving-fund/add',
-  RFR: '/books/cash-disbursement/revolving-fund-replenishment/add',
-  CA: '/books/cash-disbursement/cash-advance/add',
-  CV: '/books/cash-disbursement/cash-voucher/add',
-  DV: '/books/cash-disbursement/disbursement-voucher/add',
+  PCV: '/books/cash-disbursements/petty-cash-voucher/add',
+  PCR: '/books/cash-disbursements/petty-cash-replenishment/add',
+  RF: '/books/cash-disbursements/revolving-fund/add',
+  RFR: '/books/cash-disbursements/revolving-fund-replenishment/add',
+  CA: '/books/cash-disbursements/cash-advance/add',
+  CV: '/books/cash-disbursements/cash-voucher/add',
+  DV: '/books/cash-disbursements/disbursement-voucher/add',
   JV: '/books/general-journal/journal-voucher/add',
-  OR: '/books/cash-receipt/official-receipt/add',
-  CR: '/books/cash-receipt/collection-receipt/add',
-  AR: '/books/cash-receipt/acknowledgement-receipt/add',
+  OR: '/books/cash-receipts/official-receipt/add',
+  CR: '/books/cash-receipts/collection-receipt/add',
+  AR: '/books/cash-receipts/acknowledgement-receipt/add',
 };
 const TRANSACTION_SOURCES: Record<string, readonly string[]> = {
   PCR: ['PCV'],
@@ -60,20 +60,20 @@ const GEMINI_TRANSCRIPTION_TIMEOUT_MS = 90_000;
 const MAX_CONCURRENT_TRANSCRIPTIONS = 4;
 const MODULE_LIST_AREA_ORDER = [
   'Dashboard',
-  'Financial Maintenance',
-  'Party Management',
+  'Financial Setup',
+  'Parties',
   'Item Management',
   'Warehouse Management',
   'Delivery Vehicle Management',
-  'Cash Receipt',
-  'Cash Disbursement',
+  'Cash Receipts',
+  'Cash Disbursements',
   'Accounts Payable',
   'General Journal',
   'Sales',
   'Inventory',
   'Purchasing',
   'System Administration',
-  'Others',
+  'Other Transactions',
 ] as const;
 const MODULE_LIST_AREA_SORT_INDEX = new Map<string, number>(MODULE_LIST_AREA_ORDER.map((area, index) => [area, index]));
 const MODULE_LIST_AREA_SEARCH_INDEX = MODULE_LIST_AREA_ORDER.map((area) => ({
@@ -391,16 +391,16 @@ export class AiAssistantService implements OnModuleInit, OnModuleDestroy {
       'Never put a long list into one paragraph. Group module lists by business area, place each area on its own line, and use line breaks between groups.',
       'Return plain text inside the JSON message. Do not return HTML, HTML entities, Markdown tables, or escaped spacing entities.',
       `Always refer to the product as "${PRODUCT_NAME}". Do not shorten it to "Gr8Books".`,
-      'For now, focus on explaining modules, opening approved module pages, preparing Purchase Request drafts, and preparing Terms Maintenance previews for user review. Never submit, approve, delete, or save records.',
+      'For now, focus on explaining modules, opening approved module pages, preparing Purchase Request drafts, and preparing Payment Terms previews for user review. Never submit, approve, delete, or save records.',
       `If the user asks you to introduce yourself, say: "Hi there! I'm Neo AI, your in-app assistant for ${PRODUCT_NAME}. I can help you understand different modules and open specific pages for you to review."`,
       'Return only JSON matching this TypeScript shape:',
-      '{ "message": string, "action": null | { "type": "module_command", "moduleCode": string, "command": "open", "label"?: string } | { "type": "open_form", "target": "purchase_request", "route": "/books/purchasing/purchase-request/add?assistant=1", "label"?: string, "prefill"?: { "purchaseType"?: string, "supplierName"?: string, "department"?: string, "remarks"?: string, "items"?: [{ "description"?: string, "quantity"?: number, "uom"?: string, "cost"?: number }] } } | { "type": "terms_maintenance", "moduleCode": "TM", "command": "search" | "filter_status" | "prepare_add" | "preview_edit", "label"?: string, "query"?: string, "status"?: "Active" | "Inactive", "prefill"?: { "name"?: string, "description"?: string, "datemode"?: "Day" | "Month" | "Year", "period"?: string, "status"?: "Active" | "Inactive" }, "targetTermName"?: string } }',
+      '{ "message": string, "action": null | { "type": "module_command", "moduleCode": string, "command": "open", "label"?: string } | { "type": "open_form", "target": "purchase_request", "route": "/books/purchasing/purchase-request/add?assistant=1", "label"?: string, "prefill"?: { "purchaseType"?: string, "supplierName"?: string, "department"?: string, "remarks"?: string, "items"?: [{ "description"?: string, "quantity"?: number, "uom"?: string, "cost"?: number }] } } | { "type": "payment_terms", "moduleCode": "TM", "command": "search" | "filter_status" | "prepare_add" | "preview_edit", "label"?: string, "query"?: string, "status"?: "Active" | "Inactive", "prefill"?: { "name"?: string, "description"?: string, "datemode"?: "Day" | "Month" | "Year", "period"?: string, "status"?: "Active" | "Inactive" }, "targetTermName"?: string } }',
       'Use module_command with the exact moduleCode to open any approved module. Never create or return a frontend route for module navigation.',
       'Use only the following modules and capabilities, which are already filtered for the current user:',
       JSON.stringify(getAiModulePromptProfiles(accessibleModuleCodes)),
       'If the user asks to open a module, include a module_command action with command "open".',
       'If the user asks to create or prepare a Purchase Request draft, extract item description, quantity, unit of measure, and unit price if present. Use an open_form action, do not save. Tell the user to review before saving.',
-      'If the user asks about Terms Maintenance filtering, searching, adding, or editing, return a terms_maintenance action. For add or edit, prepare a preview only and explicitly tell the user to review before saving. Required add preview fields are name, datemode, period, and status. Negative or decimal periods are invalid. Period 0 means the term does not add time.',
+      'If the user asks about Payment Terms filtering, searching, adding, or editing, return a payment_terms action. For add or edit, prepare a preview only and explicitly tell the user to review before saving. Required add preview fields are name, datemode, period, and status. Negative or decimal periods are invalid. Period 0 means the term does not add time.',
       'If the user asks what a module is for or how it works, explain it clearly and return action null.',
     ].join('\n');
   }
@@ -547,8 +547,8 @@ export class AiAssistantService implements OnModuleInit, OnModuleDestroy {
       return { action: { type: 'open_form', target: 'transaction', moduleCode, route: `${route}?assistant=1`, label: candidate.label, prefill } };
     }
 
-    if (candidate.type === 'terms_maintenance' && candidate.moduleCode === 'TM' && this.isAllowedTermsMaintenanceCommand(candidate.command)) {
-      const permissionDenialMessage = this.getTermsMaintenancePermissionDenialMessage(user, candidate.command);
+    if (candidate.type === 'payment_terms' && candidate.moduleCode === 'TM' && this.isAllowedPaymentTermsCommand(candidate.command)) {
+      const permissionDenialMessage = this.getPaymentTermsPermissionDenialMessage(user, candidate.command);
 
       if (permissionDenialMessage) {
         return {
@@ -559,13 +559,13 @@ export class AiAssistantService implements OnModuleInit, OnModuleDestroy {
 
       return {
         action: {
-          type: 'terms_maintenance',
+          type: 'payment_terms',
           moduleCode: 'TM',
           command: candidate.command,
           label: candidate.label,
           query: typeof candidate.query === 'string' ? candidate.query : undefined,
           status: this.normalizeTermStatus(candidate.status),
-          prefill: this.normalizeTermsMaintenancePrefill(candidate.prefill),
+          prefill: this.normalizePaymentTermsPrefill(candidate.prefill),
           targetTermName: typeof candidate.targetTermName === 'string' ? candidate.targetTermName : undefined,
         },
       };
@@ -638,7 +638,7 @@ export class AiAssistantService implements OnModuleInit, OnModuleDestroy {
 
     if (this.isIntroIntent(normalized)) {
       return {
-        message: `I am Neo AI. I can explain ${PRODUCT_NAME} modules and open the right module page for you. For example, you can ask me to explain Purchase Request, open Charts of Accounts, or guide you to Sales Invoice.`,
+        message: `I am Neo AI. I can explain ${PRODUCT_NAME} modules and open the right module page for you. For example, you can ask me to explain Purchase Request, open Chart of Accounts, or guide you to Sales Invoice.`,
         action: null,
       };
     }
@@ -649,11 +649,11 @@ export class AiAssistantService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  private isAllowedTermsMaintenanceCommand(command: unknown): command is Extract<AiAssistantActionDto, { type: 'terms_maintenance' }>['command'] {
+  private isAllowedPaymentTermsCommand(command: unknown): command is Extract<AiAssistantActionDto, { type: 'payment_terms' }>['command'] {
     return command === 'open' || command === 'search' || command === 'filter_status' || command === 'prepare_add' || command === 'preview_edit';
   }
 
-  private normalizeTermsMaintenancePrefill(prefill: unknown) {
+  private normalizePaymentTermsPrefill(prefill: unknown) {
     if (!prefill || typeof prefill !== 'object') {
       return undefined;
     }
@@ -677,19 +677,19 @@ export class AiAssistantService implements OnModuleInit, OnModuleDestroy {
     return value === 'Active' || value === 'Inactive' ? value : undefined;
   }
 
-  private getTermsMaintenancePermissionDenialMessage(user: AuthUser, command: Extract<AiAssistantActionDto, { type: 'terms_maintenance' }>['command']) {
+  private getPaymentTermsPermissionDenialMessage(user: AuthUser, command: Extract<AiAssistantActionDto, { type: 'payment_terms' }>['command']) {
     const viewAuthorization = this.toolAuthorizer.authorize(user, 'TM', PermissionAction.VIEW);
 
     if (!viewAuthorization.allowed) {
-      return viewAuthorization.denialMessage ?? 'You do not have permission to view Terms Maintenance.';
+      return viewAuthorization.denialMessage ?? 'You do not have permission to view Payment Terms.';
     }
 
     if (command === 'prepare_add' && !this.toolAuthorizer.authorize(user, 'TM', PermissionAction.CREATE).allowed) {
-      return 'You can view Terms Maintenance, but you do not have permission to add terms.';
+      return 'You can view Payment Terms, but you do not have permission to add terms.';
     }
 
     if (command === 'preview_edit' && !this.toolAuthorizer.authorize(user, 'TM', PermissionAction.UPDATE).allowed) {
-      return 'You can view Terms Maintenance, but you do not have permission to edit terms.';
+      return 'You can view Payment Terms, but you do not have permission to edit terms.';
     }
 
     return null;

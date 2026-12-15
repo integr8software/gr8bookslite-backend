@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '#gr8neo/prisma/books';
 import { ApprovalRuleInclude, type ApprovalRulePayload } from '../mappers/approval-workflow.mapper';
 
@@ -113,6 +114,14 @@ export async function resolveSubmissionApproval(
     path: setup.approvers.map(({ sequence, userId }) => ({ sequence, userId })).sort((first, second) => first.sequence - second.sequence),
     isSequential: setup.type === 'Level-based',
   };
+}
+
+/** For documents that must never be posted without an approver: rejects a submission no active workflow covers. */
+export function assertSubmissionApprovalPath(path: RuleApprovalPathEntry[], documentLabel: string) {
+  if (path.length) return;
+  throw new BadRequestException(
+    `No active approval workflow with an approver matches this ${documentLabel}. Set one up in Approval Management, then submit it again.`,
+  );
 }
 
 /** Approval amount of a journal-backed document: its journal total debit, as the approval inbox reads it. */

@@ -1,4 +1,39 @@
-import { shouldServeLocalStorage, shouldServeVpsStaticStorage } from './app.setup';
+import type { INestApplication } from '@nestjs/common';
+import type { Request, RequestHandler, Response } from 'express';
+import { Readable } from 'node:stream';
+import { configureRequestBodyParsers, shouldServeLocalStorage, shouldServeVpsStaticStorage } from './app.setup';
+
+describe('request body limits', () => {
+  it('accepts Bank Deposit attachment JSON above the general request limit', async () => {
+    const registered: Array<{ path: string | null; parser: RequestHandler }> = [];
+    const app = {
+      use: (pathOrParser: string | RequestHandler, parser?: RequestHandler) => {
+        registered.push(typeof pathOrParser === 'string' ? { path: pathOrParser, parser: parser! } : { path: null, parser: pathOrParser });
+      },
+    } as unknown as INestApplication;
+    configureRequestBodyParsers(app);
+
+    async function parse(path: string, size: number) {
+      const body = Buffer.from(JSON.stringify({ attachments: [{ dataUrl: 'x'.repeat(size) }] }));
+      const stream = Readable.from([body]) as Request;
+      Object.assign(stream, { headers: { 'content-type': 'application/json', 'content-length': String(body.length) }, method: 'POST', url: path });
+      const parser = registered.find((entry) => entry.path && path.startsWith(entry.path))?.parser ?? registered.find((entry) => entry.path === null)!.parser;
+      await new Promise<void>((resolve, reject) =>
+        parser(stream, {} as Response, (error?: unknown) => {
+          if (error) {
+            reject(error instanceof Error ? error : new Error('Failed to parse request body.'));
+            return;
+          }
+          resolve();
+        }),
+      );
+      return stream.body;
+    }
+
+    await expect(parse('/api/v1/cash-receipts/bank-deposit', 6_800_000)).resolves.toMatchObject({ attachments: [{ dataUrl: expect.any(String) }] });
+    await expect(parse('/api/v1/other', 150_000)).rejects.toMatchObject({ status: 413 });
+  });
+});
 
 describe('shouldServeLocalStorage', () => {
   it('enables static storage for /storage URLs', () => {

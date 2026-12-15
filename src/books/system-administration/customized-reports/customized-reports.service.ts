@@ -1,4 +1,4 @@
-import { derivePaymentVoucherSourceModule, PaymentVoucherSourceModuleLabels } from '../../cash-disbursement/cash-voucher/payment-voucher-source';
+import { derivePaymentVoucherSourceModule, PaymentVoucherSourceModuleLabels } from '../../cash-disbursements/cash-voucher/utils/payment-voucher-source';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -7,7 +7,7 @@ import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import type { PreviewCustomizedReportDto } from './dto/preview-customized-report.dto';
 import type { SaveCustomizedReportLayoutDto } from './dto/save-customized-report-layout.dto';
-import { toManilaDateTimeValue } from '../../cash-disbursement/request-for-payment/utils/request-for-payment-date-needed.util';
+import { toManilaDateTimeValue } from '../../cash-disbursements/request-for-payment/utils/request-for-payment-date-needed.util';
 
 const PurchaseRequestReportModuleCode = 'PR';
 const PurchaseOrderReportModuleCode = 'PO';

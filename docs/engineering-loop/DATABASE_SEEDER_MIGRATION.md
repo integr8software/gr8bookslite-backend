@@ -37,16 +37,16 @@ Owns general ledger, chart of accounts, maintenance masterfiles, taxes, sales, p
 | `seedPartyEntityTypes.ts` | `gr8neo_books` | `PartyEntityType` | `booksPrisma` |
 | `seedTaxes.ts` | `gr8neo_books` | `Tax` | `booksPrisma` |
 | `seedTaxPostingRules` (`src/books/tax/seed/tax.seed.ts`) | `gr8neo_books` | `TaxPostingRule` | `booksPrisma` |
-| `seedCreditDebitMaintenance.ts` | `gr8neo_books` (reads `gr8neo_core` companies) | `CreditDebitMemoAccountMapping` | `corePrisma` (read), `booksPrisma` (write) |
+| `seedCreditDebitTypes.ts` | `gr8neo_books` (reads `gr8neo_core` companies) | `CreditDebitMemoAccountMapping` | `corePrisma` (read), `booksPrisma` (write) |
 | `seed-default-maintenance.ts` | `gr8neo_books` (reads `gr8neo_core` companies & head offices) | All 13 company maintenance defaults | `corePrisma` (read), `booksPrisma.$transaction` (write) |
-| `seed-default-bank-accounts.ts` | `gr8neo_books` | `BankMasterfile` | `corePrisma` (read), `booksPrisma.$transaction` (write) |
+| `seed-default-bank-accounts.ts` | `gr8neo_books` | `BankAccounts` | `corePrisma` (read), `booksPrisma.$transaction` (write) |
 | `seed-default-chart-of-accounts.ts` | `gr8neo_books` | `ChartAccount` | `corePrisma` (read), `booksPrisma.$transaction` (write) |
 | `seed-default-collection-types.ts` | `gr8neo_books` | `CollectionType` | `corePrisma` (read), `booksPrisma.$transaction` (write) |
 | `seed-default-disbursement-types.ts` | `gr8neo_books` | `DisbursementType` | `corePrisma` (read), `booksPrisma.$transaction` (write) |
-| `seed-default-discounts.ts` | `gr8neo_books` | `DiscountMaintenance` | `corePrisma` (read), `booksPrisma.$transaction` (write) |
+| `seed-default-discounts.ts` | `gr8neo_books` | `Discounts` | `corePrisma` (read), `booksPrisma.$transaction` (write) |
 | `seed-default-item-categories.ts` | `gr8neo_books` | `ItemCategory` | `corePrisma` (read), `booksPrisma.$transaction` (write) |
 | `seed-default-item-variations.ts` | `gr8neo_books` | `ItemVariation` | `corePrisma` (read), `booksPrisma.$transaction` (write) |
-| `seed-default-payment-types.ts` | `gr8neo_books` | `PaymentTypeMaintenance` | `corePrisma` (read), `booksPrisma.$transaction` (write) |
+| `seed-default-payment-types.ts` | `gr8neo_books` | `PaymentMethods` | `corePrisma` (read), `booksPrisma.$transaction` (write) |
 | `seed-default-responsibility-centers.ts` | `gr8neo_books` | `ResponsibilityCenter` | `corePrisma` (read), `booksPrisma.$transaction` (write) |
 | `seed-default-services.ts` | `gr8neo_books` | `ServiceMaintenance` | `corePrisma` (read), `booksPrisma.$transaction` (write) |
 | `seed-default-terms.ts` | `gr8neo_books` | `Term` | `corePrisma` (read), `booksPrisma.$transaction` (write) |

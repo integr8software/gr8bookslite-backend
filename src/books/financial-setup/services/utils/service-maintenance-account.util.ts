@@ -1,0 +1,62 @@
+import { BadRequestException } from '@nestjs/common';
+import { ChartAccountLevel, ChartAccountStatus, ServiceMaintenanceType } from '#gr8neo/prisma/books';
+import { parsePositiveBigIntId } from '../../../../common/utils/id.util';
+import { generateNextAccountCodeFromSiblings } from '../../chart-of-accounts/utils/chart-account-code.util';
+import {
+  findSystemAccountGroupOrThrow,
+  mergeAccountGroupTags,
+  SystemAccountGroups,
+  SystemAccountGroupTags,
+} from '../../chart-of-accounts/utils/system-account-groups.util';
+import type { ServicesPrismaClient } from '../types/service-maintenance.type';
+
+export const ServiceRevenueAccountGroupTag = SystemAccountGroupTags.serviceRevenues;
+
+export async function findServiceRevenueParentOrThrow(companyId: number, tx: ServicesPrismaClient) {
+  return findSystemAccountGroupOrThrow(tx, companyId, SystemAccountGroups.services.serviceRevenueParent);
+}
+
+export async function generateNextServiceRevenueAccountCode(companyId: number, parentAccountId: bigint, parentAccountCode: string, tx: ServicesPrismaClient) {
+  const siblings = await tx.chartAccount.findMany({
+    where: {
+      companyId,
+      parentAccountId,
+      accountLevel: ChartAccountLevel.SPECIFIC,
+    },
+    select: { accountCode: true },
+    orderBy: { accountCode: 'asc' },
+  });
+
+  return generateNextAccountCodeFromSiblings({
+    parentCode: parentAccountCode,
+    accountLevel: ChartAccountLevel.SPECIFIC,
+    siblingCodes: siblings.map((sibling) => sibling.accountCode),
+  });
+}
+
+export async function findSelectableServiceRevenueAccountOrThrow(companyId: number, revenueCoaId: string, tx: ServicesPrismaClient) {
+  return findSelectableServiceAccountOrThrow(companyId, revenueCoaId, ServiceMaintenanceType.SALES, tx);
+}
+
+export async function findSelectableServiceAccountOrThrow(companyId: number, coaId: string, serviceType: ServiceMaintenanceType, tx: ServicesPrismaClient) {
+  const parsedId = parsePositiveBigIntId(coaId);
+  const account = await tx.chartAccount.findFirst({
+    where: {
+      id: parsedId,
+      companyId,
+      status: ChartAccountStatus.ACTIVE,
+      deletedAt: null,
+      isPostingAccount: true,
+    },
+  });
+
+  if (!account) {
+    throw new BadRequestException('Selected account must be an active posting account.');
+  }
+
+  return account;
+}
+
+export function buildServiceRevenueAccountGroupTags() {
+  return mergeAccountGroupTags(SystemAccountGroupTags.revenue, SystemAccountGroupTags.serviceRevenues);
+}

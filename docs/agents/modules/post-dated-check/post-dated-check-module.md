@@ -2,7 +2,7 @@
 
 ## Scope and source of truth
 
-Implement module code `PDCW` at `/cash-receipt/post-dated-check` as a frontend transaction module. This specification must be read with:
+Implement module code `PDCW` at `/cash-receipts/post-dated-check` as a frontend transaction module. This specification must be read with:
 
 - `gr8bookslite-frontend/AGENTS.md`
 - `gr8bookslite-frontend/FRONTEND_TRANSACTION_MAP.md`
@@ -17,7 +17,7 @@ The Post Dated Check backend has been removed. Until an API is restored, the ser
 Routes are thin adapters and import concrete pages directly:
 
 ```text
-app/(modules)/cash-receipt/post-dated-check/
+app/(modules)/cash-receipts/post-dated-check/
   page.tsx                         -> PostDatedCheckOverviewPage
   add/page.tsx                     -> PostDatedCheckActionPage
   edit/[recordId]/page.tsx         -> PostDatedCheckActionPage
@@ -29,7 +29,7 @@ Resolve the base route with `getModuleRoute("PDCW")`. Do not hard-code the route
 ## Required frontend structure
 
 ```text
-app/src/ui/modules/cash-receipt/post-dated-check/
+app/src/ui/modules/cash-receipts/post-dated-check/
   action/
     PostDatedCheckActionPage.tsx
     PostDatedCheckActionHeader.tsx
@@ -40,18 +40,18 @@ app/src/ui/modules/cash-receipt/post-dated-check/
   overview/
     PostDatedCheckOverviewPage.tsx
 
-app/src/hooks/modules/cash-receipt/post-dated-check/
+app/src/hooks/modules/cash-receipts/post-dated-check/
   usePostDatedCheckActionPage.ts
   usePostDatedCheckOverviewPage.ts
   PostDatedCheckQueryKeys.ts
 
-app/src/services/modules/cash-receipt/post-dated-check/
+app/src/services/modules/cash-receipts/post-dated-check/
   PostDatedCheckService.ts
 
-app/src/data/modules/cash-receipt/post-dated-check/
-app/src/types/modules/cash-receipt/post-dated-check/
-app/src/constants/modules/cash-receipt/post-dated-check/
-app/src/validations/modules/cash-receipt/post-dated-check/
+app/src/data/modules/cash-receipts/post-dated-check/
+app/src/types/modules/cash-receipts/post-dated-check/
+app/src/constants/modules/cash-receipts/post-dated-check/
+app/src/validations/modules/cash-receipts/post-dated-check/
 ```
 
 Add narrowly named `NotFound`, history, field-control, entry-cell, tabs, or record-action files only when those responsibilities exist. Never create wrapper-only files.

@@ -308,7 +308,7 @@ npm run db:repair:company-bootstrap:local -- --only coa,company-default-accounts
 Skip specific handlers:
 
 ```bash
-npm run db:repair:company-bootstrap:local -- --skip bank-defaults --apply
+npm run db:repair:company-bootstrap:local -- --skip discounts --apply
 ```
 
 Shared-dev:

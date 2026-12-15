@@ -309,6 +309,12 @@ describe('pickRequestedTransactionNumber', () => {
     expect(pickRequestedTransactionNumber('CVTMP-000003', null, 'CVTMP-000003')).toBeNull();
     expect(pickRequestedTransactionNumber('CVTMP-000003', 'CVTMP-000009', 'CV-1')).toBe('CV-1');
   });
+
+  it('resolves a receipt number: a distinct typed number wins, a mirror or blank falls back to the transaction number', () => {
+    expect(pickRequestedTransactionNumber('OR-000001', ' CUSTOMER-7 ') ?? 'OR-2026-000001').toBe('CUSTOMER-7');
+    expect(pickRequestedTransactionNumber('OR-000001', ' OR-000001 ') ?? 'OR-2026-000001').toBe('OR-2026-000001');
+    expect(pickRequestedTransactionNumber(null, '   ') ?? 'OR-2026-000001').toBe('OR-2026-000001');
+  });
 });
 
 describe('resolveUnissuedTransactionNumber', () => {

@@ -1,4 +1,4 @@
-import { EmployeePartyLookupService } from '../../books/maintenance/party-maintenance/lookups/employee-party-lookup.service';
+import { EmployeePartyLookupService } from '../../books/parties/lookups/employee-party-lookup.service';
 import { ConflictException, UnauthorizedException } from '@nestjs/common';
 import { CompanyStatus, MembershipRole, MembershipStatus, Prisma, SubscriptionStatus, SystemRole, UserStatus } from '#gr8neo/prisma/core';
 import * as bcrypt from 'bcrypt';

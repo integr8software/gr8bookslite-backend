@@ -1,14 +1,14 @@
 import { Module } from '@nestjs/common';
-import { FundMaintenanceModule } from '../../maintenance/fund-maintenance/fund-maintenance.module';
-import { CashAdvanceModule } from '../../cash-disbursement/cash-advance/cash-advance.module';
+import { FundsModule } from '../../financial-setup/funds/funds.module';
+import { CashAdvanceModule } from '../../cash-disbursements/cash-advance/cash-advance.module';
 import { AccessControlModule } from '../../../common/access/access-control.module';
 import { CompanyCurrencyModule } from '../../../common/currency/company-currency.module';
 import { PrismaModule } from '../../../prisma/prisma.module';
 import { AuthModule } from '../../../core/auth/auth.module';
-import { ChartOfAccountsModule } from '../../../books/maintenance/chart-of-accounts/chart-of-accounts.module';
-import { PartyMaintenanceModule } from '../../../books/maintenance/party-maintenance/party-maintenance.module';
-import { ResponsibilityCenterModule } from '../../../books/maintenance/responsibility-center/responsibility-center.module';
-import { TransactionNumberSequencesModule } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequences.module';
+import { ChartOfAccountsModule } from '../../financial-setup/chart-of-accounts/chart-of-accounts.module';
+import { PartiesModule } from '../../parties/parties.module';
+import { ResponsibilityCentersModule } from '../../financial-setup/responsibility-centers/responsibility-centers.module';
+import { TransactionNumberSequencesModule } from '../../system-administration/transaction-number-sequences/transaction-number-sequences.module';
 import { JournalVoucherCopySourceService } from './copy-from/journal-voucher-copy-source.service';
 import { JournalVoucherController } from './journal-voucher.controller';
 import { JournalVoucherService } from './journal-voucher.service';
@@ -20,14 +20,14 @@ import { RealtimeModule } from '../../../core/realtime/realtime.module';
   imports: [
     RealtimeModule,
     CashAdvanceModule,
-    FundMaintenanceModule,
+    FundsModule,
     PrismaModule,
     CompanyCurrencyModule,
     AccessControlModule,
     AuthModule,
     ChartOfAccountsModule,
-    PartyMaintenanceModule,
-    ResponsibilityCenterModule,
+    PartiesModule,
+    ResponsibilityCentersModule,
     TransactionNumberSequencesModule,
   ],
   controllers: [JournalVoucherController],

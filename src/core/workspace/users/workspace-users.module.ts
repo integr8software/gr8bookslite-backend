@@ -3,7 +3,7 @@ import { AccessControlModule } from '../../../common/access/access-control.modul
 import { PrismaModule } from '../../../prisma/prisma.module';
 import { AuthModule } from '../../auth/auth.module';
 import { BillingModule } from '../../billing/billing.module';
-import { WorkspaceAuditLogsModule } from '../../../core/workspace/audit-logs/workspace-audit-logs.module';
+import { WorkspaceAuditLogsModule } from '../audit-logs/workspace-audit-logs.module';
 import { WorkspaceUsersController } from './workspace-users.controller';
 import { WorkspaceUsersService } from './workspace-users.service';
 import { BooksCompanyProvisioningModule } from '../../../books/company-provisioning/books-company-provisioning.module';

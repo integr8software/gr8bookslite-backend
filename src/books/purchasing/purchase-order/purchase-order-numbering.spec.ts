@@ -5,7 +5,7 @@ import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import type { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import type { CoreLookupService } from '../../../core/access/core-lookup.service';
-import * as numbering from '../../../books/system-administration/transaction-number-sequences/services/transaction-number-sequence-generator.service';
+import * as numbering from '../../system-administration/transaction-number-sequences/services/transaction-number-sequence-generator.service';
 import type { CreatePurchaseOrderDto } from './dto/create-purchase-order.dto';
 import { PurchaseOrderService } from './purchase-order.service';
 

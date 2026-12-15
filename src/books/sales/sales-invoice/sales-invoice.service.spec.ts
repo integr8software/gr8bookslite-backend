@@ -7,11 +7,11 @@ import {
   generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberSequenceForCompanyBranch,
-} from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+} from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { SalesInvoiceService } from './sales-invoice.service';
 import type { SalesInvoiceSettingsService } from './settings/sales-invoice-settings.service';
 
-jest.mock('../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper', () => ({
+jest.mock('../../system-administration/transaction-number-sequences/transaction-number-sequence.helper', () => ({
   generateTemporaryTransactionNumberForCompanyBranch: jest.fn(),
   resolveTransactionNumberForCompanyBranch: jest.fn(),
   // Default: an AUTO series, so drafts keep the temporary number.
@@ -215,7 +215,7 @@ describe('SalesInvoiceService', () => {
         },
         $queryRaw: jest.fn().mockResolvedValue([]),
         salesInvoiceDeliveryReceipt: { createMany: jest.fn() },
-        // Discount Maintenance: id 7 = 10% Sales discount.
+        // Discounts: id 7 = 10% Sales discount.
         discount: { findMany: jest.fn().mockResolvedValue([{ id: 7n, valueType: 'PERCENTAGE', value: 10 }]) },
       };
       const prisma = {
@@ -308,7 +308,7 @@ describe('SalesInvoiceService', () => {
       settings({});
       await expect(save(service, { terms: '30 Days', lineItems: [line('100', { discountMaintenanceId: '7' })] })).resolves.toBeDefined();
       await expect(save(service, { terms: '30 Days', lineItems: [line('150')] })).rejects.toThrow(
-        'Item A has a manual discount; choose a discount from Discount Maintenance.',
+        'Item A has a manual discount; choose a discount from Discounts.',
       );
       // Copied from a DR: the Sales Order discount is not a manual discount.
       await expect(save(service, { terms: '30 Days', lineItems: [line('150', { sourceDeliveryReceiptLineId: 'dr-1' })] })).resolves.toBeDefined();

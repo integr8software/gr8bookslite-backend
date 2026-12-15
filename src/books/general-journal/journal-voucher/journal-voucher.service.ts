@@ -1,10 +1,10 @@
 import { buildJournalVoucherDetails, journalVoucherSourceDetails } from './utils/journal-voucher-details.util';
 import { getAuditTrail, writeAuditEvent } from '../../../common/utils/audit-trail.util';
-import { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
+import { CashAdvanceSettlementService } from '../../cash-disbursements/cash-advance/cash-advance-settlement.service';
 import { RealtimeService } from '../../../core/realtime/realtime.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
-import { FundLifecycleSyncService } from '../../maintenance/fund-maintenance/services/fund-lifecycle-sync.service';
+import { FundLifecycleSyncService } from '../../financial-setup/funds/services/fund-lifecycle-sync.service';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
 import {
   ChartAccount,
@@ -36,7 +36,7 @@ import {
   generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
-} from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+} from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreateJournalVoucherDto } from './dto/create-journal-voucher.dto';
 import { GetJournalVoucherListQueryDto } from './dto/get-journal-voucher-list-query.dto';
 import { JournalVoucherLineDto } from './dto/journal-voucher-line.dto';

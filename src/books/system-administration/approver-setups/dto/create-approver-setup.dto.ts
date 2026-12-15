@@ -27,7 +27,7 @@ export class CreateApproverSetupDto {
   @Min(1)
   level?: number;
 
-  @ApiProperty({ example: 'cash-disbursement.disbursement-voucher' })
+  @ApiProperty({ example: 'cash-disbursements.disbursement-voucher' })
   @IsString()
   moduleScope!: string;
 

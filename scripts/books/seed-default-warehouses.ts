@@ -1,4 +1,4 @@
-import { seedCompanyWarehouseMaintenanceDefaults } from '../../src/books/maintenance/warehouse-maintenance/seed/warehouse-maintenance.seed';
+import { seedCompanyWarehouseMaintenanceDefaults } from '../../src/books/warehouse-management/warehouses/seed/warehouse-maintenance.seed';
 import { corePrisma, booksPrisma } from '../../prisma/seeds/prismaClient';
 import { runSeedTask } from '../../prisma/scripts/runSeedTask';
 

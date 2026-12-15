@@ -9,9 +9,13 @@ export type ModulePermissionCatalogAction = (typeof ActivePermissionActions)[num
  */
 export const CashAdvanceSettingsPermissionCode = 'CA_SETTINGS';
 
+/** Cash Voucher Settings: one `update` action grants viewing and saving the Default Cash Account. */
+export const CashVoucherSettingsPermissionCode = 'CV_SETTINGS';
+
 /** Actions offered for permission rows that do not use the full transaction action set. */
 export const ModulePermissionCatalogActions: Readonly<Record<string, readonly ModulePermissionCatalogAction[]>> = {
   [CashAdvanceSettingsPermissionCode]: ['update'],
+  [CashVoucherSettingsPermissionCode]: ['update'],
 };
 
 export function getModulePermissionCatalogActions(permissionCode: string): readonly ModulePermissionCatalogAction[] {

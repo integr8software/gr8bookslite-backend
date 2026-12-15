@@ -38,7 +38,7 @@ Company bootstrap repair handles company-owned defaults:
 - terms
 - payment types
 - discounts
-- bank masterfile defaults
+- bank accounts defaults
 - transaction number sequence audit
 - form signatory audit
 - runtime sidebar readiness audit
@@ -119,7 +119,7 @@ npm run db:audit:company-bootstrap:local -- --only coa --only discounts
 Skip selected handlers:
 
 ```bash
-npm run db:repair:company-bootstrap:local -- --skip bank-defaults --apply
+npm run db:repair:company-bootstrap:local -- --skip discounts --apply
 ```
 
 Comma-separated values are also accepted:
@@ -140,7 +140,6 @@ npm run db:audit:company-bootstrap:local -- --only coa,terms,payment-types
 | `terms` | Repair | Seeds default terms only when no active terms exist. |
 | `payment-types` | Repair | Seeds default payment types only when no active payment types exist. |
 | `discounts` | Repair | Seeds default discounts only when no active discounts exist. |
-| `bank-defaults` | Repair | Seeds bank defaults only when no bank accounts exist. |
 | `transaction-number-sequences` | Audit | Reports missing sequence setup; no safe default helper exists yet. |
 | `form-signatories` | Audit | Reports missing setup; no safe default helper exists yet. |
 | `sidebar-runtime` | Audit | Verifies sidebar can be derived from subscription plan metadata. |

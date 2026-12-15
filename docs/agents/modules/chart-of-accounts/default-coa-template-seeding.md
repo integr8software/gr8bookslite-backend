@@ -81,7 +81,7 @@ Stores module/purpose mappings to default COA template rows. This keeps the COA 
 | Field | Notes |
 |---|---|
 | `id` | Primary key |
-| `module_code` | Module code, for example `BM` for Bank Masterfile |
+| `module_code` | Module code, for example `BM` for Bank Accounts |
 | `account_role` | Purpose key, for example `CASH_IN_BANK_PARENT` |
 | `default_chart_account_id` | FK to `default_chart_accounts.id` |
 | `required_level` | Expected level, for example `SUB3` or `SPECIFIC` |
@@ -100,8 +100,8 @@ Example default account mappings:
 
 | Module | `account_role` | Points to template row | Usage |
 |---|---|---|---|
-| `BM` Bank Masterfile | `CASH_ON_HAND_PARENT` | Cash on Hand | Cash account parent/group reference |
-| `BM` Bank Masterfile | `CASH_IN_BANK_PARENT` | Cash in Banks | Parent for generated bank COA accounts |
+| `BM` Bank Accounts | `CASH_ON_HAND_PARENT` | Cash on Hand | Cash account parent/group reference |
+| `BM` Bank Accounts | `CASH_IN_BANK_PARENT` | Cash in Banks | Parent for generated bank COA accounts |
 | `CD` Cash Disbursement | `PETTY_CASH_FUND` | Petty Cash Fund | Posting account or selection default |
 | `CD` Cash Disbursement | `ACCOUNTS_PAYABLE_PARENT` | Accounts Payables | Debit account group for supplier payments |
 
@@ -126,7 +126,7 @@ Recommended initial anchors:
 |---|---|---|---|
 | `CASH_ON_HAND_PARENT` | Cash on Hand | `SUB3` | Cash disbursement credit account grouping |
 | `PETTY_CASH_FUND` | Petty Cash Fund | `SPECIFIC` | Petty cash disbursement credit account |
-| `CASH_IN_BANK_PARENT` | Cash in Banks | `SUB3` | Bank Masterfile parent for generated bank accounts |
+| `CASH_IN_BANK_PARENT` | Cash in Banks | `SUB3` | Bank Accounts parent for generated bank accounts |
 | `ACCOUNTS_PAYABLE_PARENT` | Accounts Payables | `SUB3` | Supplier payment debit account grouping |
 
 The platform seed must validate that every active `default_accounts.default_chart_account_id` points to an active `default_chart_accounts` row with the expected level.
@@ -141,7 +141,7 @@ Run this inside the same transaction that creates the company, or immediately af
 4. For each child row, set `parentAccountId` from that map.
 5. Copy `SPECIFIC` rows as posting accounts unless the template row explicitly says otherwise.
 6. Copy active `default_accounts` rows into company-level account role mappings, resolving `default_chart_account_id` through the in-memory map.
-7. Reject company activation if required account roles, especially Bank Masterfile `CASH_IN_BANK_PARENT`, were not copied.
+7. Reject company activation if required account roles, especially Bank Accounts `CASH_IN_BANK_PARENT`, were not copied.
 
 Recommended company-level mapping table:
 
@@ -181,16 +181,16 @@ Master-side default COA maintenance may edit all levels because it affects only 
 
 ## Bank-Specific Accounts
 
-The workbook includes Specific accounts such as Cash in Bank - BDO, Cash in Bank - BPI, and similar rows. For production Bank Masterfile behavior, those should not be treated as required bank records.
+The workbook includes Specific accounts such as Cash in Bank - BDO, Cash in Bank - BPI, and similar rows. For production Bank Accounts behavior, those should not be treated as required bank records.
 
 Preferred rule:
 
 - Seed the Cash in Banks parent/group in `default_chart_accounts`.
-- Add a `default_accounts` mapping for Bank Masterfile `CASH_IN_BANK_PARENT` pointing to that Cash in Banks parent/group.
-- Let Bank Masterfile create company-specific bank COA accounts under that parent when the user adds actual bank records.
+- Add a `default_accounts` mapping for Bank Accounts `CASH_IN_BANK_PARENT` pointing to that Cash in Banks parent/group.
+- Let Bank Accounts create company-specific bank COA accounts under that parent when the user adds actual bank records.
 - Do not rely on pre-seeded bank-name Specific accounts for check generation or bank selection.
 
-If sample bank Specific accounts are kept in the default COA, mark them as ordinary editable company Specific accounts, not as Bank Masterfile records.
+If sample bank Specific accounts are kept in the default COA, mark them as ordinary editable company Specific accounts, not as Bank Accounts records.
 
 ## Cash Disbursement Account Usage
 
@@ -201,7 +201,7 @@ Credit account candidates:
 | Purpose | COA source |
 |---|---|
 | Cash on Hand | Active posting Specific accounts under `CASH_ON_HAND_PARENT` |
-| Cash in Bank | Active Bank Masterfile records and their linked COA accounts under `CASH_IN_BANK_PARENT` |
+| Cash in Bank | Active Bank Accounts records and their linked COA accounts under `CASH_IN_BANK_PARENT` |
 | Petty Cash | Active `PETTY_CASH_FUND` or active petty-cash Specific accounts |
 
 Debit account candidates depend on payment purpose:
@@ -224,8 +224,8 @@ These are selection/filtering rules. They should not create default journal entr
 - Add Prisma models and migration for the default COA template.
 - Add Prisma models and migration for `default_accounts` and `company_default_accounts`.
 - Add a seed task that imports/upserts the workbook rows into the default template table.
-- Add seed data for default account mappings, starting with Bank Masterfile `CASH_IN_BANK_PARENT`.
+- Add seed data for default account mappings, starting with Bank Accounts `CASH_IN_BANK_PARENT`.
 - Add a company provisioning helper such as `seedDefaultChartAccountsForCompany(prisma, companyId)`.
 - Call that helper from onboarding company creation and workspace company creation.
 - Update Chart of Accounts service validation so only `SPECIFIC` rows are company-editable.
-- Update Bank Masterfile lookup to prefer `company_default_accounts` for `BM:CASH_IN_BANK_PARENT` instead of fuzzy title matching once mappings exist.
+- Update Bank Accounts lookup to prefer `company_default_accounts` for `BM:CASH_IN_BANK_PARENT` instead of fuzzy title matching once mappings exist.

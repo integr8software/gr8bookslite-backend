@@ -30,7 +30,7 @@ import {
   resolveTransactionNumberSequenceForCompanyBranch,
   suggestTemporaryTransactionNumberForCompanyBranch,
   suggestTransactionNumberForCompanyBranch,
-} from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+} from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreateBillingInvoiceDto } from './dto/create-billing-invoice.dto';
 import { GetBillingInvoiceListQueryDto } from './dto/get-billing-invoice-list-query.dto';
 import { BillingInvoiceDetailDto } from './dto/billing-invoice-detail.dto';

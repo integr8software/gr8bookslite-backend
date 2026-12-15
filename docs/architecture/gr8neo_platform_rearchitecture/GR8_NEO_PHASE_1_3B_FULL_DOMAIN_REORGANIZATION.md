@@ -43,8 +43,8 @@ src/
     books.module.ts
     accounts-payable/
     ai-assistant/
-    cash-disbursement/
-    cash-receipt/
+    cash-disbursements/
+    cash-receipts/
     general-journal/
     inventory/
     maintenance/
@@ -89,8 +89,8 @@ The following complete feature trees moved from `src/modules/` to `src/books/`:
 | `src/modules/maintenance/` | `src/books/maintenance/` | Books master data and accounting setup, including the Phase 1.3A form-signatory feature. |
 | `src/modules/purchasing/` | `src/books/purchasing/` | Purchase requests, orders, and receipts. |
 | `src/modules/accounts-payable/` | `src/books/accounts-payable/` | AP vouchers and accounting services. |
-| `src/modules/cash-disbursement/` | `src/books/cash-disbursement/` | Cash disbursement and payment workflows. |
-| `src/modules/cash-receipt/` | `src/books/cash-receipt/` | Receipts and collection workflows. |
+| `src/modules/cash-disbursements/` | `src/books/cash-disbursements/` | Cash disbursement and payment workflows. |
+| `src/modules/cash-receipts/` | `src/books/cash-receipts/` | Receipts and collection workflows. |
 | `src/modules/general-journal/` | `src/books/general-journal/` | General journal and posting workflows. |
 | `src/modules/sales/` | `src/books/sales/` | Sales documents and accounting invoices. |
 | `src/modules/inventory/` | `src/books/inventory/` | Inventory and delivery receipt workflows. |
@@ -133,8 +133,8 @@ src/modules/address/**                  -> src/core/address/**
 src/modules/reference/**                -> src/core/reference/**
 src/modules/table-preferences/**        -> src/core/table-preferences/**
 src/modules/accounts-payable/**         -> src/books/accounts-payable/**
-src/modules/cash-disbursement/**        -> src/books/cash-disbursement/**
-src/modules/cash-receipt/**             -> src/books/cash-receipt/**
+src/modules/cash-disbursements/**        -> src/books/cash-disbursements/**
+src/modules/cash-receipts/**             -> src/books/cash-receipts/**
 src/modules/general-journal/**          -> src/books/general-journal/**
 src/modules/inventory/**                -> src/books/inventory/**
 src/modules/maintenance/**              -> src/books/maintenance/**

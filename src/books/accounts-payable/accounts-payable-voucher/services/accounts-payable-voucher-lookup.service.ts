@@ -6,7 +6,7 @@ import type { AuthUser } from '../../../../common/interfaces/auth-user.interface
 import { canAccessModuleAction } from '../../../../common/utils/module-permissions.util';
 import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
 import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
-import { buildPartyAccountingAccountOptions } from '../../../../books/maintenance/party-maintenance/utils/party-accounting-account.util';
+import { buildPartyAccountingAccountOptions } from '../../../parties/utils/party-accounting-account.util';
 
 const AccountsPayableVoucherModuleCode = 'APV';
 @Injectable()

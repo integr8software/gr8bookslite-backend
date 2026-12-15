@@ -8,6 +8,7 @@ import {
   BillingInvoiceStatus,
   BillingStatementStatus,
   BillingStatus,
+  BankDepositStatus,
   CashAdvanceStatus,
   CashVoucherStatus,
   CollectionReceiptStatus,
@@ -39,9 +40,9 @@ import {
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberSequenceForCompanyBranch,
   pickRequestedTransactionNumber,
-} from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+} from '../transaction-number-sequences/transaction-number-sequence.helper';
 import { ApprovalTransactionActionDto } from './dto/approval-transaction-action.dto';
-import { CashAdvanceSettingsService } from '../../cash-disbursement/cash-advance/settings/cash-advance-settings.service';
+import { CashAdvanceSettingsService } from '../../cash-disbursements/cash-advance/settings/cash-advance-settings.service';
 import { UpsertApprovalWorkflowDto } from './dto/upsert-approval-workflow.dto';
 import { ApprovalRuleInclude, ApprovalRulePayload, mapApprovalRulesToWorkflows } from './mappers/approval-workflow.mapper';
 import {
@@ -51,13 +52,13 @@ import {
   resolveSubmissionApproval,
   type RuleApprovalPathEntry,
 } from './utils/approval-rule-match.util';
-import { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
+import { CashAdvanceSettlementService } from '../../cash-disbursements/cash-advance/cash-advance-settlement.service';
 import { assertReceiptReadyForPosting } from '../../inventory/delivery-receipt/delivery-receipt-sales-order-balance';
-import { FundLifecycleSyncService } from '../../maintenance/fund-maintenance/services/fund-lifecycle-sync.service';
-import { FundOpeningService } from '../../maintenance/fund-maintenance/services/fund-opening.service';
+import { FundLifecycleSyncService } from '../../financial-setup/funds/services/fund-lifecycle-sync.service';
+import { FundOpeningService } from '../../financial-setup/funds/services/fund-opening.service';
 import { assertSalesInvoiceReceiptBalance } from '../../sales/sales-invoice/sales-invoice-receipt-balance';
 import { assertSalesInvoiceEntriesBalanced, setSalesInvoiceJournalStatus } from '../../sales/sales-invoice/sales-invoice-journal';
-import { assertCollectionReceiptInvoiceBalance } from '../../cash-receipt/collection-receipt/collection-receipt-invoice-balance';
+import { assertCollectionReceiptInvoiceBalance } from '../../cash-receipts/collection-receipt/utils/collection-receipt-invoice-balance';
 import {
   assertFirstQuotationForOrder,
   assertFirstOrderForReceipt,
@@ -65,6 +66,7 @@ import {
   assertFirstInvoiceForCollection,
 } from '../../sales/sales-flow-fifo';
 import { assertNotBackdated, isOfficialNumber } from '../../sales/sales-document-number-order';
+import { BankDepositService } from '../../cash-receipts/bank-deposit/bank-deposit.service';
 
 @Injectable()
 export class ApprovalManagementService {
@@ -81,6 +83,7 @@ export class ApprovalManagementService {
     @Optional() private readonly purchaseOrders?: PurchaseOrderService,
     @Optional() private readonly fundLifecycle?: FundLifecycleSyncService,
     @Optional() private readonly fundOpening?: FundOpeningService,
+    @Optional() private readonly bankDeposits?: BankDepositService,
   ) {}
 
   async findTransactionModules() {
@@ -815,6 +818,10 @@ export class ApprovalManagementService {
       });
 
       if (willComplete) {
+        if (context.header.referenceType === 'BD') {
+          if (!this.bankDeposits) throw new BadRequestException('Bank Deposit approval is unavailable.');
+          await this.bankDeposits.assertReadyForApproval(tx, companyId, context.header.referenceId);
+        }
         const invoiceNumberBefore =
           context.header.referenceType === 'SALE'
             ? (await tx.salesInvoice.findFirst({ where: { companyId, id: context.header.referenceId }, select: { transactionNo: true } }))?.transactionNo
@@ -3178,6 +3185,12 @@ export class ApprovalManagementService {
     if (result.count === 0) {
       throw new NotFoundException('Source transaction not found.');
     }
+    if (header.referenceType === 'BD') {
+      await (client as Prisma.TransactionClient).bankDepositItem.updateMany({
+        where: { bankDepositId: header.referenceId, companyId: header.companyId, releasedAt: null },
+        data: { releasedAt: now },
+      });
+    }
 
     const journalHeaderId =
       header.isJournalEntryBacked !== false
@@ -3384,6 +3397,8 @@ function getApprovalAuditTarget(referenceType: string): { entityType: string; mo
       return { entityType: 'Official Receipt', module: 'Official Receipt' };
     case CollectionReceiptReferenceType:
       return { entityType: 'Collection Receipt', module: 'Collection Receipt' };
+    case 'BD':
+      return { entityType: 'Bank Deposit', module: 'Bank Deposit' };
     case 'PVR':
       return { entityType: 'Provisional Receipt', module: 'Provisional Receipt' };
     case PurchaseRequestReferenceType:
@@ -3503,6 +3518,7 @@ const SupportedApprovalSourceScopes = [
   'SALE',
   'OR',
   'CR',
+  'BD',
   'AR',
   'PVR',
   'BI',
@@ -3564,6 +3580,7 @@ const ApprovalTransactionInclude = {
 
 type ApprovalManagementPrismaClient = {
   accountsPayableVoucher: QueryableSourceDelegate;
+  bankDeposit: QueryableSourceDelegate;
   acknowledgementReceipt: SourceDelegate & { findFirst: (args: Record<string, unknown>) => Promise<Record<string, unknown> | null> };
   advancesToSupplier: QueryableSourceDelegate;
   approvalRule: {
@@ -3992,7 +4009,7 @@ function getApprovalStateReferenceNo(header: JournalEntryHeaderPayload) {
 function getApprovalModuleScope(referenceType: string) {
   if (referenceType === 'BILL') return 'B';
   if (referenceType === 'SALE') return 'SI';
-  // Fund openings use the Fund Maintenance rules; 'FOPN' is only the approval reference type.
+  // Fund openings use the Funds rules; 'FOPN' is only the approval reference type.
   if (referenceType === FundOpeningReferenceType) return 'FUND';
   return referenceType;
 }
@@ -4274,6 +4291,8 @@ function getReturnedSourceTransactionData(referenceType: string, userId: number,
       return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, ...clearedPosting, status: OfficialReceiptStatus.DRAFT };
     case 'CR':
       return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, ...clearedPosting, status: CollectionReceiptStatus.DRAFT };
+    case 'BD':
+      return { ...updatedBy, ...clearedPosting, status: BankDepositStatus.DRAFT };
     case 'AR':
       return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, ...clearedPosting, status: AcknowledgementReceiptStatus.DRAFT };
     case 'PVR':
@@ -4335,6 +4354,8 @@ function getPostedSourceStatus(referenceType: string) {
       return OfficialReceiptStatus.POSTED;
     case 'CR':
       return CollectionReceiptStatus.POSTED;
+    case 'BD':
+      return BankDepositStatus.POSTED;
     case 'AR':
       return AcknowledgementReceiptStatus.POSTED;
     case 'PVR':
@@ -4396,6 +4417,8 @@ function getDisapprovedSourceStatus(referenceType: string) {
       return OfficialReceiptStatus.DISAPPROVED;
     case 'CR':
       return CollectionReceiptStatus.DISAPPROVED;
+    case 'BD':
+      return BankDepositStatus.DISAPPROVED;
     case 'AR':
       return AcknowledgementReceiptStatus.DISAPPROVED;
     case 'PVR':
@@ -4605,6 +4628,11 @@ async function updateSourceTransaction(db: ApprovalManagementPrismaClient, heade
           companyId: header.companyId,
           id: header.referenceId,
         },
+        data,
+      });
+    case 'BD':
+      return db.bankDeposit.updateMany({
+        where: { companyId: header.companyId, id: header.referenceId, status: BankDepositStatus.FOR_APPROVAL },
         data,
       });
     case 'DV':

@@ -20,7 +20,7 @@ export type SalesInvoiceSettings = {
   allowTermsOverride: boolean;
   // Non-VAT companies charge no output VAT on any Sales Invoice line.
   vatRegistered: boolean;
-  // Off: a line discount must come from Discount Maintenance (or the Sales Order line copied through a DR).
+  // Off: a line discount must come from Discounts (or the Sales Order line copied through a DR).
   allowManualDiscounts: boolean;
   // Highest line discount as % of the line gross; 0 means no limit.
   maxLineDiscountPercent: number;

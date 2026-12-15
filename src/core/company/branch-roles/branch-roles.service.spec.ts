@@ -30,6 +30,10 @@ describe('BranchRolesService permission architecture', () => {
       permission: {
         findUnique: jest.fn(),
       },
+      masterDefaultRole: {
+        findMany: jest.fn().mockResolvedValue([]),
+        findUnique: jest.fn().mockResolvedValue(null),
+      },
       ...prismaOverrides,
     };
     const entitlementService = {
@@ -114,6 +118,60 @@ describe('BranchRolesService permission architecture', () => {
     });
   });
 
+  it('flags roles whose code matches a Super Admin default role', async () => {
+    const baseRole = { description: null, roleType: 'CUSTOM', scopeLevel: 'BRANCH', isSystem: false, isActive: true, permissions: [] };
+    const { service } = createService({
+      companyRole: {
+        findMany: jest.fn().mockResolvedValue([
+          { ...baseRole, id: 1, code: 'ACCOUNTANT', name: 'Accountant' },
+          { ...baseRole, id: 2, code: 'OWN_ROLE', name: 'Own Role' },
+        ]),
+      },
+      masterDefaultRole: { findMany: jest.fn().mockResolvedValue([{ code: 'ACCOUNTANT', isActive: false }]) },
+    });
+
+    const { roles } = await service.findAll(superAdmin, 10);
+
+    expect(roles.map(({ code, isDefaultRole, isDeactivatedBySuperAdmin }) => [code, isDefaultRole, isDeactivatedBySuperAdmin])).toEqual([
+      ['ACCOUNTANT', true, true],
+      ['OWN_ROLE', false, false],
+    ]);
+  });
+
+  describe('activating a role', () => {
+    const accountant = {
+      id: 1,
+      code: 'ACCOUNTANT',
+      name: 'Accountant',
+      description: null,
+      roleType: 'CUSTOM',
+      scopeLevel: 'BRANCH',
+      isSystem: false,
+      isActive: false,
+      permissions: [],
+    };
+    const activate = (defaultRole: { isActive: boolean } | null) => {
+      const update = jest.fn().mockResolvedValue({ ...accountant, isActive: true });
+      const { service } = createService({
+        companyRole: { findFirst: jest.fn().mockResolvedValue(accountant), update },
+        masterDefaultRole: { findUnique: jest.fn().mockResolvedValue(defaultRole) },
+      });
+      return { result: service.updateStatus(superAdmin, 10, 1, { isActive: true }), update };
+    };
+
+    it('is blocked when the Super Admin deactivated the default role', async () => {
+      const { result, update } = activate({ isActive: false });
+
+      await expect(result).rejects.toThrow("This role was deactivated by the Super Admin and can't be activated.");
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('is allowed for active default roles and company-created roles', async () => {
+      await expect(activate({ isActive: true }).result).resolves.toMatchObject({ role: { isActive: true } });
+      await expect(activate(null).result).resolves.toMatchObject({ role: { isActive: true } });
+    });
+  });
+
   it('lists only roles scoped to the requested branch unit', async () => {
     const { prisma, service } = createService({
       companyRole: {
@@ -186,7 +244,7 @@ describe('BranchRolesService permission architecture', () => {
       submodule: {
         isActive: true,
         module: {
-          code: 'cash-disbursement',
+          code: 'cash-disbursements',
           name: 'Cash Disbursement',
           isActive: true,
         },
@@ -209,7 +267,7 @@ describe('BranchRolesService permission architecture', () => {
         permissionId: 100,
         permissionCode: 'PCR',
         permissionName: 'Petty Cash Replenishment',
-        moduleCode: 'cash-disbursement',
+        moduleCode: 'cash-disbursements',
         moduleName: 'Cash Disbursement',
         canView: true,
         canCreate: true,
@@ -230,7 +288,7 @@ describe('BranchRolesService permission architecture', () => {
       submodule: {
         isActive: true,
         module: {
-          code: 'cash-disbursement',
+          code: 'cash-disbursements',
           name: 'Cash Disbursement',
           isActive: true,
         },
@@ -243,9 +301,9 @@ describe('BranchRolesService permission architecture', () => {
       }
     ).resolveRolePermissions([
       {
-        moduleCode: 'cash-disbursement',
+        moduleCode: 'cash-disbursements',
         moduleName: 'Cash Disbursement',
-        permissionCode: 'cash-disbursement-petty-cash-fund-replenishment',
+        permissionCode: 'cash-disbursements-petty-cash-fund-replenishment',
         permissionName: 'Petty Cash Replenishment',
         actions: ['cancel'],
       },
@@ -271,7 +329,7 @@ describe('BranchRolesService permission architecture', () => {
       legacyCode: 'PCAR',
       canonicalCode: 'RFR',
       permissionName: 'Revolving Fund Replenishment',
-      moduleCode: 'cash-disbursement',
+      moduleCode: 'cash-disbursements',
       moduleName: 'Cash Disbursement',
     },
     {
@@ -358,7 +416,7 @@ describe('BranchRolesService permission architecture', () => {
       submodule: {
         isActive: false,
         module: {
-          code: 'cash-disbursement',
+          code: 'cash-disbursements',
           name: 'Cash Disbursement',
           isActive: true,
         },
@@ -390,7 +448,7 @@ describe('BranchRolesService permission architecture', () => {
       submodule: {
         isActive: true,
         module: {
-          code: 'cash-disbursement',
+          code: 'cash-disbursements',
           name: 'Cash Disbursement',
           isActive: true,
         },
@@ -494,7 +552,7 @@ describe('BranchRolesService permission architecture', () => {
               updatedAt: new Date(),
               module: {
                 id: 40,
-                code: 'cash-disbursement',
+                code: 'cash-disbursements',
                 name: 'Cash Disbursement',
                 description: null,
                 sortOrder: 40,
@@ -511,7 +569,7 @@ describe('BranchRolesService permission architecture', () => {
     expect(role.permissions[0]).toEqual(
       expect.objectContaining({
         permissionCode: 'PCR',
-        moduleCode: 'cash-disbursement',
+        moduleCode: 'cash-disbursements',
         actions: ['view', 'create', 'cancel'],
       }),
     );

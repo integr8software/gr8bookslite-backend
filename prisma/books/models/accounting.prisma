@@ -1260,8 +1260,6 @@ model RequestForPayment {
   remarks      String?                 @db.VarChar(500)
   status       RequestForPaymentStatus @default(DRAFT)
 
-  allowPartialPayments Boolean @default(false) @map("allow_partial_payments")
-
   createdByUserId     Int?      @map("created_by_user_id")
   updatedByUserId     Int?      @map("updated_by_user_id")
   approvedByUserId    Int?      @map("approved_by_user_id")

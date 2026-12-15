@@ -28,7 +28,7 @@ describe('mapModuleTransactionNumberSetup', () => {
     const result = mapModuleTransactionNumberSetup({
       activeBranchIds: [10, 20],
       branchScoped: false,
-      module: { id: 5, code: 'CATM', name: 'Cash Advance Type Maintenance' },
+      module: { id: 5, code: 'CATM', name: 'Cash Advance Types' },
       sequences: [],
     });
 

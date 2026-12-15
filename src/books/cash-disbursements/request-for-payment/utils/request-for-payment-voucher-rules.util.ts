@@ -1,0 +1,19 @@
+import { PaymentTypeClassification } from '#gr8neo/prisma/books';
+
+/** Vouchers that can pay a Request for Payment through Copy From. */
+export type RequestForPaymentVoucherType = 'CV' | 'DV';
+
+export const RequestForPaymentVoucherTypes: readonly RequestForPaymentVoucherType[] = ['CV', 'DV'];
+
+/**
+ * Cash is decided only by the Payment Type classification. A Payment Type named "Cash" but
+ * classified otherwise is not cash, and there is no built-in "Cash" option any more.
+ */
+export function isCashPaymentType(classification: PaymentTypeClassification | null | undefined): boolean {
+  return classification === PaymentTypeClassification.CASH;
+}
+
+export function getAllowedVoucherTypes(input: { paymentTypeClassification: PaymentTypeClassification | null | undefined }): RequestForPaymentVoucherType[] {
+  if (!input.paymentTypeClassification) return ['CV', 'DV'];
+  return isCashPaymentType(input.paymentTypeClassification) ? ['CV'] : ['DV'];
+}

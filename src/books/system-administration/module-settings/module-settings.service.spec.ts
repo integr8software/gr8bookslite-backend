@@ -5,7 +5,7 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { ModuleSettingsService } from './module-settings.service';
 
 // Cash Advance rules, defaults and permissions are covered by
-// src/books/cash-disbursement/cash-advance/settings/cash-advance-settings.service.spec.ts.
+// src/books/cash-disbursements/cash-advance/settings/cash-advance-settings.service.spec.ts.
 
 describe('ModuleSettingsService layered persistence', () => {
   function createService(findFirst = jest.fn()) {
