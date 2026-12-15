@@ -210,8 +210,8 @@ describe('AcknowledgementReceiptService write permissions', () => {
 });
 
 describe('AcknowledgementReceiptService save submission and audit', () => {
-  it.each([true, false])('submits with approval workflow = %s and synchronizes the journal and audit', async (hasWorkflow) => {
-    const target = hasWorkflow ? AcknowledgementReceiptStatus.FOR_APPROVAL : AcknowledgementReceiptStatus.POSTED;
+  it.each([true, false])('submits only with an approval workflow (workflow = %s) and synchronizes the journal and audit', async (hasWorkflow) => {
+    const target = AcknowledgementReceiptStatus.FOR_APPROVAL;
     const current = {
       id: 18n,
       branchUnitId: 4,
@@ -267,11 +267,22 @@ describe('AcknowledgementReceiptService save submission and audit', () => {
     };
     jest.spyOn(internals, 'attachJournalEntries').mockImplementation(async (rows) => rows);
     jest.spyOn(internals, 'mapReceiptsWithAuditUsers').mockImplementation(async (rows) => rows);
+    if (!hasWorkflow) {
+      // Nobody can approve it: it stays a draft with its temporary number and is never posted.
+      await expect(
+        service.updateStatus({ id: 2, companyId: 12, permissions: ['AR:update'] } as AuthUser, '18', { status: AcknowledgementReceiptStatus.FOR_APPROVAL }),
+      ).rejects.toThrow('No active approval workflow');
+      expect(update).not.toHaveBeenCalled();
+      expect(updateMany).not.toHaveBeenCalled();
+      expect(createAuditLog).not.toHaveBeenCalled();
+      expect(reserveCopiedSettlement).not.toHaveBeenCalled();
+      return;
+    }
     const result = await service.updateStatus({ id: 2, companyId: 12, permissions: ['AR:update'] } as AuthUser, '18', {
       status: AcknowledgementReceiptStatus.FOR_APPROVAL,
     });
     expect(result.receipt.status).toBe(target);
-    expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: hasWorkflow ? 'For Approval' : 'Posted' }) }));
+    expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'For Approval' }) }));
     expect(createAuditLog).toHaveBeenCalledWith({
       data: expect.objectContaining({
         actorUserId: 2,
@@ -282,12 +293,21 @@ describe('AcknowledgementReceiptService save submission and audit', () => {
         metadata: expect.objectContaining({ status: target, module: 'Acknowledgement Receipt', referenceNo: 'AR-18' }),
       }),
     });
-    if (hasWorkflow) expect(reserveCopiedSettlement).not.toHaveBeenCalled();
-    else
-      expect(reserveCopiedSettlement).toHaveBeenCalledWith(
-        tx,
-        expect.anything(),
-        expect.objectContaining({ advanceId: 9n, documentType: 'AR', documentId: 18n, purpose: 'REFUND' }),
-      );
+    expect(reserveCopiedSettlement).not.toHaveBeenCalled();
+  });
+});
+
+describe('AcknowledgementReceiptService posting', () => {
+  it('does not allow the regular status endpoint to post a receipt awaiting approval', () => {
+    const service = new AcknowledgementReceiptService(
+      {} as BooksPrismaService,
+      {} as CoreLookupService,
+      {} as AcknowledgementReceiptAccountingService,
+      {} as JournalVoucherCopySourceService,
+      {} as CashAdvanceSettlementService,
+    );
+    expect(() => service['ensureStatusTransitionAllowed']('FOR_APPROVAL', 'POSTED')).toThrow(
+      'Cannot move Acknowledgement Receipt from FOR_APPROVAL to POSTED.',
+    );
   });
 });

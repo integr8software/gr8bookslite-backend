@@ -97,13 +97,11 @@ describe('OfficialReceiptService write permissions', () => {
 });
 
 describe('OfficialReceiptService approval journal sync', () => {
-  it.each([
-    ['FOR_APPROVAL', 'For Approval'],
-    ['POSTED', 'Posted'],
-  ] as const)('moves the journal to %s with the receipt', async (target, journalStatus) => {
+  it('moves the journal to For Approval with the receipt', async () => {
+    const target = OfficialReceiptStatus.FOR_APPROVAL;
     const current = {
       id: 8n,
-      status: target === 'POSTED' ? OfficialReceiptStatus.FOR_APPROVAL : OfficialReceiptStatus.DRAFT,
+      status: OfficialReceiptStatus.DRAFT,
       temporaryId: null,
       transactionNo: 'OR-8',
       partyCodeSnapshot: 'EMP-8',
@@ -153,17 +151,17 @@ describe('OfficialReceiptService approval journal sync', () => {
     await service.updateStatus({ id: 2, companyId: 12, permissions: ['OR:update'] } as AuthUser, '8', { status: target });
     expect(updateMany).toHaveBeenCalledWith({
       where: { companyId: 12, referenceId: 8n, referenceType: 'OR' },
-      data: { status: journalStatus },
+      data: { status: 'For Approval' },
     });
   });
 });
 
-describe('OfficialReceiptService concurrent posting', () => {
-  it('does not allocate another actual number when the receipt was already posted', async () => {
+describe('OfficialReceiptService concurrent submission', () => {
+  it('does not update the receipt again when another request already submitted it', async () => {
     const current = {
       id: 8n,
       branchUnitId: 4,
-      status: OfficialReceiptStatus.FOR_APPROVAL,
+      status: OfficialReceiptStatus.DRAFT,
       temporaryId: 'ORTMP-000001',
       transactionNo: 'ORTMP-000001',
       partyCodeSnapshot: 'EMP-8',
@@ -173,16 +171,16 @@ describe('OfficialReceiptService concurrent posting', () => {
       details: [],
       journalEntries: [],
     };
-    const posted = { ...current, status: OfficialReceiptStatus.POSTED, transactionNo: 'OR000001' };
+    const submitted = { ...current, status: OfficialReceiptStatus.FOR_APPROVAL };
     const update = jest.fn();
     const tx = {
       $executeRaw: jest.fn().mockResolvedValue(0),
-      officialReceipt: { findUniqueOrThrow: jest.fn().mockResolvedValue(posted), update },
+      officialReceipt: { findUniqueOrThrow: jest.fn().mockResolvedValue(submitted), update },
     };
     const service = new OfficialReceiptService(
       {
         persistence: {
-          approvalTransaction: { findFirst: jest.fn().mockResolvedValue(null) },
+          journalEntryHeader: { findFirst: jest.fn().mockResolvedValue(null) },
           $transaction: (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
         },
       } as unknown as BooksPrismaService,
@@ -192,19 +190,19 @@ describe('OfficialReceiptService concurrent posting', () => {
       {} as CashAdvanceSettlementService,
     );
     jest.spyOn(service as never, 'findReceiptOrThrow').mockResolvedValue(current as never);
-    jest.spyOn(service as never, 'resolveSubmissionStatus').mockResolvedValue(OfficialReceiptStatus.POSTED as never);
-    jest.spyOn(service as never, 'attachJournalEntries').mockResolvedValue([posted] as never);
-    jest.spyOn(service as never, 'mapReceiptsWithAuditUsers').mockResolvedValue([posted] as never);
+    jest.spyOn(service as never, 'resolveSubmissionStatus').mockResolvedValue(OfficialReceiptStatus.FOR_APPROVAL as never);
+    jest.spyOn(service as never, 'attachJournalEntries').mockResolvedValue([submitted] as never);
+    jest.spyOn(service as never, 'mapReceiptsWithAuditUsers').mockResolvedValue([submitted] as never);
 
-    await service.updateStatus({ id: 2, companyId: 12, permissions: ['OR:update'] } as AuthUser, '8', { status: OfficialReceiptStatus.POSTED });
+    await service.updateStatus({ id: 2, companyId: 12, permissions: ['OR:update'] } as AuthUser, '8', { status: OfficialReceiptStatus.FOR_APPROVAL });
     expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
     expect(update).not.toHaveBeenCalled();
   });
 });
 
 describe('OfficialReceiptService save submission and audit', () => {
-  it.each([true, false])('submits with approval workflow = %s and synchronizes the journal and audit', async (hasWorkflow) => {
-    const target = hasWorkflow ? OfficialReceiptStatus.FOR_APPROVAL : OfficialReceiptStatus.POSTED;
+  it.each([true, false])('submits only with an approval workflow (workflow = %s) and synchronizes the journal and audit', async (hasWorkflow) => {
+    const target = OfficialReceiptStatus.FOR_APPROVAL;
     const current = {
       id: 18n,
       branchUnitId: 4,
@@ -260,11 +258,22 @@ describe('OfficialReceiptService save submission and audit', () => {
     };
     jest.spyOn(internals, 'attachJournalEntries').mockImplementation(async (rows) => rows);
     jest.spyOn(internals, 'mapReceiptsWithAuditUsers').mockImplementation(async (rows) => rows);
+    if (!hasWorkflow) {
+      // Nobody can approve it: it stays a draft with its temporary number and is never posted.
+      await expect(
+        service.updateStatus({ id: 2, companyId: 12, permissions: ['OR:update'] } as AuthUser, '18', { status: OfficialReceiptStatus.FOR_APPROVAL }),
+      ).rejects.toThrow('No active approval workflow');
+      expect(update).not.toHaveBeenCalled();
+      expect(updateMany).not.toHaveBeenCalled();
+      expect(createAuditLog).not.toHaveBeenCalled();
+      expect(reserveCopiedSettlement).not.toHaveBeenCalled();
+      return;
+    }
     const result = await service.updateStatus({ id: 2, companyId: 12, permissions: ['OR:update'] } as AuthUser, '18', {
       status: OfficialReceiptStatus.FOR_APPROVAL,
     });
     expect(result.receipt.status).toBe(target);
-    expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: hasWorkflow ? 'For Approval' : 'Posted' }) }));
+    expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'For Approval' }) }));
     expect(createAuditLog).toHaveBeenCalledWith({
       data: expect.objectContaining({
         actorUserId: 2,
@@ -275,13 +284,7 @@ describe('OfficialReceiptService save submission and audit', () => {
         metadata: expect.objectContaining({ status: target, module: 'Official Receipt', referenceNo: 'OR-18' }),
       }),
     });
-    if (hasWorkflow) expect(reserveCopiedSettlement).not.toHaveBeenCalled();
-    else
-      expect(reserveCopiedSettlement).toHaveBeenCalledWith(
-        tx,
-        expect.anything(),
-        expect.objectContaining({ advanceId: 9n, documentType: 'OR', documentId: 18n, purpose: 'REFUND' }),
-      );
+    expect(reserveCopiedSettlement).not.toHaveBeenCalled();
   });
 });
 
@@ -332,6 +335,13 @@ describe('OfficialReceiptService approval and uncancel status rules', () => {
     const { service, update } = createService({ ...baseReceipt, status: OfficialReceiptStatus.FOR_APPROVAL }, { approval: { id: 1 } });
 
     await expect(service.updateStatus(user, '8', { status: 'POSTED' })).rejects.toThrow('through Approval Management');
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('rejects a direct post of a submitted receipt even before any approver has acted', async () => {
+    const { service, update } = createService({ ...baseReceipt, status: OfficialReceiptStatus.FOR_APPROVAL });
+
+    await expect(service.updateStatus(user, '8', { status: 'POSTED' })).rejects.toThrow('Cannot move Official Receipt from FOR_APPROVAL to POSTED.');
     expect(update).not.toHaveBeenCalled();
   });
 
