@@ -14,6 +14,7 @@ const plans = [
     yearlyCompareAtInCents: null,
     scope: 'ONBOARDING',
     status: 'ACTIVE',
+    isActive: true,
     systemCodes: ['ACCOUNTING'],
   },
   {
@@ -28,8 +29,10 @@ const plans = [
     monthlyCompareAtInCents: null,
     yearlyCompareAtInCents: null,
     scope: 'ONBOARDING',
-    status: 'ACTIVE',
-    systemCodes: ['ACCOUNTING_AND_INVENTORY'],
+    status: 'INACTIVE',
+    isActive: false,
+    // Phase 2 accounting-only release: hidden from plan lists; existing subscribers see Accounting modules only.
+    systemCodes: ['ACCOUNTING'],
   },
   {
     code: 'REGULAR_PLAN_ACCOUNTING',
@@ -44,6 +47,7 @@ const plans = [
     yearlyCompareAtInCents: null,
     scope: 'ADDITIONAL_COMPANY',
     status: 'ACTIVE',
+    isActive: true,
     systemCodes: ['ACCOUNTING'],
   },
   {
@@ -58,8 +62,10 @@ const plans = [
     monthlyCompareAtInCents: null,
     yearlyCompareAtInCents: null,
     scope: 'ADDITIONAL_COMPANY',
-    status: 'ACTIVE',
-    systemCodes: ['ACCOUNTING_AND_INVENTORY'],
+    status: 'INACTIVE',
+    isActive: false,
+    // Phase 2 accounting-only release: hidden from plan lists; existing subscribers see Accounting modules only.
+    systemCodes: ['ACCOUNTING'],
   },
 ] as const;
 
@@ -90,7 +96,7 @@ export async function seedSubscriptionPlans() {
         status: plan.status,
         trialDays: plan.trialDays,
         trialPriceInCents: plan.trialPriceInCents,
-        isActive: true,
+        isActive: plan.isActive,
       },
       create: planData,
     });

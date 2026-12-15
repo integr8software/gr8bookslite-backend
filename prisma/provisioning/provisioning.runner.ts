@@ -5,6 +5,7 @@ import { seedModules } from '../core/seeds/seedModules';
 import { seedModuleSystems } from '../core/seeds/seedModuleSystems';
 import { seedPartyEntityTypes } from '../books/seeds/seedPartyEntityTypes';
 import { seedSubscriptionPlans } from '../core/seeds/seedSubscriptionPlans';
+import { seedAccountingDefaultRoles } from '../core/seeds/accountingDefaultRoles';
 import { seedTaxes } from '../books/seeds/seedTaxes';
 import { seedTaxPostingRules } from '../../src/books/tax/seed/tax.seed';
 
@@ -14,9 +15,17 @@ export type ProvisionResult = {
   version: string;
 };
 
-export const PlatformProvisionVersion = '2026.10.28.0';
+export const PlatformProvisionVersion = '2026.12.15.0';
 
-const ProvisionSteps = ['platform-catalog', 'module-systems', 'party-entity-types', 'subscription-plans', 'taxes', 'tax-posting-rules'] as const;
+const ProvisionSteps = [
+  'platform-catalog',
+  'module-systems',
+  'party-entity-types',
+  'subscription-plans',
+  'accounting-default-roles',
+  'taxes',
+  'tax-posting-rules',
+] as const;
 
 export function buildProvisionChecksum() {
   return createHash('sha256')
@@ -47,6 +56,9 @@ export async function runPlatformProvision(): Promise<ProvisionResult> {
 
   console.log('Provisioning subscription plan system links.');
   await seedSubscriptionPlans();
+
+  console.log('Provisioning accounting default roles.');
+  await seedAccountingDefaultRoles();
 
   console.log('Provisioning taxes.');
   await seedTaxes();

@@ -5,6 +5,7 @@ import { seedModules } from './seedModules';
 import { seedModuleSystems } from './seedModuleSystems';
 import { seedSubscriptionPlans } from './seedSubscriptionPlans';
 import { seedSuperAdmin } from './seedSuperAdmin';
+import { seedAccountingDefaultRoles } from './accountingDefaultRoles';
 
 export async function seedCore() {
   console.log('Seeding Core domain...');
@@ -13,6 +14,7 @@ export async function seedCore() {
   await seedModules();
   await seedModuleSystems();
   await seedSubscriptionPlans();
+  await seedAccountingDefaultRoles();
   console.log('Core domain seed complete.');
 }
 
