@@ -4,7 +4,6 @@ import { seedCompanyWarehouseMaintenanceDefaults } from '../../warehouse-managem
 import * as numbering from './party-code.seed';
 import * as accountingOptions from '../utils/party-accounting-account.util';
 
-// These are native-client-shaped mocks, with no Core delegates or database access.
 describe('Books seed inputs across the Core boundary', () => {
   afterEach(() => jest.restoreAllMocks());
 

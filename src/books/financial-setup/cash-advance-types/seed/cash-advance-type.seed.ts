@@ -44,7 +44,6 @@ export async function seedCompanyCashAdvanceTypeDefaults(tx: BooksSeedTransactio
       nextNumber += 1;
       code = formatTransactionNumber({ prefix: 'CATM', padding: 6, suffix: '' }, nextNumber);
     }
-    // Saves and activation require an Advance Account, so a type seeded without one starts inactive.
     await tx.cashAdvanceType.create({ data: { companyId, code, name, status: advanceAccountId ? 'ACTIVE' : 'INACTIVE', advanceAccountId } });
     names.add(name.toLowerCase());
     codes.add(code.toUpperCase());

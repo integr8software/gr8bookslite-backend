@@ -1154,7 +1154,6 @@ function getTodayDateValue() {
   return new Date().toISOString().slice(0, 10);
 }
 
-/** Update rule: an omitted field keeps the saved value; an explicit null clears it. */
 function keepUnlessSent<T>(next: T | undefined, current: T): T {
   return next !== undefined ? next : current;
 }

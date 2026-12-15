@@ -106,9 +106,7 @@ export class CashAdvanceTypesService {
       description: dto.description?.trim() || null,
       liquidationTermId: liquidationTerm?.id ?? null,
       limit: dto.limit == null ? null : new Prisma.Decimal(dto.limit),
-      // Omitted fields from older clients keep the stored value.
       ...(dto.dueDateBasis !== undefined ? { dueDateBasis: dto.dueDateBasis } : {}),
-      // Cash and a Payment Type are mutually exclusive; setting one clears the other.
       ...(dto.defaultDisbursementMethod
         ? { defaultDisbursementMethod: dto.defaultDisbursementMethod, defaultPaymentTypeId: null }
         : {
@@ -145,7 +143,6 @@ export class CashAdvanceTypesService {
             return tx.cashAdvanceType.create({ data: { companyId, ...data, code, createdByUserId: user.id }, include: CashAdvanceTypeInclude });
           });
     } catch (error) {
-      // A concurrent save can pass the name check; the unique key then rejects it.
       throwConflictOnPrismaUniqueError(error, 'A Cash Advance Type with this name or code already exists.');
       throw error;
     }
@@ -169,10 +166,8 @@ export class CashAdvanceTypesService {
     return { record: response };
   }
 
-  /** Maps records for the API, resolving audit user ids to display names in one lookup. */
   private async responses(records: CashAdvanceTypeRecord[]) {
     const userNames = await this.core.auditUserNames(records.flatMap((record) => [record.createdByUserId, record.updatedByUserId]));
-    // A Cash default resolves to the company's Cash Payment Type (classification CASH), not a hard-coded name.
     const cashRecord = records.find((record) => record.defaultDisbursementMethod === 'CASH');
     const cashPaymentType = cashRecord ? await findDefaultCashPaymentType(this.books.persistence, cashRecord.companyId) : null;
     return records.map((record) => this.response(record, userNames, cashPaymentType));
@@ -195,7 +190,6 @@ export class CashAdvanceTypesService {
       limit: record.limit?.toNumber() ?? null,
       dueDateBasis: record.dueDateBasis === 'CASH_RELEASE' || record.dueDateBasis === 'ACTUAL_ARRIVAL' ? record.dueDateBasis : null,
       defaultDisbursementMethod: record.defaultDisbursementMethod === 'CASH' ? ('CASH' as const) : null,
-      // A Cash default reports the company's Cash Payment Type so Cash Advance prefill and CV/DV routing use the real type.
       defaultPaymentTypeId:
         record.defaultDisbursementMethod === 'CASH' ? (cashPaymentType?.id.toString() ?? null) : (record.defaultPaymentTypeId?.toString() ?? null),
       defaultPaymentTypeName: record.defaultDisbursementMethod === 'CASH' ? (cashPaymentType?.name ?? null) : (record.defaultPaymentType?.name ?? null),

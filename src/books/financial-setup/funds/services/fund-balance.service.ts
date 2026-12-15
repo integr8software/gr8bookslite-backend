@@ -45,14 +45,9 @@ type ReadClient = Pick<
   | 'pcfRfCountSheet'
 >;
 
-/** The document behind a fund movement (fund history and audit display). */
 export type FundDocumentRef = { module: string; id: string; documentNo: string; status: string; date: Date | null; description?: string };
-/** One payment into the fund (funding or a replenishment line) and when the custodian received it. */
-/** `encashedAt`: when a received check became spendable cash (left out = spendable when received). */
 export type FundReceipt = { amount: number; receivedAt: Date | null; encashedAt?: Date | null; sourceId?: string; document?: FundDocumentRef };
-/** One expenditure voucher paid from the fund. */
 export type FundSpend = { amount: number; releasedAt: Date | null; isApproved: boolean; document?: FundDocumentRef };
-/** One replenishment request of the fund. */
 export type FundReplenishment = { id: string; amount: number; isOpen: boolean };
 
 export type FundBalanceInput = {
@@ -60,46 +55,28 @@ export type FundBalanceInput = {
   spend: FundSpend[];
   replenishmentReceipts: FundReceipt[];
   replenishments: FundReplenishment[];
-  /** Fund returns (OR/AR/CR Copy From Fund). Amount = net credit to the fund account; received when posted. */
   returns?: FundReceipt[];
-  /** Count Sheet settlement documents. Signed amount = debit - credit on the fund account; effective when posted. */
   adjustments?: FundReceipt[];
-  /** Recognized overage kept by an authorized funding adjustment: raises the allocation, moves no cash. */
   retentions?: FundReceipt[];
   closedAt?: Date | null;
   asOf: Date;
 };
 
 export type FundBalance = {
-  /** Approved allocation actually received by the custodian (establishment + increases - posted returns). */
   authorizedAmount: number;
   settlementAdjustmentAmount: number;
-  /** Recognized overage neither returned nor retained: held in the fund pending disposition, never spendable. */
   excessCashAmount: number;
-  /** Released funding or replenishment checks not yet encashed: held by the custodian, never spendable. */
   unencashedCheckAmount: number;
-  /** Funding vouchers prepared, approved or posted but not yet received. */
   pendingFundingAmount: number;
-  /** Return receipts prepared or awaiting approval (not yet posted). */
   pendingReturnAmount: number;
-  /** Cash the custodian should hold: authorized + received replenishment - released vouchers + settlement adjustments. */
   expectedCashAmount: number;
-  /** Approved vouchers whose cash is not released yet. */
   reservedAmount: number;
-  /** Expected cash less reservations, excess pending disposition and unencashed checks. */
   availableAmount: number;
-  /** Released vouchers not yet covered by received replenishment. */
   outstandingPaidAmount: number;
-  /** Open replenishment requests not yet received. A subset of the outstanding paid amount, never added to it. */
   pendingReplenishmentAmount: number;
-  /** Replenishment received per replenishment id. */
   receivedByReplenishment: Map<string, number>;
 };
 
-/**
- * When a voucher's cash left the fund. An opening voucher (adopted or external) was paid before the fund was set up:
- * it counts from the opening cutoff, never earlier, so it never reduces cash the opening did not yet hold.
- */
 export function getFundSpendAt(voucher: { releasedAt: Date | null; openingSource?: string | null; fundOpening?: { openingCutoffAt: Date } | null }) {
   const cutoff = voucher.openingSource ? voucher.fundOpening?.openingCutoffAt : null;
   if (!voucher.releasedAt || !cutoff) return voucher.releasedAt;
@@ -108,11 +85,6 @@ export function getFundSpendAt(voucher: { releasedAt: Date | null; openingSource
 
 const sum = (values: number[]) => roundMoney(values.reduce((total, value) => total + value, 0));
 
-/**
- * Fund balance as of a cutoff (decision 2026-11-28). Only real cash movements count: received funding, released
- * vouchers, received replenishment, posted returns and posted settlement documents. Approval, posting a DV with
- * unreleased checks, or creating a replenishment never moves cash.
- */
 export function summarizeFundBalance(input: FundBalanceInput): FundBalance {
   const { asOf } = input;
   const returns = input.returns ?? [];
@@ -122,7 +94,6 @@ export function summarizeFundBalance(input: FundBalanceInput): FundBalance {
   const pendingReturnAmount = sum(returns.filter((item) => !isReceivedBy(item.receivedAt, asOf)).map((item) => item.amount));
   const adjustmentAmount = sum((input.adjustments ?? []).filter((item) => isReceivedBy(item.receivedAt, asOf)).map((item) => item.amount));
   const retainedAmount = sum((input.retentions ?? []).filter((item) => isReceivedBy(item.receivedAt, asOf)).map((item) => item.amount));
-  // A check counts as cash for the whole Manila day it cleared, so a clearing time later that day still frees it.
   const clearedBy = endOfManilaDay(asOf);
   const unencashedCheckAmount = sum(
     [...input.funding, ...input.replenishmentReceipts]
@@ -141,13 +112,11 @@ export function summarizeFundBalance(input: FundBalanceInput): FundBalance {
   const pendingReplenishmentAmount = sum(
     input.replenishments.filter((item) => item.isOpen).map((item) => Math.max(0, roundMoney(item.amount - (receivedByReplenishment.get(item.id) ?? 0)))),
   );
-  // A retention moves recognized excess into the allocation, so it is taken back out of the adjustments (no cash counted twice).
   const authorizedAmount = roundMoney(receivedFunding - returnedAmount + retainedAmount);
   const expectedCashAmount = roundMoney(authorizedAmount + replenishmentReceived - releasedSpend + adjustmentAmount - retainedAmount);
   const excessCashAmount = Math.max(0, roundMoney(adjustmentAmount - retainedAmount));
   return {
     authorizedAmount: input.closedAt && input.closedAt <= asOf ? 0 : authorizedAmount,
-    // Net of retentions: a count reconciles against the raised allocation plus only the excess still pending.
     settlementAdjustmentAmount: roundMoney(adjustmentAmount - retainedAmount),
     excessCashAmount,
     unencashedCheckAmount,
@@ -155,7 +124,6 @@ export function summarizeFundBalance(input: FundBalanceInput): FundBalance {
     pendingReturnAmount,
     expectedCashAmount,
     reservedAmount,
-    // Decision 2026-12-02: excess pending disposition and checks not yet encashed stay in expected cash but are never spendable.
     availableAmount: roundMoney(expectedCashAmount - reservedAmount - excessCashAmount - unencashedCheckAmount),
     outstandingPaidAmount: Math.max(0, roundMoney(releasedSpend - replenishmentReceived)),
     pendingReplenishmentAmount,
@@ -164,10 +132,8 @@ export function summarizeFundBalance(input: FundBalanceInput): FundBalance {
 }
 
 export type FundMovementType = 'FUNDING' | 'SPEND' | 'REPLENISHMENT' | 'RETURN' | 'ADJUSTMENT';
-/** One cash movement of the fund, for the fund history (only movements that happened). */
 export type FundMovement = { type: FundMovementType; at: Date; cashIn: number; cashOut: number; document: FundDocumentRef | null };
 
-/** Cash movements that happened by `asOf`, oldest first. Pending documents are not movements. */
 export function listFundMovements(input: FundBalanceInput): FundMovement[] {
   const movements: FundMovement[] = [];
   const add = (type: FundMovementType, at: Date | null, signed: number, document?: FundDocumentRef) => {
@@ -189,7 +155,6 @@ const LiveDisbursementVoucherStatuses = [
   DisbursementVoucherStatus.POSTED,
   DisbursementVoucherStatus.CLOSED,
 ];
-/** Receipt statuses that still hold a fund return or settlement (a cancelled or disapproved one frees it). */
 export const LiveReceiptStatuses = {
   OR: [OfficialReceiptStatus.DRAFT, OfficialReceiptStatus.FOR_APPROVAL, OfficialReceiptStatus.POSTED],
   CR: [CollectionReceiptStatus.DRAFT, CollectionReceiptStatus.FOR_APPROVAL, CollectionReceiptStatus.POSTED],
@@ -197,7 +162,6 @@ export const LiveReceiptStatuses = {
 } as const;
 export const LiveJournalVoucherStatuses = [JournalVoucherStatus.DRAFT, JournalVoucherStatus.FOR_APPROVAL, JournalVoucherStatus.POSTED];
 export type FundReceiptType = keyof typeof LiveReceiptStatuses;
-/** Documents that can return fund cash (receipts) or settle a count sheet variance (receipts and JV). */
 export type FundLinkedDocumentType = FundReceiptType | 'JV';
 export const FundReceiptModules: Record<FundLinkedDocumentType, string> = {
   OR: 'Official Receipt',
@@ -238,16 +202,10 @@ const isPosted = (status: string) => status === 'POSTED';
 export class FundBalanceService {
   constructor(private readonly prismaProvider: BooksPrismaService) {}
 
-  /** Serializes everything that moves one fund's cash until the transaction ends (row lock on the fund). */
   async lockFund(tx: Prisma.TransactionClient, fundId: bigint) {
-    // Writing the fund row locks it until commit, so the next request waits and then reads the committed balance.
     await tx.fund.update({ where: { id: fundId }, data: { updatedAt: new Date() } });
   }
 
-  /**
-   * Re-derives the fund's current balance and stores it on the fund (the list reads this cache).
-   * Call inside every transaction that moves the fund's cash; returns the fresh balance.
-   */
   async refreshSnapshot(tx: Prisma.TransactionClient, companyId: number, fundId: bigint): Promise<FundBalance> {
     await this.lockFund(tx, fundId);
     const balance = await this.getBalance(companyId, fundId, { client: tx });
@@ -266,12 +224,10 @@ export class FundBalanceService {
     return balance;
   }
 
-  /** Balance of one fund as of `asOf` (default now). Pass `client` to read inside a transaction. */
   async getBalance(companyId: number, fundId: bigint, options: { asOf?: Date; client?: ReadClient } = {}): Promise<FundBalance> {
     return summarizeFundBalance(await this.loadInputs(companyId, fundId, options));
   }
 
-  /** Cash movements of one fund up to `asOf` (default now), oldest first. */
   async getMovements(companyId: number, fundId: bigint, options: { asOf?: Date; client?: ReadClient } = {}): Promise<FundMovement[]> {
     return listFundMovements(await this.loadInputs(companyId, fundId, options));
   }
@@ -299,7 +255,6 @@ export class FundBalanceService {
     const replenishmentFields = { id: true, amount: true, status: true } as const;
 
     const [openings, cashFunding, disbursementFunding, spend, replenishments, returns, adjustments] = await Promise.all([
-      // An approved Existing Fund opening is the fund's funding at its cutoff (decision 2026-12-01).
       client.fundOpening.findMany({
         where: { companyId, fundId, status: FundOpeningStatus.APPROVED },
         select: { id: true, transactionNo: true, status: true, openingCutoffAt: true, authorizedAmount: true },
@@ -420,7 +375,6 @@ export class FundBalanceService {
     };
   }
 
-  /** Paid CV/DV lines that copied from the fund's replenishments, with the time the custodian received them. */
   async findReplenishmentReceipts(
     client: Pick<ReadClient, 'cashVoucherDetail' | 'disbursementVoucherDetail'>,
     companyId: number,
@@ -472,11 +426,6 @@ export class FundBalanceService {
     ];
   }
 
-  /**
-   * Net effect (debit - credit) of each document's journal lines on one account, keyed `${type}:${id}`.
-   * Receipts keep their journal under JournalEntryHeader (referenceType OR/CR/AR) from the first save; a JV
-   * (referenceType JV) only once it is submitted (a draft JV keeps its lines as draftLines JSON).
-   */
   async documentAccountEffects(
     client: Pick<ReadClient, 'journalEntryDetail'>,
     companyId: number,
@@ -500,7 +449,6 @@ export class FundBalanceService {
     return effects;
   }
 
-  /** Live fund-return receipts. Amount = net credit to the fund account; received when the receipt is posted. */
   private async findFundReturns(client: ReadClient, companyId: number, fundId: bigint, fundAccountId: bigint): Promise<FundReceipt[]> {
     const where = { companyId, fundId, deletedAt: null };
     const [officialReceipts, collectionReceipts, acknowledgementReceipts] = await Promise.all([
@@ -534,7 +482,6 @@ export class FundBalanceService {
     }));
   }
 
-  /** Posted settlement documents of the fund's count sheets. Signed amount = debit - credit on the fund account. */
   private async findSettlementAdjustments(client: ReadClient, companyId: number, fundId: bigint, fundAccountId: bigint): Promise<FundReceipt[]> {
     const where = { companyId, pcfRfCountSheet: { fundId }, status: 'POSTED' as const };
     const [officialReceipts, collectionReceipts, acknowledgementReceipts, journalVouchers] = await Promise.all([

@@ -158,7 +158,6 @@ describe('ResponsibilityCentersService', () => {
     };
     const service = createService({
       responsibilityCenter: {
-        // existing center, then the parent lookup, then the cycle walk (parent has no parent)
         findFirst: jest.fn().mockResolvedValueOnce(existingCenter).mockResolvedValueOnce(inactiveParent).mockResolvedValueOnce({ parentId: null }),
       },
       $transaction: createTransactionMock(tx),

@@ -136,7 +136,6 @@ export class DisbursementTypesService {
     const moduleCode = context.moduleCode;
     const label = context.label;
     ensureModuleAction(user, companyId, moduleCode, PermissionAction.CREATE, `You do not have permission to add ${label}.`);
-    // Creates a chart account, so COA:create applies too (decision 2026-12-09).
     ensureModuleAction(user, companyId, 'COA', PermissionAction.CREATE, 'You do not have permission to add chart accounts.');
 
     if (!dto.parentAccountId) {
