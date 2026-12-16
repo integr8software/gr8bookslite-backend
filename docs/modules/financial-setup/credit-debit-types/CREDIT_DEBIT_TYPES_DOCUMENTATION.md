@@ -1,6 +1,6 @@
-# Credit & Debit Memo Maintenance Backend Documentation
+# Credit & Debit Types Backend Documentation
 
-Credit & Debit Memo Maintenance (`CDM`, formerly "Credit & Debit Types") is the list of memo types a company uses on Credit Memos and Debit Memos, for example *Sales Return*, *Price Adjustment* or *Bank Charge*. Each record has a memo category (Credit or Debit), a name, a purpose and a default account from the Chart of Accounts. The controller, service, DTOs and seed live in `src/books/financial-setup/credit-debit-types/`.
+Credit & Debit Types (`CDM`) is the list of memo types a company uses on Credit Memos and Debit Memos, for example *Sales Return*, *Price Adjustment* or *Bank Charge*. Each record has a memo category (Credit or Debit), a name, a purpose and a default account from the Chart of Accounts. The controller, service, DTOs and seed live in `src/books/financial-setup/credit-debit-types/`.
 
 ## Persistence and API
 

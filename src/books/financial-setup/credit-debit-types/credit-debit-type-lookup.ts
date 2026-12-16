@@ -9,6 +9,6 @@ export async function resolveActiveCreditDebitType(client: BooksSeedTransaction,
     where: { id: parsePositiveBigIntId(id, 'memo type ID'), companyId, memoKind, status: ChartAccountStatus.ACTIVE },
     select: { id: true, name: true },
   });
-  if (!type) throw new BadRequestException('Select an active memo type from Credit & Debit Memo Maintenance.');
+  if (!type) throw new BadRequestException('Select an active memo type from Credit & Debit Types.');
   return type;
 }

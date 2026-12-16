@@ -96,7 +96,7 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
   },
   {
     code: 'CDM',
-    name: 'Credit & Debit Memo Maintenance',
+    name: 'Credit & Debit Types',
     icon: 'receipt',
     type: Maintenance,
   },

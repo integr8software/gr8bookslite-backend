@@ -45,7 +45,6 @@ model CashVoucher {
   postedAt            DateTime? @map("posted_at")
   deletedAt           DateTime? @map("deleted_at")
 
-  /// Cash Release (decision 2026-12-02): set when the posted cash is handed over; no journal entry.
   releasedAt              DateTime? @map("released_at")
   releasedTo              String?   @map("released_to") @db.VarChar(255)
   releasedByUserId        Int?      @map("released_by_user_id")
@@ -111,7 +110,6 @@ model CashVoucherDetail {
   accountId                BigInt? @map("account_id")
   accountCodeSnapshot      String  @map("account_code_snapshot") @db.VarChar(80)
   accountTitleSnapshot     String  @map("account_title_snapshot") @db.VarChar(255)
-  /// Line the form generated from a source row (input-vat, ewt, credit, payment-credit); null for user rows.
   generatedKind            String? @map("generated_kind") @db.VarChar(20)
 
   grossAmount      Decimal @default(0) @map("gross_amount") @db.Decimal(18, 2)
@@ -285,7 +283,6 @@ model DisbursementVoucherDetail {
   accountId                BigInt? @map("account_id")
   accountCodeSnapshot      String  @map("account_code_snapshot") @db.VarChar(80)
   accountTitleSnapshot     String  @map("account_title_snapshot") @db.VarChar(255)
-  /// Line the form generated from a source row (input-vat, ewt, credit, payment-credit); null for user rows.
   generatedKind            String? @map("generated_kind") @db.VarChar(20)
 
   grossAmount      Decimal @default(0) @map("gross_amount") @db.Decimal(18, 2)
@@ -848,7 +845,6 @@ model PcfRfCountSheet {
   countResult              PcfRfCountResult? @map("count_result")
   countPurpose             PcfRfCountPurpose @default(REGULAR) @map("count_purpose")
   incomingCustodianPartyId BigInt?           @map("incoming_custodian_party_id")
-  // Decision 2026-12-02: recognized overage kept in the fund by an authorized funding adjustment (raises the allocation, moves no cash).
   retainedExcessAmount     Decimal           @default(0) @map("retained_excess_amount") @db.Decimal(18, 2)
   retainedAt               DateTime?         @map("retained_at") @db.Timestamptz(6)
   retainedByUserId         Int?              @map("retained_by_user_id")

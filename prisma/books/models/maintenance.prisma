@@ -431,7 +431,6 @@ model ServiceMaintenance {
   createdAt                 DateTime                @default(now()) @map("created_at")
   updatedAt                 DateTime?               @map("updated_at")
   deletedAt                 DateTime?               @map("deleted_at")
-  // SALES services use revenueCoa, PURCHASES services use expenseCoa (decision 2026-12-14).
   revenueCoa                ChartAccount?           @relation("ServiceMaintenanceRevenueCoa", fields: [revenueCoaId], references: [id], onDelete: Restrict)
   expenseCoa                ChartAccount?           @relation("ServiceMaintenanceExpenseCoa", fields: [expenseCoaId], references: [id], onDelete: Restrict)
   purchaseRequestEntries    PurchaseRequestEntry[]
@@ -1012,7 +1011,6 @@ model Fund {
   fundCode         String               @map("fund_code") @db.VarChar(80)
   fundName         String               @map("fund_name") @db.VarChar(150)
   classification   FundClassification
-  // Decision 2026-12-01: locked once the fund is established or opened.
   accountingMethod FundAccountingMethod @default(IMPREST) @map("accounting_method")
 
   custodianPartyId       BigInt  @map("custodian_party_id")
@@ -1020,8 +1018,6 @@ model Fund {
   projectId              BigInt? @map("project_id")
   currencyCode           String  @default("PHP") @map("currency_code") @db.VarChar(10)
   fundAccountId          BigInt  @map("fund_account_id")
-  // Overage recognition credits Cash Over; shortage write-offs debit Cash Short.
-  // Physical column retained to preserve existing overage assignments.
   cashOverAccountId      BigInt? @map("cash_over_short_account_id")
   cashShortAccountId     BigInt? @map("cash_short_account_id")
 
