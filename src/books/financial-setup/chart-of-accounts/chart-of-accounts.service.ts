@@ -1,11 +1,12 @@
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { ChartAccountLevel, ChartAccountStatus, ChartAccountType, Prisma } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { MaintenanceTransactionOptions } from '../../../common/constants/transaction.constant';
 import { parseOptionalPositiveBigIntIdOrUndefined, parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { RealtimeRooms, RealtimeService } from '../../../core/realtime/realtime.service';
 import { resolveAuditUserNames } from '../../../common/utils/audit-user.util';
 import { CreateChartAccountDto } from './dto/create-chart-account.dto';
 import { GetChartAccountListQueryDto } from './dto/get-chart-account-list-query.dto';
@@ -26,12 +27,17 @@ import {
 import { StandardDefaultAccountMappings } from './seed/chart-of-accounts-system-groups.seed';
 import { getAccountRoleIssue, toAccountGroupJson } from './utils/system-account-groups.util';
 
-import { getActiveCompanyId } from '../../../common/utils/module-access.util';
-import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
-import { ensureModuleAction } from '../../../common/utils/module-permissions.util';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { canAccessModuleAction, ensureModuleAction } from '../../../common/utils/module-permissions.util';
+import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
 
 const ChartOfAccountsModuleCode = 'COA';
+const ChartAccountTreeReaderModuleCodes = [ChartOfAccountsModuleCode, 'CV', 'DV'] as const;
+const ChartAccountNextCodeReaderModuleCodes = [ChartOfAccountsModuleCode, 'SM'] as const;
+const ChartAccountViewForbiddenMessage = 'You do not have permission to view the chart of accounts.';
+const ChartOfAccountsRealtimeScope = 'chart-of-accounts';
+
 @Injectable()
 export class ChartOfAccountsService {
   private get prisma() {
@@ -42,11 +48,17 @@ export class ChartOfAccountsService {
     private readonly prismaProvider: BooksPrismaService,
     private readonly core: CoreLookupService,
     private readonly settings: ChartOfAccountsSettingsService,
+    private readonly realtime: RealtimeService,
   ) {}
+
+  private signalChartAccountsChanged(companyId: number) {
+    this.realtime.emit(RealtimeRooms.company(companyId), 'data.changed', { scope: ChartOfAccountsRealtimeScope });
+  }
 
   async findAll(user: AuthUser, query: GetChartAccountListQueryDto) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
+    this.assertCanViewChartAccounts(user, companyId, [ChartOfAccountsModuleCode]);
     const parentAccountId = parseOptionalPositiveBigIntIdOrUndefined(query.parentAccountId, 'parentAccountId');
     const search = query.search?.trim();
 
@@ -121,6 +133,7 @@ export class ChartOfAccountsService {
   async findTree(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
+    this.assertCanViewChartAccounts(user, companyId, ChartAccountTreeReaderModuleCodes);
     const accounts = await this.prisma.chartAccount.findMany({
       where: {
         companyId,
@@ -138,6 +151,7 @@ export class ChartOfAccountsService {
   async findOne(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
+    this.assertCanViewChartAccounts(user, companyId, [ChartOfAccountsModuleCode]);
     const account = await this.findAccountOrThrow(companyId, parsePositiveBigIntId(id));
 
     return {
@@ -148,6 +162,7 @@ export class ChartOfAccountsService {
   async findNextCode(user: AuthUser, query: GetNextChartAccountCodeQueryDto) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
+    this.assertCanViewChartAccounts(user, companyId, ChartAccountNextCodeReaderModuleCodes);
     const parentAccountId = parseOptionalPositiveBigIntIdOrUndefined(query.parentAccountId, 'parentAccountId');
     const parentAccount = parentAccountId ? await this.findActiveParentAccount(companyId, parentAccountId) : null;
 
@@ -175,6 +190,14 @@ export class ChartOfAccountsService {
       accountCode,
       editable,
     };
+  }
+
+  private assertCanViewChartAccounts(user: AuthUser, companyId: number, moduleCodes: readonly string[]) {
+    if (moduleCodes.some((moduleCode) => canAccessModuleAction(user, companyId, moduleCode, PermissionAction.VIEW))) {
+      return;
+    }
+
+    throw new ForbiddenException(ChartAccountViewForbiddenMessage);
   }
 
   async create(user: AuthUser, dto: CreateChartAccountDto) {
@@ -232,6 +255,7 @@ export class ChartOfAccountsService {
           include: ChartAccountInclude,
         });
       }, MaintenanceTransactionOptions);
+      this.signalChartAccountsChanged(companyId);
 
       return {
         message: 'Chart account created.',
@@ -367,6 +391,7 @@ export class ChartOfAccountsService {
 
         return this.findAccountOrThrow(companyId, accountId, tx);
       }, MaintenanceTransactionOptions);
+      this.signalChartAccountsChanged(companyId);
 
       return {
         message: 'Chart account updated.',
@@ -394,7 +419,6 @@ export class ChartOfAccountsService {
       }
 
       if (dto.status === ChartAccountStatus.INACTIVE) {
-        // Deactivating a parent deactivates every descendant; activating it later activates the parent only.
         const descendantIds = (await this.findDescendantAccounts(companyId, accountId, tx)).map((descendant) => descendant.id);
         const deactivatedIds = [accountId, ...descendantIds];
 
@@ -420,6 +444,7 @@ export class ChartOfAccountsService {
         include: ChartAccountInclude,
       });
     }, MaintenanceTransactionOptions);
+    this.signalChartAccountsChanged(companyId);
 
     return {
       message: dto.status === ChartAccountStatus.ACTIVE ? 'Chart account activated.' : 'Chart account deactivated.',
@@ -639,7 +664,6 @@ export class ChartOfAccountsService {
     return parentAccount;
   }
 
-  /** Admin and Super Admin pass through reserved-role access; other users need the COA module permission. */
   private async authorizeManage(user: AuthUser, companyId: number, action: PermissionAction) {
     await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, ChartOfAccountsModuleCode, action, 'You do not have permission to manage chart accounts.');

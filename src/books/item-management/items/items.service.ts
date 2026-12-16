@@ -203,15 +203,12 @@ export class ItemsService {
   }
 
   async importItems(user: AuthUser, dto: ImportItemsDto): Promise<ImportItemsResponseDto> {
-    // Fail authorization before saving any rows or returning row-level results.
     await this.authorize(user, PermissionAction.CREATE);
     const items: ItemBasicInfoResponseDto[] = [];
     for (const [index, row] of dto.items.entries()) {
       try {
         items.push(await this.create(user, { ...row, code: row.code ?? '', branchUnitId: dto.branchUnitId }));
       } catch (error) {
-        // Each create commits its item and sequence together. Report the saved prefix
-        // so clients retain only unsaved rows for correction and retry.
         if (error instanceof HttpException && [401, 403].includes(error.getStatus())) throw error;
         return {
           items,

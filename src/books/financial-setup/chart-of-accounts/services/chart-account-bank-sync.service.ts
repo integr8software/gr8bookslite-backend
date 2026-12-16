@@ -69,7 +69,6 @@ export class ChartAccountBankSyncService {
     }
   }
 
-  // Any active posting account may back a bank; it no longer has to sit under Cash in Banks.
   private validateChartAccountOrThrow(companyId: number, chartAccount: ChartAccountForSync) {
     if (
       chartAccount.companyId !== companyId ||

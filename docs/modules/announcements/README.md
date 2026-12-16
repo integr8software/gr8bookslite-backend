@@ -8,6 +8,7 @@ Super admins write announcements; users in targeted companies receive them in re
 - PUBLISHED with a future `publishAt` -> DRAFT (unpublish).
 - PUBLISHED -> ARCHIVED. ARCHIVED is final: no edits, no republish.
 - DRAFT and PUBLISHED are editable. A PUBLISHED one may change `publishAt`/`expiresAt`, including extending an expired one, while `expiresAt > now`.
+- Any announcement can be permanently deleted (`DELETE /api/v1/master/announcements/:id`, 204). Its company targets and user receipts cascade; an `ANNOUNCEMENT`/`DELETE` audit row keeps the title and status. Deleting a non-draft emits `announcements.changed` so it leaves open screens.
 - `expiresAt` is required and must be later than `publishAt`; announcements never live forever.
 - The master list derives Draft / Scheduled / Live / Expired / Archived from status and dates.
 

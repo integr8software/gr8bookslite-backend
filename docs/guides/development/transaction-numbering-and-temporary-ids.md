@@ -70,6 +70,15 @@ Cash Receipt (OR, CR, AR, PVR), Cash Disbursement (CV, DV, PCV, PCR, RFP, RF, RF
 - Helpers: `resolveUnissuedTransactionNumber` (unissued saves) and `pickRequestedTransactionNumber` (the typed number to pass to `resolveTransactionNumberForCompanyBranch` at issuance).
 - The frontend never formats numbers. It reads the mode from the setup bootstrap and the Auto preview from `GET /system-administration/transaction-number-sequences/:moduleId/temporary-preview`. The number field is editable only under MANUAL.
 
+## Cash Receipts always need approval (decision 2026-12-14)
+
+CR, OR, AR and PVR are issued only by final approval in Approval Management:
+
+- Submitting without an active approval workflow whose rule and approver match is rejected. The receipt stays a Draft with its temporary ID (AUTO) and is never posted automatically.
+- Final approval posts the receipt and allocates the permanent number from the module's transaction number setup.
+- The receipt status endpoints reject a direct move to Posted.
+- Editing a posted CR also needs a matching workflow; without one the edit is rejected.
+
 ## Sequence integrity: last committed save and concurrent requests
 
 Maintain independent permanent and temporary sequences for each resolved scope. The next automatic allocation follows the last committed allocation in that sequence, starting at the configured starting number when there is no history. For example, after `<module>TMP-000041`, two successful concurrent temporary saves should commit `000042` and `000043`. Permanent issuance follows its own counter; issuing a previously saved draft must not advance the temporary counter.

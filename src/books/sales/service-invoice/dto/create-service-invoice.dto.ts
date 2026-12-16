@@ -39,6 +39,12 @@ export class CreateServiceInvoiceDto {
   @MaxLength(120)
   referenceNo?: string | null;
 
+  @ApiPropertyOptional({ description: "The customer's own purchase order number.", nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  customerPoNo?: string | null;
+
   @IsOptional()
   @IsString()
   @MaxLength(40)

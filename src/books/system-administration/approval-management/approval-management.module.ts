@@ -9,9 +9,20 @@ import { RealtimeModule } from '../../../core/realtime/realtime.module';
 import { CashAdvanceModule } from '../../cash-disbursements/cash-advance/cash-advance.module';
 import { PurchaseOrderModule } from '../../purchasing/purchase-order/purchase-order.module';
 import { FundsModule } from '../../financial-setup/funds/funds.module';
+import { BankDepositModule } from '../../cash-receipts/bank-deposit/bank-deposit.module';
 
 @Module({
-  imports: [PrismaModule, AccessControlModule, AuthModule, ModuleSettingsModule, CashAdvanceModule, RealtimeModule, PurchaseOrderModule, FundsModule],
+  imports: [
+    PrismaModule,
+    AccessControlModule,
+    AuthModule,
+    ModuleSettingsModule,
+    CashAdvanceModule,
+    RealtimeModule,
+    PurchaseOrderModule,
+    FundsModule,
+    BankDepositModule,
+  ],
   controllers: [ApprovalManagementController],
   providers: [ApprovalManagementService],
   exports: [ApprovalManagementService],

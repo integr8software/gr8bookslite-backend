@@ -342,7 +342,6 @@ export const StandardDefaultAccountMappings = [
     section: 'Tax',
     accountType: null,
     required: true,
-    // Sales CWT withheld by customers is a receivable (asset), not the 2010002001 liability.
     accountCode: '1010104008',
     requiredLevel: ChartAccountLevel.SPECIFIC,
     usageType: DefaultAccountUsageType.POSTING,

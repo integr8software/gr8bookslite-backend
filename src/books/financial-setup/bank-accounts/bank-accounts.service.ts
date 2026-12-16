@@ -282,7 +282,6 @@ export class BankAccountsService {
     const nextDto = { ...toBankAccountDtoLike(currentBankAccount), ...dto };
     const nextAccountName = resolveBankAccountName(nextDto);
     validateBankInput(nextDto);
-    // Check the merged values: a branch-only change can still collide with another bank.
     await this.support.ensureBankAccountAvailable(companyId, nextDto, bankAccountId);
     const [currencyExchangeRate] = await this.support.resolveExchangeRates(companyId, [nextDto]);
 
@@ -393,8 +392,6 @@ export async function assertBankCheckNumbersAvailable(
   }
   if (!requested.size) return;
 
-  // Serialize check-number validation for this bank until the surrounding transaction commits.
-  // Adding zero locks the bank row without changing its series or audit fields.
   const locked = await tx.bankAccount.updateMany({
     where: { id: input.bankId, companyId: input.companyId },
     data: { seriesDigits: { increment: 0 } },
@@ -407,8 +404,6 @@ export async function assertBankCheckNumbersAvailable(
   if (!bank) throw new BadRequestException('Selected bank account was not found.');
 
   const exclude = (document: BankCheckDocument) => (document === input.document && input.documentId ? { id: { not: input.documentId } } : {});
-  // Receipts hold the payer's checks deposited to this bank; CV/DV hold checks this bank issues.
-  // They are different check series, so each side is compared only with its own documents.
   const isIssuedCheck = input.document === 'CV' || input.document === 'DV';
   const receiptSelect = { transactionNo: true, details: { select: { checkNo: true } } } as const;
   const [collection, acknowledgement, official, provisional, cashVouchers, disbursementVouchers] = await Promise.all([
@@ -493,4 +488,66 @@ export async function assertVoucherBankCheckNumbersAvailable(
     document: input.document,
     documentId: input.documentId,
   });
+}
+
+export type BankCheckSide = 'ISSUED' | 'RECEIVED';
+
+export async function findUsedBankCheckNumbers(db: Prisma.TransactionClient, input: { companyId: number; side: BankCheckSide }) {
+  const banks = await db.bankAccount.findMany({
+    where: { companyId: input.companyId },
+    select: { id: true, coa: { select: { id: true, accountCode: true } } },
+    orderBy: { id: 'asc' },
+  });
+  const usedByBank = new Map(banks.map((bank) => [bank.id.toString(), new Set<string>()]));
+  const add = (bankId: bigint | null | undefined, checkNo: string | null | undefined) => {
+    if (bankId === null || bankId === undefined || typeof checkNo !== 'string' || !checkNo.trim()) return;
+    usedByBank.get(bankId.toString())?.add(bankCheckNumberKey(checkNo));
+  };
+
+  if (input.side === 'RECEIVED') {
+    const where = { companyId: input.companyId, fromBankId: { not: null } };
+    const select = { fromBankId: true, details: { select: { checkNo: true } } } as const;
+    const receipts = await Promise.all([
+      db.collectionReceipt.findMany({ where, select }),
+      db.acknowledgementReceipt.findMany({ where, select }),
+      db.officialReceipt.findMany({ where, select }),
+      db.provisionalReceipt.findMany({ where, select }),
+    ]);
+    for (const receipt of receipts.flat()) {
+      for (const detail of receipt.details) add(receipt.fromBankId, detail.checkNo);
+    }
+  } else if (banks.length) {
+    const bankIdByCoaId = new Map(banks.map((bank) => [bank.coa.id.toString(), bank.id]));
+    const bankIdByAccountCode = new Map(banks.map((bank) => [bank.coa.accountCode, bank.id]));
+    const [cashVouchers, disbursementVouchers] = await Promise.all([
+      db.cashVoucher.findMany({
+        where: { companyId: input.companyId, creditAccountId: { in: banks.map((bank) => bank.coa.id) } },
+        select: { creditAccountId: true, details: { select: { checkNo: true } } },
+      }),
+      db.disbursementVoucher.findMany({
+        where: {
+          companyId: input.companyId,
+          OR: banks.map((bank) => ({ paymentDetails: { path: ['bankAccountCode'], equals: bank.coa.accountCode } })),
+        },
+        select: { paymentDetails: true, details: { select: { checkNo: true } } },
+      }),
+    ]);
+    for (const voucher of cashVouchers) {
+      const bankId = voucher.creditAccountId === null ? undefined : bankIdByCoaId.get(voucher.creditAccountId.toString());
+      for (const detail of voucher.details) add(bankId, detail.checkNo);
+    }
+    for (const voucher of disbursementVouchers) {
+      const payment =
+        voucher.paymentDetails && typeof voucher.paymentDetails === 'object' && !Array.isArray(voucher.paymentDetails) ? voucher.paymentDetails : {};
+      const bankId = typeof payment.bankAccountCode === 'string' ? bankIdByAccountCode.get(payment.bankAccountCode) : undefined;
+      add(bankId, typeof payment.checkNo === 'string' ? payment.checkNo : undefined);
+      for (const detail of voucher.details) add(bankId, detail.checkNo);
+    }
+  }
+
+  return banks.map((bank) => ({
+    bankId: bank.id.toString(),
+    accountCode: bank.coa.accountCode,
+    checkNumbers: [...(usedByBank.get(bank.id.toString()) ?? [])],
+  }));
 }

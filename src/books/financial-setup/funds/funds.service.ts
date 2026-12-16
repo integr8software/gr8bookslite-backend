@@ -47,7 +47,6 @@ import { FundLifecycleSyncService } from './services/fund-lifecycle-sync.service
 import { resolveFundCustodian } from './utils/funds-custodian.util';
 
 export const FundsModuleCode = 'FUND';
-/** Fund codes use one numbering-only sequence per classification (default prefixes PCF / RFF). */
 export const FundsNumberingModuleCodes: Record<FundClassification, string> = {
   PETTY_CASH: 'PCF',
   REVOLVING_FUND: 'RFF',
@@ -56,7 +55,6 @@ const AuditConfig = { module: 'Funds', entityType: 'Fund' };
 const PermissionMessage = 'You do not have permission to manage funds.';
 
 type PrismaWrite = Prisma.TransactionClient;
-/** Count sheet fields the turnover and closure gates read. */
 const CountSheetGateSelect = {
   id: true,
   sheetNo: true,
@@ -71,11 +69,6 @@ const CountSheetGateSelect = {
 } satisfies Prisma.PcfRfCountSheetSelect;
 type CountSheetGate = Prisma.PcfRfCountSheetGetPayload<{ select: typeof CountSheetGateSelect }>;
 
-/**
- * Custodian, responsibility center, currency, classification and fund account are fixed once a fund leaves PENDING:
- * they change only through custodian turnover or responsibility center reassignment, never a direct edit. The fund
- * account is fixed because returns and count settlements are read from its journal lines.
- */
 const LockedAfterFundingFields = ['classification', 'custodianPartyId', 'responsibilityCenterId', 'currencyCode', 'branchUnitId', 'fundAccountId'] as const;
 
 @Injectable()
@@ -113,7 +106,6 @@ export class FundsService {
     ]);
 
     return {
-      // Balances come from the snapshot stored on each fund, so the list never recomputes them.
       funds: await this.mapWithAuditUsers(funds),
       statistics,
       pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
@@ -136,7 +128,6 @@ export class FundsService {
     return { [FundClassification.PETTY_CASH]: pettyCash, [FundClassification.REVOLVING_FUND]: revolvingFund };
   }
 
-  /** Funds a transaction can reference. Any user of the company can read them; the consuming module checks its own permission. */
   async findOptions(user: AuthUser, query: GetFundsOptionsQueryDto) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
@@ -154,7 +145,6 @@ export class FundsService {
     return { funds: funds.map(mapFundReference) };
   }
 
-  /** Fund balance as of `asOf` (default now). Like the options, any user of the company can read it for the forms that spend from the fund. */
   async getBalance(user: AuthUser, id: string, asOf?: string) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
@@ -294,7 +284,6 @@ export class FundsService {
           responsibilityCenterId: next.responsibilityCenterId !== existing.responsibilityCenterId ? next.responsibilityCenterId.toString() : undefined,
           projectId: dto.projectId,
           fundAccountId: dto.fundAccountId !== undefined && dto.fundAccountId !== existing.fundAccountId.toString() ? dto.fundAccountId : undefined,
-          // Not locked after funding: only later overage recognitions use it.
           cashOverAccountId: cashOverAccountId !== existing.cashOverAccountId?.toString() ? cashOverAccountId : undefined,
           cashShortAccountId: dto.cashShortAccountId !== existing.cashShortAccountId?.toString() ? dto.cashShortAccountId : undefined,
         });
@@ -319,7 +308,6 @@ export class FundsService {
           },
           include: FundInclude,
         });
-        // A pending fund has no accountability yet: its open assignment simply follows the corrected custodian.
         if (custodian) {
           await tx.fundCustodianAssignment.updateMany({
             where: { fundId, effectiveTo: null },
@@ -355,7 +343,6 @@ export class FundsService {
         throw new BadRequestException(`Cancel the closure return of fund ${existing.fundCode} before cancelling its closure.`);
       }
 
-      // The closure window: a closure count must be counted after the closure it closes was initiated.
       const closureInitiatedAt =
         dto.status === FundStatus.FOR_CLOSURE ? new Date() : existing.status === FundStatus.FOR_CLOSURE ? null : existing.closureInitiatedAt;
       const updated = await tx.fund.update({
@@ -380,10 +367,6 @@ export class FundsService {
     return { message: fund.message, fund: (await this.mapWithAuditUsers([fund.updated]))[0] };
   }
 
-  /**
-   * Custodian turnover (decision 2026-11-28, round 2). The approved TURNOVER count sheet is the approval; it must be the
-   * fund's latest turnover count, settled, and nothing may be pending to the outgoing custodian.
-   */
   async turnover(user: AuthUser, id: string, dto: FundTurnoverDto) {
     const companyId = await this.authorize(user, PermissionAction.UPDATE);
     const fundId = parsePositiveBigIntId(id, 'Fund ID');
@@ -459,10 +442,6 @@ export class FundsService {
     return { message: 'Custodian turnover completed successfully.', fund: (await this.mapWithAuditUsers([fund]))[0] };
   }
 
-  /**
-   * Closes a fund being closed (decision 2026-11-28, round 2): the final CLOSURE count is approved and settled, no voucher
-   * is outstanding or pending, and the closure return brought the allocation and the expected cash to zero.
-   */
   async close(user: AuthUser, id: string, dto: FundCloseDto) {
     const companyId = await this.authorize(user, PermissionAction.UPDATE);
     const fundId = parsePositiveBigIntId(id, 'Fund ID');
@@ -488,9 +467,6 @@ export class FundsService {
       }
       if (balance.pendingFundingAmount > 0 || balance.pendingReturnAmount > 0)
         throw new BadRequestException('Post or cancel the pending payments and returns of the fund first.');
-      // Closure rule (decision 2026-12-01): cash counted on the final count must come back through a posted CLOSURE
-      // return. Without one, the fund closes only when the final count found no cash and posted, approved write-offs
-      // (count sheet settlements, already part of the balance) cleared the remaining allocation.
       if (roundMoney(Number(sheet.totalCashOnHand)) > 0 && (await this.countLiveClosureReturns(tx, companyId, fundId, true)) === 0) {
         throw new BadRequestException(
           `Count sheet ${sheet.sheetNo} found ${Number(sheet.totalCashOnHand).toFixed(2)} cash: post its closure return receipt before closing the fund.`,
@@ -527,7 +503,6 @@ export class FundsService {
     return { message: 'Fund closed successfully.', fund: (await this.mapWithAuditUsers([fund]))[0] };
   }
 
-  /** Organizational reassignment: new documents default to the new center; existing documents keep their snapshot. */
   async reassignResponsibilityCenter(user: AuthUser, id: string, dto: FundResponsibilityCenterReassignDto) {
     const companyId = await this.authorize(user, PermissionAction.UPDATE);
     const fundId = parsePositiveBigIntId(id, 'Fund ID');
@@ -554,7 +529,6 @@ export class FundsService {
     return { message: 'Responsibility Center reassigned successfully.', fund: (await this.mapWithAuditUsers([fund]))[0] };
   }
 
-  /** Cash movements with a running expected-cash balance, custodian periods and counts of one fund. */
   async getHistory(user: AuthUser, id: string, query: GetFundHistoryQueryDto = {}) {
     const companyId = await this.authorize(user, PermissionAction.VIEW);
     const fund = await this.findOrThrow(this.prisma, companyId, parsePositiveBigIntId(id, 'Fund ID'));
@@ -636,10 +610,6 @@ export class FundsService {
     return { action: 'REACTIVATE', verb: 'Reactivated', message: 'Fund reactivated successfully.' };
   }
 
-  /**
-   * The gate sheet must be approved, counted, the fund's latest approved count of any purpose (a newer count supersedes
-   * it and already carries any older variance), and its variance settled.
-   */
   private async assertGateSheet(tx: PrismaWrite, companyId: number, fundId: bigint, sheet: CountSheetGate, purpose: PcfRfCountPurpose) {
     if (sheet.status !== PcfRfCountSheetStatus.APPROVED) throw new BadRequestException(`Count sheet ${sheet.sheetNo} must be approved first.`);
     if (!sheet.countedAt || sheet.countedAt > new Date()) throw new BadRequestException(`Count sheet ${sheet.sheetNo} has no valid count time.`);
@@ -662,7 +632,6 @@ export class FundsService {
     }
   }
 
-  /** Documents that closed the fund: the final count sheet, the posted closure returns and the posted write-offs. */
   private async getClosureLinks(companyId: number, fund: FundWithRelations) {
     if (!fund.closureCountSheetId) return null;
     const client = this.prisma;
@@ -693,7 +662,6 @@ export class FundsService {
     return { countSheet: sheet ? { id: sheet.id.toString(), sheetNo: sheet.sheetNo } : null, returnReceipts, writeOffs };
   }
 
-  /** Live (or, with `postedOnly`, posted) closure-return receipts of a fund. */
   private async countLiveClosureReturns(tx: PrismaWrite, companyId: number, fundId: bigint, postedOnly = false) {
     const where = { companyId, fundId, deletedAt: null, fundReturnPurpose: FundReturnPurpose.CLOSURE };
     const statuses = (live: readonly string[]) => ({ in: (postedOnly ? ['POSTED'] : [...live]) as never });
@@ -726,15 +694,10 @@ export class FundsService {
     }
   }
 
-  /**
-   * The accounting method decides how releases and replenishments post, so it is fixed once money is involved:
-   * only a pending fund with no live opening or establishment payment may switch (decision 2026-12-01).
-   */
   private async assertAccountingMethodChangeable(tx: Prisma.TransactionClient, fund: FundWithRelations) {
     if (fund.status !== FundStatus.PENDING) {
       throw new BadRequestException(`The Accounting Method of a ${this.statusLabel(fund.status)} fund cannot be changed.`);
     }
-    // Lock first so an opening or establishment payment cannot start between this check and the update.
     await this.fundBalance.lockFund(tx, fund.id);
     if (await this.fundLifecycle.hasLiveFundSetup(tx, fund.companyId, fund.id)) {
       throw new BadRequestException(`Fund ${fund.fundCode} already has an opening or establishment payment: cancel it before changing the Accounting Method.`);
@@ -760,10 +723,6 @@ export class FundsService {
     return changes;
   }
 
-  /**
-   * Responsibility center and fund account must be active records of this company; the project is optional.
-   * Only ids that are being set are checked, so an existing assignment that later became inactive stays valid.
-   */
   private async resolveReferences(
     tx: PrismaWrite,
     companyId: number,
@@ -805,7 +764,6 @@ export class FundsService {
       if (!account) throw new BadRequestException('Select a Fund Account from this company.');
       if (account.status !== ChartAccountStatus.ACTIVE) throw new BadRequestException('The Fund Account is inactive.');
       if (!account.isPostingAccount) throw new BadRequestException('The Fund Account must be a posting account.');
-      // The fund holds cash, so its account must be an asset (an expense or liability account would misstate the fund's GL).
       if (account.accountType !== ChartAccountType.ASSET) throw new BadRequestException('The Fund Account must be an asset account.');
     }
 

@@ -1,10 +1,15 @@
 import { booksPersistence } from '../../../../test/helpers/books-persistence';
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
+import { MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
+import { AppRole } from '../../../common/enums/app-role.enum';
+import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
+import type { RealtimeService } from '../../../core/realtime/realtime.service';
 import { toChartCodeSettings } from './settings/chart-code-settings';
 import { ChartOfAccountsService } from './chart-of-accounts.service';
 
 describe('ChartOfAccountsService account title ownership', () => {
   function createService() {
+    const realtime = { emit: jest.fn() } as unknown as RealtimeService;
     const prisma = {
       chartAccount: {
         findFirst: jest.fn(),
@@ -13,7 +18,7 @@ describe('ChartOfAccountsService account title ownership', () => {
 
     return {
       prisma,
-      service: new ChartOfAccountsService(...booksPersistence(prisma), codeSettings('STRUCTURED')),
+      service: new ChartOfAccountsService(...booksPersistence(prisma), codeSettings('STRUCTURED'), realtime),
     };
   }
 
@@ -84,6 +89,7 @@ describe('ChartOfAccountsService update and status', () => {
   }
 
   function createService(accounts: Record<string, ReturnType<typeof account>>, codeMode: 'STRUCTURED' | 'CUSTOM' | Record<string, unknown> = 'STRUCTURED') {
+    const realtime = { emit: jest.fn() } as unknown as RealtimeService;
     const prisma = {
       $transaction: jest.fn((callback: (tx: unknown) => unknown) => callback(prisma)),
       chartAccount: {
@@ -103,12 +109,12 @@ describe('ChartOfAccountsService update and status', () => {
         findMany: jest.fn().mockResolvedValue([]),
       },
     };
-    const service = new ChartOfAccountsService(...booksPersistence(prisma), codeSettings(codeMode));
+    const service = new ChartOfAccountsService(...booksPersistence(prisma), codeSettings(codeMode), realtime);
     const internals = service as unknown as { authorizeManage: () => Promise<void>; mapChartAccountsWithAuditUsers: () => Promise<unknown[]> };
     jest.spyOn(internals, 'authorizeManage').mockResolvedValue();
     jest.spyOn(internals, 'mapChartAccountsWithAuditUsers').mockResolvedValue([{}]);
 
-    return { prisma, service };
+    return { prisma, realtime, service };
   }
 
   it('lets a seeded account (no creator) be edited', async () => {
@@ -125,10 +131,10 @@ describe('ChartOfAccountsService update and status', () => {
       '400': account({ id: 400n, parentAccountId: 100n, accountCode: '1030000000', accountLevel: 'SUB1' }),
     });
     prisma.chartAccount.findMany
-      .mockResolvedValueOnce([{ id: 301n, accountCode: '1010201000' }]) // children of 300
-      .mockResolvedValueOnce([{ id: 302n, accountCode: '1010201005' }]) // grandchildren
-      .mockResolvedValueOnce([]) // end of descendants
-      .mockResolvedValueOnce([]); // siblings under the new parent
+      .mockResolvedValueOnce([{ id: 301n, accountCode: '1010201000' }])
+      .mockResolvedValueOnce([{ id: 302n, accountCode: '1010201005' }])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
 
     await service.update(user, '300', { parentAccountId: '400' });
 
@@ -179,6 +185,27 @@ describe('ChartOfAccountsService update and status', () => {
     expect(prisma.chartAccount.update).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: 300n }, data: expect.objectContaining({ accountCode: 'AR', parentAccountId: 400n }) }),
     );
+  });
+
+  it('signals company members to refetch after a committed create, and not after a failed one', async () => {
+    const { prisma, realtime, service } = createService({ '300': account() });
+    const dto = {
+      parentAccountId: '300',
+      accountTitle: 'BDO Savings',
+      accountLevel: 'SPECIFIC',
+      accountType: 'ASSET',
+      accountNature: 'DEBIT',
+      isPostingAccount: true,
+    } as never;
+
+    await service.create(user, dto);
+
+    expect(realtime.emit).toHaveBeenCalledTimes(1);
+    expect(realtime.emit).toHaveBeenCalledWith('company:11', 'data.changed', { scope: 'chart-of-accounts' });
+
+    prisma.$transaction.mockRejectedValueOnce(new Error('rolled back'));
+    await expect(service.create(user, dto)).rejects.toThrow('rolled back');
+    expect(realtime.emit).toHaveBeenCalledTimes(1);
   });
 
   it('activates an account without needing a linked bank', async () => {
@@ -327,6 +354,58 @@ describe('ChartOfAccountsService update and status', () => {
     await service.updateStatus(user, '200', { status: 'ACTIVE' } as never);
 
     expect(prisma.chartAccount.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('ChartOfAccountsService module permission on reads', () => {
+  function createService() {
+    const realtime = { emit: jest.fn() } as unknown as RealtimeService;
+    const prisma = {
+      chartAccount: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+    };
+    const service = new ChartOfAccountsService(...booksPersistence(prisma), codeSettings('STRUCTURED'), realtime);
+    jest.spyOn(service['core'], 'assertCompanyAccess').mockResolvedValue(undefined);
+
+    return { prisma, service };
+  }
+
+  function companyUser(permissions: string[], membershipRole: MembershipRole = MembershipRole.USER): AuthUser {
+    return {
+      id: 7,
+      companyId: 11,
+      role: AppRole.USER,
+      membershipRole,
+      membershipStatus: MembershipStatus.ACTIVE,
+      permissions,
+    } as AuthUser;
+  }
+
+  it('rejects the tree for a member without any reader module permission', async () => {
+    const { prisma, service } = createService();
+
+    await expect(service.findTree(companyUser([]))).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.chartAccount.findMany).not.toHaveBeenCalled();
+  });
+
+  it('allows the tree with Chart of Accounts view or a voucher module view', async () => {
+    const { service } = createService();
+
+    await expect(service.findTree(companyUser(['COA:view']))).resolves.toEqual({ accounts: [] });
+    await expect(service.findTree(companyUser(['DV:view']))).resolves.toEqual({ accounts: [] });
+  });
+
+  it('does not let a voucher permission read the account list', async () => {
+    const { service } = createService();
+
+    await expect(service.findAll(companyUser(['CV:view']), {})).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('allows company admins without explicit module permissions', async () => {
+    const { service } = createService();
+
+    await expect(service.findTree(companyUser([], MembershipRole.ADMIN))).resolves.toEqual({ accounts: [] });
   });
 });
 

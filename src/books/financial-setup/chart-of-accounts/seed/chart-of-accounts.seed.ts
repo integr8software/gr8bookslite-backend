@@ -75,10 +75,6 @@ type StandardDefaultChartAccountSeed = {
 
 const AccountGroupTagsByAccountCode = buildAccountGroupTagsByAccountCode();
 
-/**
- * Seeds or synchronizes standard default Chart of Accounts for the given company.
- * Used during company onboarding, tenant provisioning, and maintenance seed tasks.
- */
 export async function seedCompanyChartAccountDefaults(tx: BooksSeedTransaction, companyId: number) {
   const chartAccountIdByCode = new Map<string, bigint>();
 

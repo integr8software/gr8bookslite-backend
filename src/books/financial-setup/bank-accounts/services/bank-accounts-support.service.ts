@@ -22,7 +22,6 @@ export class BankAccountsSupportService {
     private readonly companyCurrency: CompanyCurrencyService,
   ) {}
 
-  /** Base currency saves 1; a foreign currency needs a rate above 0 (decision 2026-12-10). One rate per bank, in order. */
   async resolveExchangeRates(companyId: number, banks: { currencyCode?: string; currencyExchangeRate?: number }[]) {
     const baseCurrencyCode = await this.companyCurrency.getBaseCurrencyCode(companyId);
     return banks.map(({ currencyCode, currencyExchangeRate }) => {
@@ -52,7 +51,6 @@ export class BankAccountsSupportService {
     };
   }
 
-  // Any active posting account may back a bank, and several banks may share one.
   /** allowInactive: an imported inactive bank may keep its inactive chart account (records brought over from another system). */
   async findLinkableChartAccountOrThrow(
     companyId: number,

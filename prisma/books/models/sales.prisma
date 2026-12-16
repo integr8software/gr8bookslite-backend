@@ -10,6 +10,7 @@ model ServiceInvoice {
   dueDate                                                     DateTime                   @map("due_date") @db.Date
   invoiceNo                                                   String?                    @map("invoice_no") @db.VarChar(120)
   referenceNo                                                 String?                    @map("reference_no") @db.VarChar(120)
+  customerPoNo                                                String?                    @map("customer_po_no") @db.VarChar(120)
   partyCodeSnapshot                                           String                     @map("party_code_snapshot") @db.VarChar(80)
   partyNameSnapshot                                           String                     @map("party_name_snapshot") @db.VarChar(255)
   billToNameSnapshot                                          String?                    @map("bill_to_name_snapshot") @db.VarChar(255)
@@ -282,6 +283,8 @@ model CollectionReceipt {
 
 enum BankDepositStatus {
   DRAFT
+  FOR_APPROVAL
+  DISAPPROVED
   POSTED
   CANCELLED
 }
@@ -299,7 +302,11 @@ model BankDeposit {
   totalAmount     Decimal           @map("total_amount") @db.Decimal(18, 2)
   remarks         String?           @db.VarChar(500)
   status          BankDepositStatus @default(DRAFT)
+  attachments     Json              @default("[]")
   createdByUserId Int?              @map("created_by_user_id")
+  updatedByUserId Int?              @map("updated_by_user_id")
+  disapprovedByUserId Int?          @map("disapproved_by_user_id")
+  disapprovedAt DateTime?           @map("disapproved_at")
   postedByUserId  Int?              @map("posted_by_user_id")
   postedAt        DateTime?         @map("posted_at")
   cancelledByUserId Int?           @map("cancelled_by_user_id")

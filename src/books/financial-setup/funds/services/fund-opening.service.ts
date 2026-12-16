@@ -31,7 +31,6 @@ import type { FundOpeningItemDto, SaveFundOpeningDto, UpdateFundOpeningStatusDto
 import { FundBalanceService, LiveJournalVoucherStatuses, LiveReceiptStatuses } from './fund-balance.service';
 import { FundLifecycleSyncService } from './fund-lifecycle-sync.service';
 
-/** Funds module: its permissions and its Approval Management rules (Existing Fund opening). */
 const FundModuleCode = 'FUND';
 const PermissionMessage = 'You do not have permission to manage funds.';
 const AuditConfig = { module: 'Funds', entityType: 'Fund' };
@@ -58,7 +57,6 @@ const money = (value: Prisma.Decimal.Value) => toCents(value).toNumber();
 const toJson = (value: Record<string, unknown>[] | null | undefined) => (value ?? []) as Prisma.InputJsonValue;
 const jsonList = (value: Prisma.JsonValue) => (Array.isArray(value) ? (value as Record<string, unknown>[]) : []);
 
-/** A validated opening line ready to store. */
 type OpeningLine = {
   sourceType: FundOpeningItemSource;
   voucherId: bigint | null;
@@ -76,13 +74,6 @@ type OpeningLine = {
 
 type FundRow = Prisma.FundGetPayload<{ include: { custodianParty: { select: typeof CustodianPartySelect }; fundAccount: true } }>;
 
-/**
- * Existing Fund opening (decision 2026-12-01). A fund that already operated before setup is activated by an
- * approved opening: at the cutoff, actual cash + outstanding historical vouchers must equal the authorized
- * allocation. Approval (configured Approval Management rules, or at once when no rule applies) adopts the listed
- * app vouchers, creates a flagged PCV/RF for each external voucher (already booked; never released again) and
- * activates the fund through the ordinary balance derivation. No payment and no journal are created.
- */
 @Injectable()
 export class FundOpeningService {
   constructor(
@@ -110,7 +101,6 @@ export class FundOpeningService {
     };
   }
 
-  /** App vouchers that can be adopted: approved, released, not linked to a fund, with no live replenishment line. */
   async findCandidates(user: AuthUser, id: string) {
     const companyId = this.authorize(user, PermissionAction.VIEW);
     await this.core.assertCompanyAccess(user, companyId);
@@ -158,7 +148,6 @@ export class FundOpeningService {
     };
   }
 
-  /** Creates or updates the fund's draft opening; `submit` then submits it. */
   async save(user: AuthUser, id: string, dto: SaveFundOpeningDto) {
     const companyId = this.authorize(user, PermissionAction.UPDATE);
     await this.core.assertCompanyAccess(user, companyId);
@@ -167,7 +156,6 @@ export class FundOpeningService {
     if (cutoff.getTime() > Date.now()) throw new BadRequestException('The opening cutoff cannot be in the future.');
 
     const saved = await this.prisma.$transaction(async (tx) => {
-      // Fund lock first: serializes openings with establishment payments and with each other.
       await this.fundBalance.lockFund(tx, fundId);
       const fund = await this.findFund(tx, companyId, fundId);
       await this.assertCanPrepare(tx, fund);
@@ -245,11 +233,6 @@ export class FundOpeningService {
     return { message: result.message, opening: this.map(result.opening) };
   }
 
-  /**
-   * Approval completion (Approval Management, or at once when no rule applies): re-validates under the fund lock,
-   * adopts the app vouchers, creates the external vouchers and activates the fund. Call inside the approval transaction
-   * after the opening was marked APPROVED.
-   */
   async activate(tx: Prisma.TransactionClient, user: AuthUser, openingId: bigint, approvedAt: Date) {
     const head = await tx.fundOpening.findUniqueOrThrow({ where: { id: openingId }, select: { fundId: true, companyId: true } });
     await this.fundBalance.lockFund(tx, head.fundId);
@@ -260,7 +243,6 @@ export class FundOpeningService {
       throw new BadRequestException(`Fund ${fund.fundCode} is no longer pending: opening ${opening.transactionNo} cannot be approved.`);
     if (await this.hasLiveEstablishment(tx, fund.companyId, fund.id))
       throw new BadRequestException(`Fund ${fund.fundCode} already has an establishment payment: remove it before approving the opening.`);
-    // Eligibility may have changed since submission (a voucher replenished, cancelled or adopted elsewhere).
     const lines = await this.resolveLines(
       tx,
       fund,
@@ -330,14 +312,12 @@ export class FundOpeningService {
         createdByUserId: user.id,
         approvedByUserId: opening.approvedByUserId ?? user.id,
         approvedAt,
-        // Already paid before the opening cutoff: never released again, counted from the cutoff.
         releasedAt: opening.openingCutoffAt,
         releasedByUserId: user.id,
         ...fundSnapshot,
         openingSource: FundOpeningItemSource.EXTERNAL,
         externalReferenceNo: item.externalReferenceNo,
       };
-      // Replenishing it debits the fund account with no tax: the expense, VAT and withholding are already booked.
       const line = {
         companyId: fund.companyId,
         branchUnitId: fund.branchUnitId,
@@ -372,7 +352,6 @@ export class FundOpeningService {
       cashAmount: money(opening.cashAmount),
       outstandingAmount: money(opening.outstandingAmount),
     });
-    // The approved opening is the fund's funding at the cutoff: the ordinary derivation activates the fund.
     await this.fundLifecycle.syncFund(tx, user, fund.companyId, fund.id, `opening ${opening.transactionNo}`);
   }
 
@@ -416,10 +395,6 @@ export class FundOpeningService {
     return { message: needsApproval ? 'Fund opening submitted for approval.' : 'Fund opening approved and fund activated.', opening: latest };
   }
 
-  /**
-   * Cancels an opening. A draft or submitted one has no effect yet. An approved one is undone only while the fund has
-   * no later activity: its external vouchers are cancelled, its app vouchers unlinked and the fund returns to Pending.
-   */
   private async cancel(tx: Prisma.TransactionClient, user: AuthUser, fund: FundRow, opening: OpeningWithItems, reason?: string) {
     const cancelReason = cleanOptional(reason);
     const isApproved = opening.status === FundOpeningStatus.APPROVED;
@@ -433,7 +408,6 @@ export class FundOpeningService {
         const voucherId = isPettyCash ? item.pettyCashVoucherId : item.revolvingFundId;
         if (!voucherId) continue;
         if (item.sourceType === FundOpeningItemSource.APP_VOUCHER) {
-          // The adopted voucher goes back to its pre-opening state: unlinked, history and release kept.
           const data = {
             fundId: null,
             fundCodeSnapshot: null,
@@ -466,12 +440,10 @@ export class FundOpeningService {
       include: OpeningInclude,
     });
     await this.audit(tx, user, fund.companyId, fund, 'OPENING_CANCEL', `Cancelled opening ${opening.transactionNo}.`, { reason: cancelReason ?? null });
-    // Without its opening the fund has no funding: the ordinary derivation returns it to Pending.
     if (isApproved) await this.fundLifecycle.syncFund(tx, user, fund.companyId, fund.id, `opening ${opening.transactionNo} cancellation`);
     return { message: 'Fund opening cancelled successfully.', opening: updated };
   }
 
-  /** The first later activity that makes an approved opening final, or null (decision 2026-12-01). */
   private async findDependentActivity(tx: Prisma.TransactionClient, fund: FundRow, openingId: bigint): Promise<string | null> {
     const { companyId, id: fundId } = fund;
     if (fund.closureInitiatedAt || fund.status === FundStatus.FOR_CLOSURE || fund.status === FundStatus.CLOSED) return 'the fund closure was started';
@@ -506,7 +478,6 @@ export class FundOpeningService {
     return null;
   }
 
-  /** Validates every line server-side and locks the adopted vouchers (recheck under the transaction). */
   private async resolveLines(
     tx: Prisma.TransactionClient,
     fund: FundRow,
@@ -527,7 +498,6 @@ export class FundOpeningService {
     if (new Set(references).size !== references.length) throw new BadRequestException('An external voucher number can be listed only once.');
 
     if (appIds.length) {
-      // Writing the rows locks them until commit: replenishment and release paths take the same lock.
       if (isPettyCash) await tx.pettyCashVoucher.updateMany({ where: { id: { in: appIds } }, data: { updatedAt: new Date() } });
       else await tx.revolvingFund.updateMany({ where: { id: { in: appIds } }, data: { updatedAt: new Date() } });
     }
@@ -648,7 +618,6 @@ export class FundOpeningService {
       const voucherDate = parseUtcDateOnly(item.voucherDate, 'voucherDate');
       if (voucherDate > cutoff) throw new BadRequestException(`${row}: historical voucher ${reference} is dated after the opening cutoff.`);
       if (!item.attachments?.length) throw new BadRequestException(`${row}: attach the evidence of historical voucher ${reference}.`);
-      // A valid zero is kept: the net paid amount never falls back to the gross amount.
       const netPayable = item.netPayableAmount === undefined || item.netPayableAmount === null ? remaining : toCents(item.netPayableAmount);
       if (remaining.gt(netPayable)) throw new BadRequestException(`${row}: the remaining amount of ${reference} exceeds its net paid amount.`);
       return {
@@ -668,7 +637,6 @@ export class FundOpeningService {
     });
   }
 
-  /** Actual cash + outstanding vouchers must equal the authorized allocation to the centavo. */
   private assertBalanced(authorized: Prisma.Decimal.Value, cash: Prisma.Decimal.Value, lines: OpeningLine[]) {
     const authorizedAmount = toCents(authorized);
     if (authorizedAmount.lte(0)) throw new BadRequestException('The authorized allocation must be greater than zero.');

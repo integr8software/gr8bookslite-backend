@@ -82,6 +82,28 @@ describe('ServiceQuotationService', () => {
     jest.mocked(generateTemporaryTransactionNumberForCompanyBranch).mockResolvedValue('SQSTMP-000001');
   });
 
+  describe('lines without a service', () => {
+    const withLines = (...lineEntries: Array<Record<string, unknown>>): SaveServiceQuotationDto => ({ ...dto, formValues: { lineEntries } });
+    const pricedLine = { itemNo: '', itemName: '', amount: '1,123.00' };
+    const serviceLine = { itemNo: '', itemName: 'Service Revenue', amount: '32.00' };
+
+    it('rejects a priced line without a service on create and update', async () => {
+      const { service, persistence } = setup();
+
+      await expect(service.create(user, withLines(serviceLine, pricedLine))).rejects.toThrow('Select a service for line 2.');
+      await expect(service.update(user, '21', withLines(pricedLine, serviceLine))).rejects.toThrow('Select a service for line 1.');
+      expect(persistence.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('saves lines that have a service and ignores empty rows', async () => {
+      const { service, tx } = setup();
+
+      await service.create(user, withLines(serviceLine, { itemNo: '', itemName: '', amount: '0.00' }));
+
+      expect(tx.serviceQuotation.create).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('create', () => {
     it('rejects a branch that is not an active branch of the company', async () => {
       const { service, persistence } = setup({ branch: null });

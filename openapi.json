@@ -1888,6 +1888,43 @@
         ]
       }
     },
+    "/api/v1/workspace/users/existing": {
+      "post": {
+        "operationId": "WorkspaceUsersController_addExisting_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddExistingWorkspaceUserDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceUserResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add an existing account to workspace companies",
+        "tags": [
+          "Workspace Users"
+        ]
+      }
+    },
     "/api/v1/workspace/users/{userId}/resend-invitation": {
       "post": {
         "operationId": "WorkspaceUsersController_resendInvitation_v1",
@@ -4170,6 +4207,33 @@
           }
         ],
         "summary": "Update a draft or published announcement",
+        "tags": [
+          "Master Announcements"
+        ]
+      },
+      "delete": {
+        "operationId": "MasterAnnouncementsController_remove_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Announcement deleted."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Permanently delete an announcement",
         "tags": [
           "Master Announcements"
         ]
@@ -7291,6 +7355,46 @@
           }
         ],
         "summary": "Suggest Default Accounts and records from the uploaded chart",
+        "tags": [
+          "Accounting Setup"
+        ]
+      }
+    },
+    "/api/v1/accounting-setup/default-accounts/new-account-suggestions": {
+      "post": {
+        "operationId": "AccountingSetupController_suggestNewAccounts_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewAccountSuggestionsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NewAccountSuggestionDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suggest a new chart account for each empty Default Accounts role",
         "tags": [
           "Accounting Setup"
         ]
@@ -10522,6 +10626,47 @@
           }
         ],
         "summary": "Get bank account options",
+        "tags": [
+          "Bank Accounts"
+        ]
+      }
+    },
+    "/api/v1/financial-setup/bank-accounts/used-check-numbers": {
+      "get": {
+        "operationId": "BankAccountsController_findUsedCheckNumbers_v1",
+        "parameters": [
+          {
+            "name": "side",
+            "required": true,
+            "in": "query",
+            "description": "ISSUED: checks this bank pays out (Cash and Disbursement Vouchers). RECEIVED: payer checks deposited to this bank (receipts).",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ISSUED",
+                "RECEIVED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankUsedCheckNumbersListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get used check numbers per bank account, for suggesting the next free check number",
         "tags": [
           "Bank Accounts"
         ]
@@ -19123,6 +19268,380 @@
         ]
       }
     },
+    "/api/v1/cash-receipts/bank-deposit": {
+      "get": {
+        "operationId": "BankDepositController_list_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": true,
+            "in": "query",
+            "description": "Active company branch ID.",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bank deposits for the branch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BankDepositResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List bank deposits for a branch",
+        "tags": [
+          "Bank Deposit"
+        ]
+      },
+      "post": {
+        "operationId": "BankDepositController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBankDepositDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Draft bank deposit created and source receipts reserved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankDepositResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a draft bank deposit",
+        "tags": [
+          "Bank Deposit"
+        ]
+      }
+    },
+    "/api/v1/cash-receipts/bank-deposit/available-receipts": {
+      "get": {
+        "operationId": "BankDepositController_available_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": true,
+            "in": "query",
+            "description": "Active company branch ID.",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Eligible, unreserved official and collection receipts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AvailableBankDepositReceiptResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List posted cash receipts available for deposit",
+        "tags": [
+          "Bank Deposit"
+        ]
+      }
+    },
+    "/api/v1/cash-receipts/bank-deposit/banks": {
+      "get": {
+        "operationId": "BankDepositController_banks_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Active company bank accounts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BankDepositBankResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List active company bank accounts",
+        "tags": [
+          "Bank Deposit"
+        ]
+      }
+    },
+    "/api/v1/cash-receipts/bank-deposit/{id}/approval-history": {
+      "get": {
+        "operationId": "BankDepositController_approvalHistory_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesApprovalHistoryResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get bank deposit approval history",
+        "tags": [
+          "Bank Deposit"
+        ]
+      }
+    },
+    "/api/v1/cash-receipts/bank-deposit/{id}/audit-trail": {
+      "get": {
+        "operationId": "BankDepositController_auditTrail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesAuditTrailResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get bank deposit audit trail",
+        "tags": [
+          "Bank Deposit"
+        ]
+      }
+    },
+    "/api/v1/cash-receipts/bank-deposit/{id}": {
+      "get": {
+        "operationId": "BankDepositController_one_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Bank deposit ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bank deposit with source receipts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankDepositResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a bank deposit",
+        "tags": [
+          "Bank Deposit"
+        ]
+      }
+    },
+    "/api/v1/cash-receipts/bank-deposit/{id}/post": {
+      "patch": {
+        "operationId": "BankDepositController_post_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Bank deposit ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Submitted or posted bank deposit with a balanced pending or posted bank transfer journal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankDepositResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Submit a draft bank deposit for approval, or post when no approval rule applies",
+        "tags": [
+          "Bank Deposit"
+        ]
+      }
+    },
+    "/api/v1/cash-receipts/bank-deposit/{id}/attachments": {
+      "patch": {
+        "operationId": "BankDepositController_attachments_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBankDepositAttachmentsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankDepositResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update attachments on a draft bank deposit",
+        "tags": [
+          "Bank Deposit"
+        ]
+      }
+    },
+    "/api/v1/cash-receipts/bank-deposit/{id}/cancel": {
+      "patch": {
+        "operationId": "BankDepositController_cancel_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Bank deposit ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cancelled bank deposit; its source receipts are released.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankDepositResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel a draft bank deposit",
+        "tags": [
+          "Bank Deposit"
+        ]
+      }
+    },
     "/api/v1/accounts-payable/accounts-payable-voucher": {
       "get": {
         "operationId": "AccountsPayableVoucherController_findAll_v1",
@@ -27508,262 +28027,6 @@
         ]
       }
     },
-    "/api/v1/cash-receipts/bank-deposit": {
-      "get": {
-        "operationId": "BankDepositController_list_v1",
-        "parameters": [
-          {
-            "name": "branchUnitId",
-            "required": true,
-            "in": "query",
-            "description": "Active company branch ID.",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Bank deposits for the branch.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/BankDepositResponseDto"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "List bank deposits for a branch",
-        "tags": [
-          "Bank Deposit"
-        ]
-      },
-      "post": {
-        "operationId": "BankDepositController_create_v1",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateBankDepositDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Draft bank deposit created and source receipts reserved.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BankDepositResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Create a draft bank deposit",
-        "tags": [
-          "Bank Deposit"
-        ]
-      }
-    },
-    "/api/v1/cash-receipts/bank-deposit/available-receipts": {
-      "get": {
-        "operationId": "BankDepositController_available_v1",
-        "parameters": [
-          {
-            "name": "branchUnitId",
-            "required": true,
-            "in": "query",
-            "description": "Active company branch ID.",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Eligible, unreserved official and collection receipts.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AvailableBankDepositReceiptResponseDto"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "List posted cash receipts available for deposit",
-        "tags": [
-          "Bank Deposit"
-        ]
-      }
-    },
-    "/api/v1/cash-receipts/bank-deposit/banks": {
-      "get": {
-        "operationId": "BankDepositController_banks_v1",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "Active company bank accounts.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/BankDepositBankResponseDto"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "List active company bank accounts",
-        "tags": [
-          "Bank Deposit"
-        ]
-      }
-    },
-    "/api/v1/cash-receipts/bank-deposit/{id}": {
-      "get": {
-        "operationId": "BankDepositController_one_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "description": "Bank deposit ID.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Bank deposit with source receipts.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BankDepositResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get a bank deposit",
-        "tags": [
-          "Bank Deposit"
-        ]
-      }
-    },
-    "/api/v1/cash-receipts/bank-deposit/{id}/post": {
-      "patch": {
-        "operationId": "BankDepositController_post_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "description": "Bank deposit ID.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Posted bank deposit with a balanced bank transfer journal.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BankDepositResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Post a draft bank deposit",
-        "tags": [
-          "Bank Deposit"
-        ]
-      }
-    },
-    "/api/v1/cash-receipts/bank-deposit/{id}/cancel": {
-      "patch": {
-        "operationId": "BankDepositController_cancel_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "description": "Bank deposit ID.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Cancelled bank deposit; its source receipts are released.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BankDepositResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Cancel a draft bank deposit",
-        "tags": [
-          "Bank Deposit"
-        ]
-      }
-    },
     "/api/v1/cash-disbursements/advances-to-suppliers": {
       "get": {
         "operationId": "AdvancesToSuppliersController_findAll_v1",
@@ -35580,6 +35843,10 @@
               "$ref": "#/components/schemas/WorkspaceUserCompanyAssignmentResponseDto"
             }
           },
+          "isSharedAccount": {
+            "type": "boolean",
+            "description": "True when the account also belongs to companies outside this workspace."
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -35599,6 +35866,7 @@
           "lastLogin",
           "profileImageUrl",
           "companyAssignments",
+          "isSharedAccount",
           "createdAt",
           "updatedAt"
         ]
@@ -37188,6 +37456,39 @@
           "companyAssignments"
         ]
       },
+      "AddExistingWorkspaceUserDto": {
+        "type": "object",
+        "properties": {
+          "partyAssignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceUserPartyAssignmentDto"
+            }
+          },
+          "addOnPayments": {
+            "description": "Paid prorated add-on checkouts, one per company that charges for an extra user.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceUserAddOnPaymentDto"
+            }
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "companyAssignments": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceUserAssignmentDto"
+            }
+          }
+        },
+        "required": [
+          "email",
+          "companyAssignments"
+        ]
+      },
       "WorkspaceUserMessageResponseDto": {
         "type": "object",
         "properties": {
@@ -37442,6 +37743,14 @@
           "isActive": {
             "type": "boolean"
           },
+          "isDefaultRole": {
+            "type": "boolean",
+            "description": "True when the role code matches a Super Admin default role."
+          },
+          "isDeactivatedBySuperAdmin": {
+            "type": "boolean",
+            "description": "True when the Super Admin deactivated the matching default role; the company cannot activate it."
+          },
           "permissions": {
             "type": "array",
             "items": {
@@ -37458,6 +37767,8 @@
           "scopeLevel",
           "isSystem",
           "isActive",
+          "isDefaultRole",
+          "isDeactivatedBySuperAdmin",
           "permissions"
         ]
       },
@@ -44779,6 +45090,10 @@
           "statementSection": {
             "type": "string",
             "maxLength": 250
+          },
+          "reportAlias": {
+            "type": "string",
+            "maxLength": 250
           }
         },
         "required": [
@@ -45364,6 +45679,29 @@
           "importedCount"
         ]
       },
+      "SetupMemoAccountSuggestionDto": {
+        "type": "object",
+        "properties": {
+          "memoKind": {
+            "enum": [
+              "CREDIT",
+              "DEBIT"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "accountId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "memoKind",
+          "name",
+          "accountId"
+        ]
+      },
       "AccountingSetupRecommendationsResponseDto": {
         "type": "object",
         "properties": {
@@ -45380,6 +45718,12 @@
               "$ref": "#/components/schemas/AccountDefaultMappingDto"
             }
           },
+          "memoAccounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetupMemoAccountSuggestionDto"
+            }
+          },
           "records": {
             "$ref": "#/components/schemas/SetupRecordsDto"
           }
@@ -45388,6 +45732,63 @@
           "source",
           "mappings",
           "records"
+        ]
+      },
+      "NewAccountSuggestionsDto": {
+        "type": "object",
+        "properties": {
+          "roles": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            }
+          }
+        },
+        "required": [
+          "roles"
+        ]
+      },
+      "NewAccountSuggestionDto": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string"
+          },
+          "existingAccountId": {
+            "type": "string",
+            "description": "Set when an account with the suggested title already fits the role."
+          },
+          "parentId": {
+            "type": "string"
+          },
+          "parentCode": {
+            "type": "string"
+          },
+          "parentTitle": {
+            "type": "string"
+          },
+          "accountCode": {
+            "type": "string"
+          },
+          "accountTitle": {
+            "type": "string"
+          },
+          "accountType": {
+            "type": "string"
+          },
+          "accountLevel": {
+            "type": "string"
+          },
+          "isPostingAccount": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "role",
+          "accountCode",
+          "accountTitle"
         ]
       },
       "CompleteAccountingSetupDto": {
@@ -50459,6 +50860,44 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/BankAccountOptionResponseDto"
+            }
+          }
+        },
+        "required": [
+          "banks"
+        ]
+      },
+      "BankUsedCheckNumbersResponseDto": {
+        "type": "object",
+        "properties": {
+          "bankId": {
+            "type": "string"
+          },
+          "accountCode": {
+            "type": "string",
+            "description": "Chart of accounts code of the bank, as Disbursement Vouchers store it."
+          },
+          "checkNumbers": {
+            "description": "Used check numbers, normalized: digits without leading zeros, other values lowercased.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "bankId",
+          "accountCode",
+          "checkNumbers"
+        ]
+      },
+      "BankUsedCheckNumbersListResponseDto": {
+        "type": "object",
+        "properties": {
+          "banks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BankUsedCheckNumbersResponseDto"
             }
           }
         },
@@ -59711,6 +60150,7 @@
           },
           "fromAccountNo": {
             "type": "string",
+            "maxLength": 80,
             "description": "From Account No. snapshot"
           },
           "toBank": {
@@ -59719,6 +60159,7 @@
           },
           "toAccountNo": {
             "type": "string",
+            "maxLength": 80,
             "description": "To Account No. for bank transfer"
           },
           "status": {
@@ -60900,6 +61341,7 @@
           },
           "fromAccountNo": {
             "type": "string",
+            "maxLength": 80,
             "description": "From Account No. snapshot"
           },
           "toBank": {
@@ -60908,6 +61350,7 @@
           },
           "toAccountNo": {
             "type": "string",
+            "maxLength": 80,
             "description": "To Account No. for bank transfer"
           },
           "status": {
@@ -62256,6 +62699,418 @@
             }
           }
         }
+      },
+      "BankDepositItemResponseDto": {
+        "type": "object",
+        "properties": {
+          "sourceType": {
+            "enum": [
+              "OR",
+              "CR"
+            ],
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "sourceNo": {
+            "type": "string"
+          },
+          "sourceAccountId": {
+            "type": "string"
+          },
+          "sourceAccountCode": {
+            "type": "string"
+          },
+          "sourceAccountTitle": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "sourceType",
+          "sourceId",
+          "sourceNo",
+          "sourceAccountId",
+          "sourceAccountCode",
+          "sourceAccountTitle",
+          "amount"
+        ]
+      },
+      "BankDepositResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "depositNo": {
+            "type": "string"
+          },
+          "depositDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "bankAccountId": {
+            "type": "string"
+          },
+          "bankName": {
+            "type": "string"
+          },
+          "bankAccountNo": {
+            "type": "string"
+          },
+          "bankAccountCode": {
+            "type": "string"
+          },
+          "bankAccountTitle": {
+            "type": "string"
+          },
+          "depositSlipNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "currencyCode": {
+            "type": "string"
+          },
+          "totalAmount": {
+            "type": "number"
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "FOR_APPROVAL",
+              "DISAPPROVED",
+              "POSTED",
+              "CANCELLED"
+            ]
+          },
+          "branchUnitId": {
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BankDepositItemResponseDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "depositNo",
+          "depositDate",
+          "bankAccountId",
+          "bankName",
+          "bankAccountNo",
+          "bankAccountCode",
+          "bankAccountTitle",
+          "currencyCode",
+          "totalAmount",
+          "attachments",
+          "status",
+          "branchUnitId",
+          "createdAt",
+          "items"
+        ]
+      },
+      "AvailableBankDepositReceiptResponseDto": {
+        "type": "object",
+        "properties": {
+          "sourceType": {
+            "enum": [
+              "OR",
+              "CR"
+            ],
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "sourceNo": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "party": {
+            "type": "string"
+          },
+          "currencyCode": {
+            "type": "string"
+          },
+          "exchangeRate": {
+            "type": "number"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "sourceAccountId": {
+            "type": "string"
+          },
+          "sourceAccountCode": {
+            "type": "string"
+          },
+          "sourceAccountTitle": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sourceType",
+          "sourceId",
+          "sourceNo",
+          "date",
+          "party",
+          "currencyCode",
+          "exchangeRate",
+          "amount",
+          "sourceAccountId",
+          "sourceAccountCode",
+          "sourceAccountTitle"
+        ]
+      },
+      "BankDepositBankResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Bank account ID as a decimal string."
+          },
+          "bankName": {
+            "type": "string"
+          },
+          "accountNumber": {
+            "type": "string"
+          },
+          "currencyCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "accountCode": {
+            "type": "string"
+          },
+          "accountTitle": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "bankName",
+          "accountNumber",
+          "accountCode",
+          "accountTitle"
+        ]
+      },
+      "SalesApprovalHistoryApproverDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sequence": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string"
+          },
+          "approvedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "name",
+          "sequence",
+          "status"
+        ]
+      },
+      "SalesApprovalHistoryDetailsDto": {
+        "type": "object",
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "submittedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          },
+          "postedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "disapprovedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "approvers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesApprovalHistoryApproverDto"
+            }
+          }
+        },
+        "required": [
+          "createdAt",
+          "status",
+          "approvers"
+        ]
+      },
+      "SalesApprovalHistoryResponseDto": {
+        "type": "object",
+        "properties": {
+          "history": {
+            "$ref": "#/components/schemas/SalesApprovalHistoryDetailsDto"
+          }
+        },
+        "required": [
+          "history"
+        ]
+      },
+      "SalesAuditTrailEventDto": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "actorName": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "action",
+          "description",
+          "actorName",
+          "timestamp"
+        ]
+      },
+      "SalesAuditTrailResponseDto": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesAuditTrailEventDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "events"
+        ]
+      },
+      "BankDepositSourceDto": {
+        "type": "object",
+        "properties": {
+          "sourceType": {
+            "enum": [
+              "OR",
+              "CR"
+            ],
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sourceType",
+          "sourceId"
+        ]
+      },
+      "CreateBankDepositDto": {
+        "type": "object",
+        "properties": {
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "depositDate": {
+            "type": "string"
+          },
+          "bankAccountId": {
+            "type": "string"
+          },
+          "depositSlipNo": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "remarks": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "attachments": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "object"
+            }
+          },
+          "sources": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BankDepositSourceDto"
+            }
+          }
+        },
+        "required": [
+          "branchUnitId",
+          "depositDate",
+          "bankAccountId",
+          "sources"
+        ]
+      },
+      "UpdateBankDepositAttachmentsDto": {
+        "type": "object",
+        "properties": {
+          "attachments": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "attachments"
+        ]
       },
       "AccountsPayableVoucherCopyFromCandidateDetailDto": {
         "type": "object",
@@ -64690,6 +65545,10 @@
             "type": "string",
             "nullable": true
           },
+          "customerPoNo": {
+            "type": "string",
+            "nullable": true
+          },
           "partyId": {
             "type": "string",
             "nullable": true
@@ -65008,124 +65867,6 @@
           "permissions"
         ]
       },
-      "SalesApprovalHistoryApproverDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "sequence": {
-            "type": "number"
-          },
-          "status": {
-            "type": "string"
-          },
-          "approvedAt": {
-            "type": "string",
-            "nullable": true,
-            "format": "date-time"
-          },
-          "remarks": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "required": [
-          "name",
-          "sequence",
-          "status"
-        ]
-      },
-      "SalesApprovalHistoryDetailsDto": {
-        "type": "object",
-        "properties": {
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "submittedAt": {
-            "type": "string",
-            "nullable": true,
-            "format": "date-time"
-          },
-          "status": {
-            "type": "string"
-          },
-          "postedAt": {
-            "type": "string",
-            "nullable": true,
-            "format": "date-time"
-          },
-          "disapprovedAt": {
-            "type": "string",
-            "nullable": true,
-            "format": "date-time"
-          },
-          "approvers": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SalesApprovalHistoryApproverDto"
-            }
-          }
-        },
-        "required": [
-          "createdAt",
-          "status",
-          "approvers"
-        ]
-      },
-      "SalesApprovalHistoryResponseDto": {
-        "type": "object",
-        "properties": {
-          "history": {
-            "$ref": "#/components/schemas/SalesApprovalHistoryDetailsDto"
-          }
-        },
-        "required": [
-          "history"
-        ]
-      },
-      "SalesAuditTrailEventDto": {
-        "type": "object",
-        "properties": {
-          "action": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string"
-          },
-          "actorName": {
-            "type": "string"
-          },
-          "timestamp": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "action",
-          "description",
-          "actorName",
-          "timestamp"
-        ]
-      },
-      "SalesAuditTrailResponseDto": {
-        "type": "object",
-        "properties": {
-          "events": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SalesAuditTrailEventDto"
-            }
-          },
-          "total": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "events"
-        ]
-      },
       "ServiceInvoiceDetailDto": {
         "type": "object",
         "properties": {
@@ -65326,6 +66067,12 @@
           "submitForApproval": {
             "type": "boolean",
             "description": "Save and submit: the invoice becomes FOR_APPROVAL when an active SVI approval rule matches its amount. Omitted or false keeps it DRAFT."
+          },
+          "customerPoNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120,
+            "description": "The customer's own purchase order number."
           },
           "attachments": {
             "type": "array",
@@ -65533,6 +66280,12 @@
           "submitForApproval": {
             "type": "boolean",
             "description": "Save and submit: the invoice becomes FOR_APPROVAL when an active SVI approval rule matches its amount. Omitted or false keeps it DRAFT."
+          },
+          "customerPoNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120,
+            "description": "The customer's own purchase order number."
           },
           "attachments": {
             "type": "array",
@@ -74618,253 +75371,6 @@
         },
         "required": [
           "status"
-        ]
-      },
-      "BankDepositItemResponseDto": {
-        "type": "object",
-        "properties": {
-          "sourceType": {
-            "enum": [
-              "OR",
-              "CR"
-            ],
-            "type": "string"
-          },
-          "sourceId": {
-            "type": "string"
-          },
-          "sourceNo": {
-            "type": "string"
-          },
-          "sourceAccountId": {
-            "type": "string"
-          },
-          "sourceAccountCode": {
-            "type": "string"
-          },
-          "sourceAccountTitle": {
-            "type": "string"
-          },
-          "amount": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "sourceType",
-          "sourceId",
-          "sourceNo",
-          "sourceAccountId",
-          "sourceAccountCode",
-          "sourceAccountTitle",
-          "amount"
-        ]
-      },
-      "BankDepositResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "depositNo": {
-            "type": "string"
-          },
-          "depositDate": {
-            "type": "string",
-            "format": "date"
-          },
-          "bankAccountId": {
-            "type": "string"
-          },
-          "bankName": {
-            "type": "string"
-          },
-          "bankAccountNo": {
-            "type": "string"
-          },
-          "bankAccountCode": {
-            "type": "string"
-          },
-          "bankAccountTitle": {
-            "type": "string"
-          },
-          "depositSlipNo": {
-            "type": "string",
-            "nullable": true
-          },
-          "currencyCode": {
-            "type": "string"
-          },
-          "totalAmount": {
-            "type": "number"
-          },
-          "remarks": {
-            "type": "string",
-            "nullable": true
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "DRAFT",
-              "POSTED",
-              "CANCELLED"
-            ]
-          },
-          "branchUnitId": {
-            "type": "number"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/BankDepositItemResponseDto"
-            }
-          }
-        },
-        "required": [
-          "id",
-          "depositNo",
-          "depositDate",
-          "bankAccountId",
-          "bankName",
-          "bankAccountNo",
-          "bankAccountCode",
-          "bankAccountTitle",
-          "currencyCode",
-          "totalAmount",
-          "status",
-          "branchUnitId",
-          "createdAt",
-          "items"
-        ]
-      },
-      "AvailableBankDepositReceiptResponseDto": {
-        "type": "object",
-        "properties": {
-          "sourceType": {
-            "enum": [
-              "OR",
-              "CR"
-            ],
-            "type": "string"
-          },
-          "sourceId": {
-            "type": "string"
-          },
-          "sourceNo": {
-            "type": "string"
-          },
-          "date": {
-            "type": "string",
-            "format": "date"
-          },
-          "party": {
-            "type": "string"
-          },
-          "currencyCode": {
-            "type": "string"
-          },
-          "exchangeRate": {
-            "type": "number"
-          },
-          "amount": {
-            "type": "number"
-          },
-          "sourceAccountId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "sourceType",
-          "sourceId",
-          "sourceNo",
-          "date",
-          "party",
-          "currencyCode",
-          "exchangeRate",
-          "amount",
-          "sourceAccountId"
-        ]
-      },
-      "BankDepositBankResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "Bank account ID as a decimal string."
-          },
-          "bankName": {
-            "type": "string"
-          },
-          "accountNumber": {
-            "type": "string"
-          },
-          "currencyCode": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "required": [
-          "id",
-          "bankName",
-          "accountNumber"
-        ]
-      },
-      "BankDepositSourceDto": {
-        "type": "object",
-        "properties": {
-          "sourceType": {
-            "enum": [
-              "OR",
-              "CR"
-            ],
-            "type": "string"
-          },
-          "sourceId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "sourceType",
-          "sourceId"
-        ]
-      },
-      "CreateBankDepositDto": {
-        "type": "object",
-        "properties": {
-          "branchUnitId": {
-            "type": "number",
-            "minimum": 1
-          },
-          "depositDate": {
-            "type": "string"
-          },
-          "bankAccountId": {
-            "type": "string"
-          },
-          "depositSlipNo": {
-            "type": "string",
-            "maxLength": 120
-          },
-          "remarks": {
-            "type": "string",
-            "maxLength": 500
-          },
-          "sources": {
-            "minItems": 1,
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/BankDepositSourceDto"
-            }
-          }
-        },
-        "required": [
-          "branchUnitId",
-          "depositDate",
-          "bankAccountId",
-          "sources"
         ]
       },
       "AdvanceToSupplierResponseDto": {
@@ -84787,11 +85293,6 @@
             "type": "string",
             "description": "Classification of the Payment Type (CASH routes to a Cash Voucher)"
           },
-          "allowPartialPayments": {
-            "type": "boolean",
-            "description": "Several Cash and/or Disbursement Vouchers may pay the request",
-            "example": false
-          },
           "allowedVoucherTypes": {
             "type": "array",
             "items": {
@@ -84948,7 +85449,6 @@
           "dateNeeded",
           "partyCode",
           "partyName",
-          "allowPartialPayments",
           "allowedVoucherTypes",
           "reservedAmount",
           "paidAmount",
@@ -85172,9 +85672,6 @@
             ],
             "type": "string"
           },
-          "allowPartialPayments": {
-            "type": "boolean"
-          },
           "allowedVoucherTypes": {
             "type": "array",
             "items": {
@@ -85269,7 +85766,6 @@
           "dateNeeded",
           "partyCode",
           "partyName",
-          "allowPartialPayments",
           "allowedVoucherTypes",
           "currency",
           "exchangeRate",
@@ -85573,11 +86069,6 @@
             "maxLength": 500,
             "example": "Payment for approved purchase"
           },
-          "allowPartialPayments": {
-            "type": "boolean",
-            "description": "When true, several Cash and/or Disbursement Vouchers may pay the request until its balance is zero.",
-            "default": false
-          },
           "status": {
             "enum": [
               "DRAFT",
@@ -85724,11 +86215,6 @@
             "type": "string",
             "maxLength": 500,
             "example": "Payment for approved purchase"
-          },
-          "allowPartialPayments": {
-            "type": "boolean",
-            "description": "When true, several Cash and/or Disbursement Vouchers may pay the request until its balance is zero.",
-            "default": false
           },
           "status": {
             "enum": [

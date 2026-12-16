@@ -15,7 +15,11 @@ import {
   CashAdvanceSettlementDocumentPurpose,
   TransactionNumberInputMode,
 } from '#gr8neo/prisma/books';
-import { getJournalApprovalAmount, resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';
+import {
+  assertSubmissionApprovalPath,
+  getJournalApprovalAmount,
+  resolveSubmissionApproval,
+} from '../../system-administration/approval-management/utils/approval-rule-match.util';
 import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { MaintenanceTransactionOptions } from '../../../common/constants/transaction.constant';
@@ -1223,11 +1227,8 @@ export class AcknowledgementReceiptService {
       [AcknowledgementReceiptStatus.CANCELLED]: [AcknowledgementReceiptStatus.DRAFT],
       [AcknowledgementReceiptStatus.DISAPPROVED]: [AcknowledgementReceiptStatus.DRAFT],
       [AcknowledgementReceiptStatus.DRAFT]: [AcknowledgementReceiptStatus.CANCELLED, AcknowledgementReceiptStatus.FOR_APPROVAL],
-      [AcknowledgementReceiptStatus.FOR_APPROVAL]: [
-        AcknowledgementReceiptStatus.CANCELLED,
-        AcknowledgementReceiptStatus.DISAPPROVED,
-        AcknowledgementReceiptStatus.POSTED,
-      ],
+      // Posting is performed by Approval Management after its approval workflow succeeds.
+      [AcknowledgementReceiptStatus.FOR_APPROVAL]: [AcknowledgementReceiptStatus.CANCELLED, AcknowledgementReceiptStatus.DISAPPROVED],
       [AcknowledgementReceiptStatus.POSTED]: [],
     };
 
@@ -1308,11 +1309,12 @@ export class AcknowledgementReceiptService {
     return dto as CreateAcknowledgementReceiptDto;
   }
 
-  /** Submitting For Approval follows the approval rule matching the receipt journal total (direct posts have their own guard). */
+  /** A receipt is posted, and gets its permanent number, only through approval: without a matching approver it cannot be submitted. */
   private async resolveSubmissionStatus(companyId: number, requestedStatus: AcknowledgementReceiptStatus, amount: Prisma.Decimal.Value) {
     if (requestedStatus !== AcknowledgementReceiptStatus.FOR_APPROVAL) return requestedStatus;
     const { path } = await resolveSubmissionApproval(this.prisma, companyId, AcknowledgementReceiptModuleCode, amount);
-    return path.length ? AcknowledgementReceiptStatus.FOR_APPROVAL : AcknowledgementReceiptStatus.POSTED;
+    assertSubmissionApprovalPath(path, 'Acknowledgement Receipt');
+    return AcknowledgementReceiptStatus.FOR_APPROVAL;
   }
 
   private recordReceiptAudit(user: AuthUser, companyId: number, record: { id: bigint; transactionNo: string; status: string }, action: string) {

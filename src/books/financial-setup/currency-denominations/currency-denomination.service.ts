@@ -8,7 +8,6 @@ import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 
 export type CurrencyDenominationKind = 'BILL' | 'COIN';
 
-/** Reads the cash denominations available for counting (reference data, seeded per currency). */
 @Injectable()
 export class CurrencyDenominationService {
   private get prisma() {
@@ -21,7 +20,6 @@ export class CurrencyDenominationService {
     private readonly companyCurrency: CompanyCurrencyService,
   ) {}
 
-  /** Active denominations for a currency; defaults to the active company's base currency. Bills first, highest value first. */
   async list(user: AuthUser, currencyCode?: string) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);

@@ -37,6 +37,7 @@ import {
   creditDebitTypeNameKey,
   seedCompanyCreditDebitTypesDefaults,
 } from '../../src/books/financial-setup/credit-debit-types/seed/credit-debit-types.seed';
+import { applyDefaultRoleToCompany } from '../../src/core/master/default-roles/seed/master-default-roles.seed';
 
 const UsableSubscriptionStatuses = EntitlementService.usableCompanySubscriptionStatuses();
 
@@ -329,6 +330,34 @@ export const CompanyBootstrapHandlers: CompanyBootstrapHandler[] = [
       return ok('Active admin memberships have unit access.', {
         adminCount: adminMemberships.length,
       });
+    },
+  },
+  {
+    key: 'default-roles',
+    label: 'Master default roles (applicability ALL) on every company unit',
+    async inspect(companyId, tx) {
+      const roles = await tx.masterDefaultRole.findMany({ where: { isActive: true, applicability: 'ALL' }, select: { code: true } });
+      const units = await tx.companyUnit.findMany({ where: { companyId }, select: { id: true } });
+      // applyDefaultRoleToCompany keeps the role at company level (unitId null) when there are no units yet.
+      const unitIds: Array<number | null> = units.length > 0 ? units.map((unit) => unit.id) : [null];
+      const existing = await tx.companyRole.findMany({
+        where: { companyId, code: { in: roles.map((role) => role.code) } },
+        select: { unitId: true, code: true },
+      });
+      const present = new Set(existing.map((role) => `${role.unitId}:${role.code}`));
+      const missingRoles = roles.flatMap((role) =>
+        unitIds.filter((unitId) => !present.has(`${unitId}:${role.code}`)).map((unitId) => `${role.code}@${unitId ?? 'company'}`),
+      );
+
+      return missingRoles.length > 0
+        ? missing(`${missingRoles.length} default role assignment(s) missing.`, ['Apply active master default roles to every company unit.'], { missingRoles })
+        : ok(`All ${roles.length} active default roles exist on every unit.`, { roleCount: roles.length, unitCount: units.length });
+    },
+    async apply(companyId, tx) {
+      const roles = await tx.masterDefaultRole.findMany({ where: { isActive: true, applicability: 'ALL' }, orderBy: { id: 'asc' } });
+      for (const role of roles) {
+        await applyDefaultRoleToCompany(tx, role, companyId);
+      }
     },
   },
   {

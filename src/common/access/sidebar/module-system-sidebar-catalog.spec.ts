@@ -3,11 +3,13 @@ import {
   AccountingAndInventorySidebarTemplate,
   AccountingSidebarTemplate,
   collectModuleCodes,
+  InventoryOnlyModuleCodes,
   ModuleSystemCatalog,
   TradingInventoryReportLinks,
   type ModuleSystemSidebarSeedItem,
 } from '../../../../prisma/core/seeds/moduleSystemCatalog';
 import { ModuleCatalog } from '../../../../prisma/core/seeds/moduleCatalog';
+import { AccountingDefaultRoles, toRolePermissions } from '../../../../prisma/core/seeds/accountingDefaultRoles';
 
 function getSection(template: readonly ModuleSystemSidebarSeedItem[], key: string) {
   return template.find(
@@ -25,7 +27,7 @@ function getTopLevelKeys(items: readonly ModuleSystemSidebarSeedItem[]) {
 
 describe('module system sidebar catalog', () => {
   it('nests Project Maintenance under Financial Setup without changing availability or preference keys', () => {
-    const projectSystemCodes = ['BOOKS', 'ACCOUNTING_AND_INVENTORY'];
+    const projectSystemCodes = ['BOOKS', 'ACCOUNTING', 'ACCOUNTING_AND_INVENTORY'];
 
     for (const system of ModuleSystemCatalog) {
       const projectLinks: { key: string; parentKey: string | undefined }[] = [];
@@ -61,11 +63,38 @@ describe('module system sidebar catalog', () => {
     }
   });
 
-  it('limits the Accounting system to accounting reports', () => {
+  it('limits the Accounting system to accounting, sales and purchasing reports (no inventory reports)', () => {
     const reportSection = getSection(AccountingSidebarTemplate, 'reports-and-analytics');
 
-    expect(getLinkCodes(reportSection?.children ?? [])).toEqual(getLinkCodes(AccountingReportLinks));
-    expect(getLinkCodes(reportSection?.children ?? [])).not.toEqual(expect.arrayContaining(getLinkCodes(TradingInventoryReportLinks)));
+    expect(getLinkCodes(reportSection?.children ?? [])).toEqual([...getLinkCodes(AccountingReportLinks), 'SREP', 'PREP']);
+    expect(getLinkCodes(TradingInventoryReportLinks)).toContain('IREP');
+  });
+
+  it('matches the phase 2 accounting-only module list plus Default Accounts (79 modules, no inventory modules)', () => {
+    const codes = collectModuleCodes(AccountingSidebarTemplate);
+
+    expect(codes).toHaveLength(79);
+    expect(codes).toEqual(expect.arrayContaining(['PM', 'PJM', 'I', 'UOM', 'SI', 'SOA', 'PR', 'PO', 'PJ']));
+    for (const code of InventoryOnlyModuleCodes) expect(codes).not.toContain(code);
+    expect(collectModuleCodes(AccountingAndInventorySidebarTemplate)).toHaveLength(101);
+  });
+
+  it('seeds accounting default roles only against Accounting modules', () => {
+    const accountingCodes = new Set(collectModuleCodes(AccountingSidebarTemplate));
+
+    expect(AccountingDefaultRoles).toHaveLength(17);
+    expect(new Set(AccountingDefaultRoles.map((role) => role.code)).size).toBe(17);
+    for (const role of AccountingDefaultRoles) {
+      for (const [code, flags] of Object.entries(role.access)) {
+        expect(accountingCodes.has(code)).toBe(true);
+        expect(flags).toMatch(/^V?C?U?X?N?E?$/);
+        expect(flags.startsWith('V')).toBe(true);
+      }
+    }
+    expect(Object.keys(AccountingDefaultRoles.find((role) => role.code === 'SUPERADMIN')!.access)).toHaveLength(78);
+    expect(toRolePermissions({ BR: 'VCUE' })).toEqual([
+      { moduleCode: 'BR', canView: true, canCreate: true, canUpdate: true, canCancel: false, canUncancel: false, canExport: true },
+    ]);
   });
 
   it('inherits accounting reports and adds trading and inventory reports to the combined system', () => {

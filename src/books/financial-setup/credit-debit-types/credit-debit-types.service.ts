@@ -34,7 +34,6 @@ export class CreditDebitTypesService {
     return { records: records.map(mapRecord), permissions: getModulePermissions(user, companyId, 'CDM') };
   }
 
-  // Memo forms need active types without CDM:view, so options need company access only.
   async findOptions(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);

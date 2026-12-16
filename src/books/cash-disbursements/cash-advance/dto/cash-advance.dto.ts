@@ -258,6 +258,7 @@ export class CreateCashAdvanceDto {
   @ApiPropertyOptional({ description: 'From Account No. snapshot' })
   @IsString()
   @IsOptional()
+  @MaxLength(80)
   fromAccountNo?: string;
 
   @ApiPropertyOptional({ description: 'To Bank for bank transfer' })
@@ -268,6 +269,7 @@ export class CreateCashAdvanceDto {
   @ApiPropertyOptional({ description: 'To Account No. for bank transfer' })
   @IsString()
   @IsOptional()
+  @MaxLength(80)
   toAccountNo?: string;
 
   @ApiPropertyOptional({ enum: CashAdvanceStatus, example: CashAdvanceStatus.DRAFT })

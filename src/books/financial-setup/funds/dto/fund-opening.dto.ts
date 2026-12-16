@@ -17,7 +17,6 @@ import {
 } from 'class-validator';
 import { FundOpeningItemSource, FundOpeningStatus } from '#gr8neo/prisma/books';
 
-/** One outstanding historical voucher at the opening cutoff (an eligible app voucher, or an external voucher already booked). */
 export class FundOpeningItemDto {
   @ApiProperty({ enum: FundOpeningItemSource }) @IsEnum(FundOpeningItemSource) sourceType!: FundOpeningItemSource;
   @ApiPropertyOptional({ description: 'APP_VOUCHER: the PCV (petty cash) or RF (revolving fund) id to adopt' })

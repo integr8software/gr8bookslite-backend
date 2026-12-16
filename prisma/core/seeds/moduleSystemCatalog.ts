@@ -53,7 +53,7 @@ function reportsSection(children: readonly ModuleSystemSidebarSeedItem[]): Modul
   };
 }
 
-export const AccountingSidebarTemplate = [
+const AccountingBaseSidebarTemplate = [
   link('dashboard', 'DO', 'dashboard'),
   {
     itemType: 'SECTION',
@@ -170,16 +170,16 @@ export const AccountingSidebarTemplate = [
 ] as const satisfies readonly ModuleSystemSidebarSeedItem[];
 
 export const AccountingAndInventorySidebarTemplate = [
-  AccountingSidebarTemplate[0],
+  AccountingBaseSidebarTemplate[0],
   {
-    ...AccountingSidebarTemplate[1],
-    children: [...AccountingSidebarTemplate[1].children, link('project-maintenance', 'PJM', 'folder')],
+    ...AccountingBaseSidebarTemplate[1],
+    children: [...AccountingBaseSidebarTemplate[1].children, link('project-maintenance', 'PJM', 'folder')],
   },
   link('parties', 'PM', 'users'),
   {
     itemType: 'SECTION',
     key: 'item-management',
-    label: 'Item Management',
+    label: 'Items',
     iconName: 'package',
     children: [
       link('item-management-items', 'I', 'package'),
@@ -195,7 +195,7 @@ export const AccountingAndInventorySidebarTemplate = [
   {
     itemType: 'SECTION',
     key: 'warehouse-management',
-    label: 'Warehouse Management',
+    label: 'Warehouses',
     iconName: 'warehouse',
     children: [
       link('warehouse-management-warehouses', 'WM', 'warehouse', 'Warehouses'),
@@ -208,7 +208,7 @@ export const AccountingAndInventorySidebarTemplate = [
   {
     itemType: 'SECTION',
     key: 'delivery-vehicle-management',
-    label: 'Delivery Vehicle Management',
+    label: 'Delivery Vehicles',
     iconName: 'inventory',
     children: [
       link('delivery-vehicle-management-delivery-vehicles', 'DVE', 'inventory'),
@@ -216,10 +216,10 @@ export const AccountingAndInventorySidebarTemplate = [
       link('delivery-vehicle-management-vehicle-repair-maintenance', 'DVMR', 'maintenance'),
     ],
   },
-  AccountingSidebarTemplate[2],
-  AccountingSidebarTemplate[3],
-  AccountingSidebarTemplate[4],
-  AccountingSidebarTemplate[5],
+  AccountingBaseSidebarTemplate[2],
+  AccountingBaseSidebarTemplate[3],
+  AccountingBaseSidebarTemplate[4],
+  AccountingBaseSidebarTemplate[5],
   {
     itemType: 'SECTION',
     key: 'sales',
@@ -266,11 +266,51 @@ export const AccountingAndInventorySidebarTemplate = [
       link('purchasing-purchase-journal', 'PJ', 'journal'),
     ],
   },
-  AccountingSidebarTemplate[6],
+  AccountingBaseSidebarTemplate[6],
   reportsSection([...AccountingReportLinks, ...TradingInventoryReportLinks]),
-  AccountingSidebarTemplate[8],
-  AccountingSidebarTemplate[9],
+  AccountingBaseSidebarTemplate[8],
+  AccountingBaseSidebarTemplate[9],
 ] as const satisfies readonly ModuleSystemSidebarSeedItem[];
+
+// Phase 2 accounting-only release: the Accounting package is the combined template minus these inventory-only modules
+// (Gr8Neo_Accounting_and_Inventory_Modules.xlsx, "Accounting Modules" vs "Accounting & Inventory" sheets).
+export const InventoryOnlyModuleCodes: ReadonlySet<string> = new Set([
+  'IREP',
+  'IB',
+  'IC',
+  'IV',
+  'IPR',
+  'PLS',
+  'WM',
+  'WA',
+  'WS',
+  'WSI',
+  'WT',
+  'DVE',
+  'DVT',
+  'DVMR',
+  'TT',
+  'RR',
+  'GR',
+  'INC',
+  'MR',
+  'PL',
+  'GI',
+  'DR',
+]);
+
+function withoutModules(items: readonly ModuleSystemSidebarSeedItem[], codes: ReadonlySet<string>): ModuleSystemSidebarSeedItem[] {
+  return items.flatMap((item): ModuleSystemSidebarSeedItem[] => {
+    if (item.itemType === 'LINK') return codes.has(item.code) ? [] : [item];
+    const children = withoutModules(item.children, codes);
+    return children.length > 0 ? [{ ...item, children }] : [];
+  });
+}
+
+export const AccountingSidebarTemplate: readonly ModuleSystemSidebarSeedItem[] = withoutModules(
+  AccountingAndInventorySidebarTemplate,
+  InventoryOnlyModuleCodes,
+);
 
 export const PayrollSidebarTemplate = [
   link('payroll-dashboard', 'PRD', 'dashboard', 'Dashboard'),

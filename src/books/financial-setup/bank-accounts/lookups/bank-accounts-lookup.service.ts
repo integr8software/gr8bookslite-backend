@@ -5,6 +5,8 @@ import type { AuthUser } from '../../../../common/interfaces/auth-user.interface
 import { cleanCurrencyCode } from '../../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 import { GetBankAccountListQueryDto } from '../dto/get-bank-account-list-query.dto';
+import { GetBankUsedCheckNumbersQueryDto } from '../dto/get-bank-used-check-numbers-query.dto';
+import { findUsedBankCheckNumbers } from '../bank-accounts.service';
 
 import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
 @Injectable()
@@ -30,6 +32,12 @@ export class BankAccountsLookupService {
         includeInactive: query.includeInactive,
       }),
     };
+  }
+
+  async findUsedCheckNumbersForCompanyUser(user: AuthUser, query: GetBankUsedCheckNumbersQueryDto) {
+    const companyId = getActiveCompanyId(user);
+    await this.core.assertCompanyAccess(user, companyId);
+    return { banks: await findUsedBankCheckNumbers(this.prisma, { companyId, side: query.side }) };
   }
 
   async findOptions({
