@@ -12,6 +12,7 @@ export type ChartAccountImportRow = {
   accountType?: string;
   accountNature?: string;
   statementSection?: string;
+  reportAlias?: string;
   isPostingAccount?: string | boolean;
   contraAccount?: string | boolean;
   showTotal?: string | boolean;
@@ -29,6 +30,7 @@ export type ValidChartAccountImportRow = {
   accountType: ChartAccountType;
   accountNature: AccountNature;
   statementSection: string | null;
+  reportAlias: string | null;
   isPostingAccount: boolean;
   contraAccount: boolean;
   showTotal: boolean;
@@ -52,6 +54,7 @@ export function validateChartAccountImport(rows: ChartAccountImportRow[]) {
   for (const row of rows) {
     const accountCode = row.accountCode?.trim() ?? '';
     const accountTitle = row.accountTitle?.trim() ?? '';
+    const reportAlias = row.reportAlias?.trim() ?? '';
     const accountLevel = parseEnum(ChartAccountLevel, row.accountLevel);
     const accountType = parseEnum(ChartAccountType, row.accountType);
     const accountNature = parseEnum(AccountNature, row.accountNature);
@@ -66,6 +69,7 @@ export function validateChartAccountImport(rows: ChartAccountImportRow[]) {
     else if (rowByCode.has(accountCode)) fail(row.rowNumber, `Account Code ${accountCode} is already used on row ${rowByCode.get(accountCode)}.`);
     if (!accountTitle) fail(row.rowNumber, 'Account Title is required.');
     else if (accountTitle.length > 250) fail(row.rowNumber, 'Account Title must be 250 characters or fewer.');
+    if (reportAlias.length > 250) fail(row.rowNumber, 'Report Alias must be 250 characters or fewer.');
     if (!accountLevel) fail(row.rowNumber, `Account Level must be one of ${Object.values(ChartAccountLevel).join(', ')}.`);
     if (!accountType) fail(row.rowNumber, `Account Type must be one of ${Object.values(ChartAccountType).join(', ')}.`);
     if (!accountNature) fail(row.rowNumber, `Account Nature must be one of ${Object.values(AccountNature).join(', ')}.`);
@@ -86,6 +90,7 @@ export function validateChartAccountImport(rows: ChartAccountImportRow[]) {
       accountType,
       accountNature,
       statementSection: row.statementSection?.trim() || null,
+      reportAlias: reportAlias || null,
       isPostingAccount: posting ?? accountLevel === ChartAccountLevel.SPECIFIC,
       contraAccount: contra ?? false,
       showTotal: total ?? false,
@@ -124,6 +129,12 @@ export function validateChartAccountImport(rows: ChartAccountImportRow[]) {
 
     if (parent?.isPostingAccount) {
       fail(row.rowNumber, `Parent ${parent.accountCode} is a posting account and cannot have child accounts.`);
+      continue;
+    }
+
+    // Same rule as Chart of Accounts maintenance (assertTypeMatchesParent).
+    if (parent && parent.accountType !== row.accountType) {
+      fail(row.rowNumber, `Account type must match the parent account (${parent.accountType}).`);
       continue;
     }
 

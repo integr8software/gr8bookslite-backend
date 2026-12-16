@@ -24,7 +24,6 @@ export async function seedCompanyCashAdvanceTypeDefaults(tx: BooksSeedTransactio
       companyId,
       name: { equals: 'Advances To Employees', mode: 'insensitive' },
       status: 'ACTIVE',
-      deletedAt: null,
       expenseCoa: { companyId, status: 'ACTIVE', deletedAt: null, isPostingAccount: true, accountType: 'ASSET' },
     },
     select: { expenseCoaId: true },

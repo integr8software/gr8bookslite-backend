@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { ChartAccountStatus, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
+import { ChartAccountStatus } from '#gr8neo/prisma/books';
 import {
   buildDisbursementTypeListWhere,
   buildDisbursementTypeOptionWhere,
@@ -10,22 +10,19 @@ import {
 
 describe('disbursement-type-data.util', () => {
   it('builds default disbursement type list where clause', () => {
-    expect(buildDisbursementTypeListWhere(11, {})).toEqual({ companyId: 11, deletedAt: null });
+    expect(buildDisbursementTypeListWhere(11, {})).toEqual({ companyId: 11 });
   });
 
   it('builds list where clause with filters and search', () => {
     expect(
       buildDisbursementTypeListWhere(11, {
-        accountSetupMode: ServiceAccountSetupMode.EXISTING,
         search: ' supplies ',
         status: ChartAccountStatus.ACTIVE,
         type: 'EXPENSE',
       }),
     ).toEqual({
       companyId: 11,
-      deletedAt: null,
       status: ChartAccountStatus.ACTIVE,
-      accountSetupMode: ServiceAccountSetupMode.EXISTING,
       OR: [
         { name: { contains: 'supplies', mode: 'insensitive' } },
         { description: { contains: 'supplies', mode: 'insensitive' } },
@@ -43,7 +40,6 @@ describe('disbursement-type-data.util', () => {
   it('builds option where clause with default active status', () => {
     expect(buildDisbursementTypeOptionWhere(11, { search: ' office ' })).toEqual({
       companyId: 11,
-      deletedAt: null,
       status: ChartAccountStatus.ACTIVE,
       OR: [
         { name: { contains: 'office', mode: 'insensitive' } },

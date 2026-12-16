@@ -75,6 +75,19 @@ export class ServicesService {
     };
   }
 
+  /** One service with its permissions; the route `GET :id` already called this method, which was missing. */
+  async findOne(user: AuthUser, id: string) {
+    const companyId = getActiveCompanyId(user);
+    await this.core.assertCompanyAccess(user, companyId);
+    ensureModuleAction(user, companyId, ServicesModuleCode, PermissionAction.VIEW, 'You do not have permission to manage service records.');
+    const service = await this.findServiceOrThrow(companyId, parsePositiveBigIntId(id));
+
+    return {
+      service: (await mapServicesWithAuditUsers(this.core, [service]))[0],
+      permissions: getModulePermissions(user, companyId, ServicesModuleCode, { includeImport: true }),
+    };
+  }
+
   async create(user: AuthUser, dto: CreateServiceMaintenanceDto) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);

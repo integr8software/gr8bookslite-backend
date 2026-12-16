@@ -41,6 +41,19 @@ export const StandardDefaultAccountMappings = [
     description: 'Default cash credit account for Cash Vouchers.',
   },
   {
+    // Re-added 2026-12-15 (user decision): optional, used by Accounting Setup to suggest bank accounts first.
+    moduleCode: 'BM',
+    accountRole: 'CASH_IN_BANK_PARENT',
+    label: 'Cash in Bank Group',
+    section: 'Cash and Bank',
+    accountType: ChartAccountType.ASSET,
+    required: false,
+    accountCode: '1010102000',
+    requiredLevel: ChartAccountLevel.SUB3,
+    usageType: DefaultAccountUsageType.SELECTION_GROUP,
+    description: 'Cash in Bank account group; Accounting Setup lists its accounts first when you add bank accounts.',
+  },
+  {
     moduleCode: 'CD',
     accountRole: 'PETTY_CASH_FUND',
     label: 'Petty Cash Fund',
@@ -50,7 +63,20 @@ export const StandardDefaultAccountMappings = [
     accountCode: '1010101002',
     requiredLevel: ChartAccountLevel.SPECIFIC,
     usageType: DefaultAccountUsageType.POSTING,
-    description: 'Default petty cash fund posting account.',
+    description: 'Default Fund Account of a new Petty Cash Fund.',
+  },
+  {
+    // Added 2026-12-15 (user decision): kept apart from Petty Cash Fund. Funds prefill a new Revolving Fund with it.
+    moduleCode: 'CD',
+    accountRole: 'REVOLVING_FUND',
+    label: 'Revolving Fund',
+    section: 'Cash and Bank',
+    accountType: ChartAccountType.ASSET,
+    required: false,
+    accountCode: '1010101003',
+    requiredLevel: ChartAccountLevel.SPECIFIC,
+    usageType: DefaultAccountUsageType.POSTING,
+    description: 'Default Fund Account of a new Revolving Fund.',
   },
   {
     moduleCode: 'CD',
@@ -251,7 +277,8 @@ export const StandardDefaultAccountMappings = [
     section: 'Tax',
     accountType: null,
     required: true,
-    accountCode: '2010002011',
+    // Input VAT is deductible from VAT owed, so it is an asset (1010104003), not a liability (decision 2026-12-16).
+    accountCode: '1010104003',
     requiredLevel: ChartAccountLevel.SPECIFIC,
     usageType: DefaultAccountUsageType.POSTING,
     description: 'Tax paid on purchases and expenses that the company can deduct from the VAT it owes. Recorded here when a purchase or expense is posted.',

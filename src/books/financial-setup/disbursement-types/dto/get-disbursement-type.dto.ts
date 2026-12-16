@@ -1,7 +1,7 @@
 import { Transform } from 'class-transformer';
 import { IsEnum, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { ChartAccountStatus, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
+import { ChartAccountStatus } from '#gr8neo/prisma/books';
 import { toOptionalInt } from '../../../../common/utils/dto-transform.util';
 
 const DisbursementTypeSortFields = ['name', 'description', 'type', 'status', 'createdAt', 'updatedAt'] as const;
@@ -23,11 +23,6 @@ export class GetDisbursementTypeDto {
   @IsOptional()
   @IsEnum(ChartAccountStatus)
   status?: ChartAccountStatus;
-
-  @ApiPropertyOptional({ description: 'Account setup mode filter', enum: ServiceAccountSetupMode, example: ServiceAccountSetupMode.AUTO })
-  @IsOptional()
-  @IsEnum(ServiceAccountSetupMode)
-  accountSetupMode?: ServiceAccountSetupMode;
 
   @ApiPropertyOptional({ description: 'Page number', minimum: 1, default: 1, example: 1 })
   @IsOptional()

@@ -8,9 +8,7 @@ export function buildDisbursementTypeListWhere(companyId: number, query: GetDisb
 
   return {
     companyId,
-    deletedAt: null,
     ...(query.status ? { status: query.status } : {}),
-    ...(query.accountSetupMode ? { accountSetupMode: query.accountSetupMode } : {}),
     ...(search
       ? {
           OR: [
@@ -39,7 +37,6 @@ export function buildDisbursementTypeOptionWhere(companyId: number, query: Disbu
 
   return {
     companyId,
-    deletedAt: null,
     status: query.status ?? ChartAccountStatus.ACTIVE,
     ...(search
       ? {

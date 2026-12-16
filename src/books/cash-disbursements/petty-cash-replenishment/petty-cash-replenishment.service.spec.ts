@@ -91,7 +91,7 @@ describe('PettyCashReplenishmentService', () => {
 
     await writeService.createDetails(tx, 7, null, 11n, [{ disbursementTypeId: '91', grossAmount: 100 }]);
 
-    expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 91n, companyId: 7, deletedAt: null } }));
+    expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 91n, companyId: 7 } }));
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({

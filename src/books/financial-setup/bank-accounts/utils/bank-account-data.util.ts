@@ -38,6 +38,9 @@ export function buildBankAccountOrderBy(query: GetBankAccountListQueryDto): Pris
   return [{ [sortBy]: sortDirection }, { id: 'asc' }];
 }
 
+/** Longest check number the series may print (decision 2026-12-16). */
+export const MaxSeriesDigits = 20;
+
 export function validateBankInput(dto: BankAccountInput) {
   const bankName = dto.bankName?.trim();
 
@@ -63,6 +66,14 @@ export function validateBankInput(dto: BankAccountInput) {
 
   if (!Number.isInteger(dto.seriesDigits) || dto.seriesDigits < 1) {
     throw new BadRequestException('Series digits must be a positive whole number.');
+  }
+
+  // Series Digits pads each check number; fewer digits than Series Start, or a booklet count such as 100, is a wrong value.
+  const startLength = (dto.seriesStart ?? '').trim().length;
+  if (dto.seriesDigits < startLength || dto.seriesDigits > MaxSeriesDigits) {
+    throw new BadRequestException(
+      `Series digits must be from ${startLength} to ${MaxSeriesDigits} (Series Start has ${startLength} digit${startLength === 1 ? '' : 's'}).`,
+    );
   }
 
   if (

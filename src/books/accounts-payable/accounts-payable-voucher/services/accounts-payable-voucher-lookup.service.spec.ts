@@ -80,7 +80,6 @@ describe('AccountsPayableVoucherLookupService', () => {
       expect.objectContaining({
         where: {
           companyId: 11,
-          deletedAt: null,
           status: ChartAccountStatus.ACTIVE,
         },
       }),

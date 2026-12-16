@@ -126,7 +126,6 @@ export async function findPartyAccountingAccountOptions(client: BooksSeedTransac
     where: {
       companyId,
       status: ChartAccountStatus.ACTIVE,
-      deletedAt: null,
       expenseCoaId: { not: null },
       expenseCoa: { companyId, status: ChartAccountStatus.ACTIVE, deletedAt: null, isPostingAccount: true },
     },

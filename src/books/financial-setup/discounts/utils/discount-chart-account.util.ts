@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
 import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, DiscountType, Prisma } from '#gr8neo/prisma/books';
 
@@ -89,4 +90,34 @@ export async function resolveDiscountChartAccount(
 
 export function getGeneratedDiscountAccountTitle(type: DiscountType, name: string) {
   return `${type === DiscountType.PURCHASES ? 'Purchase' : 'Sales'} Discount - ${name.trim()}`;
+}
+
+/**
+ * An account the user picked for a discount instead of the generated one (Accounting Setup, decision 2026-12-16): an active posting
+ * account of the company with the account type of the discount's group (Sales Discount Group: revenue, Purchase Discount Group: expense).
+ */
+export async function findPickedDiscountChartAccount(
+  tx: Pick<DiscountChartAccountWriteClient, 'chartAccount'>,
+  input: { companyId: number; type: DiscountType; chartAccountId: bigint },
+) {
+  const group =
+    input.type === DiscountType.PURCHASES
+      ? SystemAccountGroups.discountManagement.purchaseDiscountParent
+      : SystemAccountGroups.discountManagement.salesDiscountParent;
+  const account = await tx.chartAccount.findFirst({
+    where: {
+      id: input.chartAccountId,
+      companyId: input.companyId,
+      accountType: group.accountType ?? undefined,
+      isPostingAccount: true,
+      status: ChartAccountStatus.ACTIVE,
+      deletedAt: null,
+    },
+  });
+  if (!account) {
+    throw new BadRequestException(
+      `Choose an active ${(group.accountType ?? 'matching').toLowerCase()} posting account for a ${input.type === DiscountType.PURCHASES ? 'purchase' : 'sales'} discount.`,
+    );
+  }
+  return account;
 }

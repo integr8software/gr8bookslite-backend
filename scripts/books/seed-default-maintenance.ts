@@ -1,5 +1,6 @@
 import { seedCompanyCashAdvanceTypeDefaults } from '../../src/books/financial-setup/cash-advance-types/seed/cash-advance-type.seed';
 import { seedCompanyChartAccountDefaults } from '../../src/books/financial-setup/chart-of-accounts/seed/chart-of-accounts.seed';
+import { seedCompanyCreditDebitTypesDefaults } from '../../src/books/financial-setup/credit-debit-types/seed/credit-debit-types.seed';
 import { seedCompanyCollectionTypes } from '../../src/books/financial-setup/collection-types/seed/collection-types.seed';
 import { seedCompanyDisbursementTypes } from '../../src/books/financial-setup/disbursement-types/seed/disbursement-types.seed';
 import { seedCompanyDiscountsDefaults } from '../../src/books/financial-setup/discounts/seed/discounts.seed';
@@ -34,6 +35,8 @@ export async function seedAllCompanyMaintenanceDefaults() {
       await seedCompanyDisbursementTypes(tx, company.id);
       await seedCompanyCashAdvanceTypeDefaults(tx, company.id);
       await seedCompanyDiscountsDefaults(tx, company.id);
+      // After the chart: each type links to its default account.
+      await seedCompanyCreditDebitTypesDefaults(tx, company.id);
       await seedCompanyItemCategoryDefaults(tx, company.id);
       await seedCompanyItemVariationDefaults(tx, company.id);
       await seedCompanyPaymentMethodsDefaults(tx, company.id);

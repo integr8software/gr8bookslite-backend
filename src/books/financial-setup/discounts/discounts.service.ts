@@ -15,7 +15,7 @@ import { mapDiscount } from './mappers/discounts.mapper';
 import { DiscountInclude } from './prisma/discount.include';
 import { DiscountLookupQueryDto } from './dto/discount-lookup-query.dto';
 import type { DiscountWithAccount } from './types/discount-with-account.type';
-import { getGeneratedDiscountAccountTitle, resolveDiscountChartAccount } from './utils/discount-chart-account.util';
+import { findPickedDiscountChartAccount, getGeneratedDiscountAccountTitle, resolveDiscountChartAccount } from './utils/discount-chart-account.util';
 
 import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { ensureModuleAction, getModulePermissions } from '../../../common/utils/module-permissions.util';
@@ -126,12 +126,14 @@ export class DiscountsService {
 
     try {
       const discount = await this.prisma.$transaction(async (tx) => {
-        const chartAccount = await resolveDiscountChartAccount(tx, {
-          companyId,
-          type: dto.type,
-          accountTitle: getGeneratedDiscountAccountTitle(dto.type, dto.name),
-          createdByUserId: user.id,
-        });
+        const chartAccount = dto.chartAccountId
+          ? await findPickedDiscountChartAccount(tx, { companyId, type: dto.type, chartAccountId: BigInt(dto.chartAccountId) })
+          : await resolveDiscountChartAccount(tx, {
+              companyId,
+              type: dto.type,
+              accountTitle: getGeneratedDiscountAccountTitle(dto.type, dto.name),
+              createdByUserId: user.id,
+            });
 
         return tx.discount.create({
           data: {

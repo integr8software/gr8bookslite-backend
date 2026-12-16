@@ -30,7 +30,6 @@ describe('CollectionTypeLookupService', () => {
       expect.objectContaining({
         where: expect.objectContaining({
           companyId: 11,
-          deletedAt: null,
           status: ChartAccountStatus.ACTIVE,
           OR: expect.arrayContaining([{ name: { contains: 'tuition', mode: 'insensitive' } }]),
         }),
@@ -89,7 +88,6 @@ describe('CollectionTypeLookupService', () => {
       expect.objectContaining({
         where: expect.objectContaining({
           companyId: 11,
-          deletedAt: null,
           status: ChartAccountStatus.ACTIVE,
           OR: expect.arrayContaining([{ expenseCoa: { accountCode: { contains: 'fee', mode: 'insensitive' } } }]),
         }),

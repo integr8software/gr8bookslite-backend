@@ -59,6 +59,12 @@ export class FundsController {
     return this.fundService.findOptions(user, query);
   }
 
+  @Get('default-accounts')
+  @ApiOperation({ summary: 'Get the default Fund Account per classification from Default Accounts (Petty Cash Fund, Revolving Fund)' })
+  findDefaultAccounts(@CurrentUser() user: AuthUser) {
+    return this.fundService.findDefaultAccounts(user);
+  }
+
   @Get(':id/balance')
   @ApiOperation({ summary: 'Get the fund balance as of a cutoff (default now)' })
   @ApiQuery({ name: 'asOf', required: false, type: String, description: 'ISO date-time cutoff' })

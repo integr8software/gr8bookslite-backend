@@ -9,7 +9,7 @@ import {
   replaceChartAccountCodePrefix,
   validateAccountCode,
 } from './chart-account-code.util';
-import { toChartCodeSettings } from '../settings/chart-code-settings';
+import { DefaultChartCodeSettings, toChartCodeSettings } from '../settings/chart-code-settings';
 
 describe('chart-account-code.util', () => {
   it('parses valid 10-digit account codes', () => {
@@ -78,8 +78,28 @@ describe('chart-account-code.util', () => {
     ).toBe('1010300003');
   });
 
-  it('rejects invalid child levels', () => {
-    expect(() => assertCanCreateAccountLevel(ChartAccountLevel.SUB1, ChartAccountLevel.SUB3)).toThrow(BadRequestException);
+  // Decision 2026-12-15: a level may be skipped, as the standard chart does (Sub Account 3 under Sub Account 1).
+  it('allows any lower sub level under a parent', () => {
+    expect(() => assertCanCreateAccountLevel(ChartAccountLevel.SUB1, ChartAccountLevel.SUB3)).not.toThrow();
+    expect(() => assertCanCreateAccountLevel(ChartAccountLevel.MAJOR, ChartAccountLevel.SUB2)).not.toThrow();
+    expect(getAllowedChildLevels(ChartAccountLevel.MAJOR)).toEqual([ChartAccountLevel.SUB1, ChartAccountLevel.SUB2, ChartAccountLevel.SUB3]);
+  });
+
+  it('rejects a higher or equal level under a parent', () => {
+    expect(() => assertCanCreateAccountLevel(ChartAccountLevel.SUB2, ChartAccountLevel.SUB1)).toThrow(BadRequestException);
+    expect(() => assertCanCreateAccountLevel(ChartAccountLevel.SUB2, ChartAccountLevel.SUB2)).toThrow(BadRequestException);
+  });
+
+  it('accepts the code of a skipped level in the structured format', () => {
+    expect(
+      validateAccountCode({
+        code: '2010001000',
+        accountLevel: ChartAccountLevel.SUB3,
+        accountType: null,
+        parentCode: '2010000000',
+        settings: DefaultChartCodeSettings,
+      }),
+    ).toBeNull();
   });
 
   it('rejects specific accounts directly under major accounts', () => {

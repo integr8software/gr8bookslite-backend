@@ -1,6 +1,6 @@
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { ChartAccountStatus, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
+import { ChartAccountStatus } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { MaintenanceTransactionOptions } from '../../../common/constants/transaction.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
@@ -125,7 +125,6 @@ export class CollectionTypesService {
             name: defaultAccountName,
             description,
             status: dto.status ?? ChartAccountStatus.ACTIVE,
-            accountSetupMode: ServiceAccountSetupMode.EXISTING,
             revenueCoaId: revenueAccount.id,
             createdByUserId: user.id,
           },
@@ -177,7 +176,6 @@ export class CollectionTypesService {
             name: defaultAccountName,
             description,
             status: dto.status,
-            accountSetupMode: ServiceAccountSetupMode.EXISTING,
             revenueCoaId: revenueAccount.id,
             updatedByUserId: user.id,
           },
@@ -223,7 +221,7 @@ export class CollectionTypesService {
   private async getStatistics(companyId: number) {
     const groups = await this.prisma.collectionType.groupBy({
       by: ['status'],
-      where: { companyId, deletedAt: null },
+      where: { companyId },
       _count: { _all: true },
     });
 
@@ -240,7 +238,6 @@ export class CollectionTypesService {
     const existingTemplate = await this.prisma.collectionType.findFirst({
       where: {
         companyId,
-        deletedAt: null,
         id: excludedTemplateId ? { not: excludedTemplateId } : undefined,
         name: { equals: description, mode: 'insensitive' },
       },
@@ -254,7 +251,7 @@ export class CollectionTypesService {
 
   private async findTemplateOrThrow(companyId: number, templateId: bigint) {
     const template = await this.prisma.collectionType.findFirst({
-      where: { id: templateId, companyId, deletedAt: null },
+      where: { id: templateId, companyId },
       include: CollectionTypeInclude,
     });
 

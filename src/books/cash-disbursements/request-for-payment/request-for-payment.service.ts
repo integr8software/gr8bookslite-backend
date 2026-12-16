@@ -844,12 +844,12 @@ export class RequestForPaymentService {
     const disbursementTypeName = cleanOptional(detail.disbursementType);
     const disbursementType = disbursementTypeId
       ? await tx.disbursementType.findFirst({
-          where: { id: disbursementTypeId, companyId, deletedAt: null },
+          where: { id: disbursementTypeId, companyId },
           include: { expenseCoa: true },
         })
       : disbursementTypeName
         ? await tx.disbursementType.findFirst({
-            where: { name: disbursementTypeName, companyId, deletedAt: null },
+            where: { name: disbursementTypeName, companyId },
             include: { expenseCoa: true },
           })
         : null;

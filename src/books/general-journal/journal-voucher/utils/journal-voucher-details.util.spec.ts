@@ -72,7 +72,7 @@ describe('Journal Voucher relational details', () => {
     expect(stored).toMatchObject({ serviceId: null, disbursementTypeId: 12n, collectionTypeId: null, maintenanceTypeSnapshot: 'Expense' });
     expect(tx.serviceMaintenance.findFirst).not.toHaveBeenCalled();
     expect(tx.collectionType.findFirst).not.toHaveBeenCalled();
-    expect(tx.disbursementType.findFirst).toHaveBeenCalledWith({ where: { id: 12n, companyId: 7, deletedAt: null } });
+    expect(tx.disbursementType.findFirst).toHaveBeenCalledWith({ where: { id: 12n, companyId: 7 } });
   });
   it('keeps disbursement and collection lines in one voucher, each linked to its own table', async () => {
     const tx = setup();
@@ -82,7 +82,7 @@ describe('Journal Voucher relational details', () => {
     ]);
     expect(disbursement).toMatchObject({ disbursementTypeId: 12n, collectionTypeId: null });
     expect(collection).toMatchObject({ disbursementTypeId: null, collectionTypeId: 12n, maintenanceTypeSnapshot: 'Collection' });
-    expect(tx.collectionType.findFirst).toHaveBeenCalledWith({ where: { id: 12n, companyId: 7, deletedAt: null } });
+    expect(tx.collectionType.findFirst).toHaveBeenCalledWith({ where: { id: 12n, companyId: 7 } });
     expect(journalVoucherSourceDetails({ details: [{ ...collection, id: 5n, lineNumber: 2 }] as never })[0]).toMatchObject({
       maintenanceTypeId: '12',
       maintenanceTypeSource: 'COLLECTION',

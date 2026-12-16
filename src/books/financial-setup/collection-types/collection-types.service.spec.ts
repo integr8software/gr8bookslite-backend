@@ -1,6 +1,6 @@
 import { CollectionTypeLookupService } from './lookups/collection-type-lookup.service';
 import { booksPersistence } from '../../../../test/helpers/books-persistence';
-import { AccountNature, ChartAccountStatus, ChartAccountType, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
+import { AccountNature, ChartAccountStatus, ChartAccountType } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { CollectionTypesService } from './collection-types.service';
 
@@ -21,7 +21,6 @@ describe('CollectionTypesService account setup', () => {
         {
           type: 'COLLECTION' as const,
           defaultAccountName: 'Tuition',
-          accountSetupMode: ServiceAccountSetupMode.EXISTING,
         } as never,
         context,
       ),
@@ -36,7 +35,6 @@ describe('CollectionTypesService account setup', () => {
       accountGroup: ['Default Account Revenue Parent'],
     };
     const savedTemplate = createCollectionTypeTemplate({
-      accountSetupMode: ServiceAccountSetupMode.EXISTING,
       revenueCoaId: selectedRevenueAccount.id,
       revenueCoa: {
         id: selectedRevenueAccount.id,
@@ -70,7 +68,6 @@ describe('CollectionTypesService account setup', () => {
         defaultAccountName: 'Tuition',
         description: 'School fees',
         status: ChartAccountStatus.ACTIVE,
-        accountSetupMode: ServiceAccountSetupMode.EXISTING,
         revenueCoaId: '101',
       },
       context,
@@ -91,12 +88,10 @@ describe('CollectionTypesService account setup', () => {
     expect(tx.collectionType.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          accountSetupMode: ServiceAccountSetupMode.EXISTING,
           revenueCoaId: 101n,
         }),
       }),
     );
-    expect(result.defaultAccount.accountSetupMode).toBe(ServiceAccountSetupMode.EXISTING);
     expect(result.defaultAccount.revenueCoaId).toBe('101');
   });
 });
@@ -133,14 +128,12 @@ function createCollectionTypeTemplate(overrides: Record<string, unknown> = {}) {
     name: 'Tuition',
     description: 'School fees',
     status: ChartAccountStatus.ACTIVE,
-    accountSetupMode: ServiceAccountSetupMode.AUTO,
     revenueCoaId: 102n,
     revenueCoa: null,
     createdByUserId: 7,
     updatedByUserId: null,
     createdAt: new Date('2026-09-10T00:00:00Z'),
     updatedAt: null,
-    deletedAt: null,
     ...overrides,
   };
 }

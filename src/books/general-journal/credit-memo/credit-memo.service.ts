@@ -2,7 +2,8 @@ import { writeAuditEvent } from '../../../common/utils/audit-trail.util';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
-import { ChartAccount, CreditMemo, CreditMemoStatus, Party, Prisma, ResponsibilityCenter } from '#gr8neo/prisma/books';
+import { ChartAccount, CreditDebitMemoKind, CreditMemo, CreditMemoStatus, Party, Prisma, ResponsibilityCenter } from '#gr8neo/prisma/books';
+import { resolveActiveCreditDebitType } from '../../financial-setup/credit-debit-types/credit-debit-type-lookup';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -226,11 +227,13 @@ export class CreditMemoService {
         requestedTransactionNo: dto.transactionNo,
       });
 
+      const memoType = await resolveActiveCreditDebitType(tx, companyId, CreditDebitMemoKind.CREDIT, dto.creditDebitTypeId);
       const created = await tx.creditMemo.create({
         data: {
           branchUnitId,
           companyId,
-          creditMemoType: dto.creditMemoType.trim(),
+          creditDebitTypeId: memoType.id,
+          creditMemoType: memoType.name,
           currencyCode,
           documentDate: new Date(dto.documentDate),
           exchangeRate,
@@ -315,11 +318,17 @@ export class CreditMemoService {
 
       const resolvedLines = linesInput ? await this.resolveLines(tx, companyId, linesInput) : null;
 
+      // An unchanged type stays even if it was deactivated since; a new pick must be active.
+      const memoType =
+        dto.creditDebitTypeId && dto.creditDebitTypeId !== existing.creditDebitTypeId.toString()
+          ? await resolveActiveCreditDebitType(tx, companyId, CreditDebitMemoKind.CREDIT, dto.creditDebitTypeId)
+          : null;
       const updated = await tx.creditMemo.update({
         where: { id: memoId },
         data: {
           branchUnitId,
-          creditMemoType: dto.creditMemoType?.trim() ?? existing.creditMemoType,
+          creditDebitTypeId: memoType?.id ?? existing.creditDebitTypeId,
+          creditMemoType: memoType?.name ?? existing.creditMemoType,
           currencyCode,
           documentDate: dto.documentDate ? new Date(dto.documentDate) : existing.documentDate,
           exchangeRate,
@@ -394,6 +403,11 @@ export class CreditMemoService {
     }
 
     const memo = await this.prisma.$transaction(async (tx) => {
+      // An unchanged type stays even if it was deactivated since; a new pick must be active.
+      const memoType =
+        dto.creditDebitTypeId && dto.creditDebitTypeId !== existing.creditDebitTypeId.toString()
+          ? await resolveActiveCreditDebitType(tx, companyId, CreditDebitMemoKind.CREDIT, dto.creditDebitTypeId)
+          : null;
       const updated = await tx.creditMemo.update({
         where: { id: memoId },
         data: {

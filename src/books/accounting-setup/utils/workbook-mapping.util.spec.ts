@@ -3,7 +3,7 @@ import { mapWorkbookByHeaders, sanitizeWorkbookMapping, type WorkbookSheetSample
 const samples: WorkbookSheetSample[] = [
   {
     name: 'COA',
-    headers: ['AccountCode', 'AccountTitle', 'Class', 'Type'],
+    headers: ['AccountCode', 'AccountTitle', 'ReportAlias', 'Class', 'Type'],
     sampleRows: [],
     distinctValues: { Class: ['Grouping', 'Posting'], Type: ['ASSETS', 'EXPENSES'] },
   },
@@ -62,7 +62,10 @@ describe('mapWorkbookByHeaders', () => {
   it('finds the template chart and other sheets by header names', () => {
     const [chart, bank, notes] = mapWorkbookByHeaders(samples);
 
-    expect(chart).toMatchObject({ kind: 'CHART_OF_ACCOUNTS', columns: { accountCode: 'AccountCode', accountTitle: 'AccountTitle' } });
+    expect(chart).toMatchObject({
+      kind: 'CHART_OF_ACCOUNTS',
+      columns: { accountCode: 'AccountCode', accountTitle: 'AccountTitle', reportAlias: 'ReportAlias' },
+    });
     expect(bank).toMatchObject({ kind: 'BANK_ACCOUNTS', columns: { bankName: 'Bank', accountCode: 'AccountCode', accountType: 'Type' } });
     expect(notes.kind).toBe('UNUSED');
   });

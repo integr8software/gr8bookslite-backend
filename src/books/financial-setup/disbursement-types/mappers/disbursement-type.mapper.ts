@@ -10,7 +10,6 @@ export function mapDisbursementType(template: DisbursementTypePayload, userNames
     defaultAccountName: template.name,
     description: template.description ?? '',
     status: template.status,
-    accountSetupMode: template.accountSetupMode,
     expenseParentCoaId: template.expenseCoa?.parentAccountId?.toString() ?? null,
     generatedAccounts: [mapGeneratedAccount('EXPENSE', template.expenseCoa)].filter(Boolean),
     createdBy: template.createdByUserId === null ? SystemGeneratedAuditLabel : (userNames.get(template.createdByUserId) ?? null),

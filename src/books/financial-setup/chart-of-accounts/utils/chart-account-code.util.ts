@@ -50,12 +50,15 @@ export function buildChartAccountCode(parts: ParsedChartAccountCode, digits: Seg
   return ChartAccountLevelOrder.map((level) => formatSegment(parts[level], digits[level], AccountLevelLabels[level])).join('');
 }
 
-/** Levels a parent can hold: the next used sub level, and Specific under any sub level. A 0-digit level is skipped. */
+/**
+ * Levels a parent can hold (decision 2026-12-15): any lower used sub level, so a level may be skipped as the standard chart does
+ * (Sub Account 3 under Sub Account 1, its Sub Account 2 code part 0), and Specific under any sub level. A Major holds Specific only
+ * when no sub level is used. A 0-digit level is never offered.
+ */
 export function getAllowedChildLevels(parentLevel: ChartAccountLevel, digits: SegmentDigits = DefaultSegmentDigits): ChartAccountLevel[] {
   if (parentLevel === ChartAccountLevel.SPECIFIC) return [];
-  const nextSubLevel = ChartAccountLevelOrder.slice(levelIndex(parentLevel) + 1, levelIndex(ChartAccountLevel.SPECIFIC)).find((level) => digits[level] > 0);
-  const levels = nextSubLevel ? [nextSubLevel] : [];
-  return parentLevel === ChartAccountLevel.MAJOR && nextSubLevel ? levels : [...levels, ChartAccountLevel.SPECIFIC];
+  const lower = ChartAccountLevelOrder.slice(levelIndex(parentLevel) + 1, levelIndex(ChartAccountLevel.SPECIFIC)).filter((level) => digits[level] > 0);
+  return parentLevel === ChartAccountLevel.MAJOR && lower.length > 0 ? lower : [...lower, ChartAccountLevel.SPECIFIC];
 }
 
 export function assertCanCreateAccountLevel(
@@ -246,4 +249,42 @@ export function replaceChartAccountCodePrefix(
   const length = prefixLength(ancestorLevel, digits);
 
   return newAncestorCode.slice(0, length) + descendantCode.slice(length);
+}
+
+const trailingZeros = (value: string) => value.length - value.replace(/0+$/, '').length;
+
+/**
+ * Next code for a new child of an uploaded chart's parent (decision 2026-12-16). Numeric codes of one length continue after the last
+ * sibling at its precision (1150210 + 10 = 1150220; 2130600 + 100 = 2130700) and stay inside the parent's block (2130000-2139999). When nothing is free after the last sibling, the first free number at that precision or a finer one is used.
+ * Anything else gets the parent code plus -001, -002. A code in `taken` is never returned.
+ */
+export function nextSiblingCode(parentCode: string, siblingCodes: readonly string[], taken: ReadonlySet<string>): string {
+  if (DigitsPattern.test(parentCode)) {
+    const blockSize = 10 ** trailingZeros(parentCode);
+    const blockEnd = Number(parentCode) + blockSize;
+    const siblings = siblingCodes
+      .filter((code) => DigitsPattern.test(code) && code.length === parentCode.length)
+      .map(Number)
+      .sort((a, b) => a - b);
+    // The last sibling's precision is the step: 1150210 -> +10, 2130600 -> +100; no sibling: two levels below the parent.
+    const last = siblings.at(-1);
+    const step = last === undefined ? Math.max(1, blockSize / 100) : 10 ** trailingZeros(String(last));
+    let next = (last ?? Number(parentCode)) + step;
+    while (next < blockEnd) {
+      const code = String(next);
+      if (code.length === parentCode.length && !taken.has(code)) return code;
+      next += step;
+    }
+    // No room after the last sibling: the first free number at that precision, then at finer ones (5000000 -> 5100000).
+    for (let size = step; size >= 1; size /= 10) {
+      for (let number = Number(parentCode) + size; number < blockEnd; number += size) {
+        const code = String(number);
+        if (code.length === parentCode.length && !taken.has(code)) return code;
+      }
+    }
+  }
+  for (let number = 1; ; number += 1) {
+    const code = `${parentCode}-${String(number).padStart(3, '0')}`;
+    if (!taken.has(code)) return code;
+  }
 }

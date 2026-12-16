@@ -21,7 +21,7 @@ describe('Payment voucher line maintenance types', () => {
     const result = await service.resolveVoucherReferences(tx, 7, { details: [{ ...line, disbursementTypeSnapshot: 'Customer Deposits' }] });
     expect(result.details[0].disbursementType).toBeNull();
     expect(tx.collectionType.findFirst).toHaveBeenCalledWith({
-      where: { companyId: 7, name: 'Customer Deposits', deletedAt: null, status: 'ACTIVE', revenueCoa: { accountCode: '4001' } },
+      where: { companyId: 7, name: 'Customer Deposits', status: 'ACTIVE', revenueCoa: { accountCode: '4001' } },
     });
     expect(tx.serviceMaintenance.findFirst).not.toHaveBeenCalled();
   });

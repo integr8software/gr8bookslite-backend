@@ -28,6 +28,7 @@ const LegacyItemCategoryParentAccountCodes = [...ItemCategoryParentAccountCodeCo
 
 /** System account group tags each Default Accounts role puts on its standard chart account. */
 const SystemTagsByAccountRole: Record<string, string[]> = {
+  'BM:CASH_IN_BANK_PARENT': [SystemAccountGroupTags.cashInBank],
   'DSM:SALES_DISCOUNT_PARENT': [SystemAccountGroupTags.salesDiscount, SystemAccountGroupTags.discountManagementSalesParent],
   'DSM:PURCHASE_DISCOUNT_PARENT': [SystemAccountGroupTags.purchaseDiscount, SystemAccountGroupTags.discountManagementPurchaseParent],
   'IC:INVENTORY_PARENT': [SystemAccountGroupTags.itemCategoryInventoryParent],

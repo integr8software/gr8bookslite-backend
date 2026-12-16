@@ -90,7 +90,7 @@ export const FinancialSetupProfiles = defineAiModuleProfiles([
   },
   {
     moduleCode: 'CDM',
-    name: 'Credit & Debit Types',
+    name: 'Credit & Debit Memo Maintenance',
     area: 'Financial Setup',
     aliases: ['credit debit maintenance', 'memo types', 'memo reasons', 'credit debit setup'],
     summary: 'Maintains credit and debit memo types, categories, and accounting defaults.',

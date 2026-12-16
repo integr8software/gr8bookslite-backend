@@ -208,12 +208,12 @@ describe('JournalVoucherLookupService', () => {
       });
 
       expect(prisma.disbursementType.findMany).toHaveBeenCalledWith({
-        where: { companyId: 5, deletedAt: null, status: ChartAccountStatus.ACTIVE, expenseCoa: { status: ChartAccountStatus.ACTIVE } },
+        where: { companyId: 5, status: ChartAccountStatus.ACTIVE, expenseCoa: { status: ChartAccountStatus.ACTIVE } },
         select: { id: true, name: true, expenseCoa: { select: { id: true, accountCode: true, accountTitle: true } } },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
       });
       expect(prisma.collectionType.findMany).toHaveBeenCalledWith({
-        where: { companyId: 5, deletedAt: null, status: ChartAccountStatus.ACTIVE, revenueCoa: { status: ChartAccountStatus.ACTIVE } },
+        where: { companyId: 5, status: ChartAccountStatus.ACTIVE, revenueCoa: { status: ChartAccountStatus.ACTIVE } },
         select: { id: true, name: true, revenueCoa: { select: { id: true, accountCode: true, accountTitle: true } } },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
       });

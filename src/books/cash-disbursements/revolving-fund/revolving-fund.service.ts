@@ -1263,13 +1263,13 @@ export class RevolvingFundService {
 
       const disbursementType = selectedDisbursementTypeId
         ? await tx.disbursementType.findFirst({
-            where: { id: selectedDisbursementTypeId, companyId, deletedAt: null },
+            where: { id: selectedDisbursementTypeId, companyId },
 
             include: { expenseCoa: true },
           })
         : line.disbursementType
           ? await tx.disbursementType.findFirst({
-              where: { name: line.disbursementType, companyId, deletedAt: null },
+              where: { name: line.disbursementType, companyId },
               include: { expenseCoa: true },
             })
           : null;

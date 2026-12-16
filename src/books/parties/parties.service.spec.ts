@@ -97,7 +97,7 @@ describe('PartiesService party ownership', () => {
 
   it('requires only the payable accounting default for Employee parties', () => {
     const { service } = createService();
-    const validateParty = (service as unknown as { validateParty: (party: unknown) => void }).validateParty.bind(service);
+    const validateParty = (service as unknown as { validateParty: (party: unknown, deferEmployeePayable?: boolean) => void }).validateParty.bind(service);
     const employee = {
       partyCodeNo: 'PM000001',
       partyTypes: [PartyType.EMPLOYEE],
@@ -109,6 +109,8 @@ describe('PartiesService party ownership', () => {
 
     expect(() => validateParty(employee)).toThrow('Default Employee Payable Account is required.');
     expect(() => validateParty({ ...employee, employeePayableAccount: '82' })).not.toThrow();
+    // Accounting Setup imports employees before Finish creates the Employee Payable disbursement type.
+    expect(() => validateParty(employee, true)).not.toThrow();
   });
 
   it.each(['employeePayableAccount'])('validates %s as a Disbursement Type linked to any company posting account', async (field) => {
@@ -126,7 +128,6 @@ describe('PartiesService party ownership', () => {
         id: 902n,
         companyId: 11,
         status: 'ACTIVE',
-        deletedAt: null,
         expenseCoa: { companyId: 11, status: 'ACTIVE', deletedAt: null, isPostingAccount: true },
       },
       select: { id: true },

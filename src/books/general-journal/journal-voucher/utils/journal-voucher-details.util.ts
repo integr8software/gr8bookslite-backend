@@ -90,13 +90,9 @@ export async function buildJournalVoucherDetails(tx: Prisma.TransactionClient, c
           ? await tx.serviceMaintenance.findFirst({ where: { id: maintenanceId, companyId, deletedAt: null } })
           : null;
       const disbursementType =
-        maintenanceId && row.maintenanceTypeSource === 'DISBURSEMENT'
-          ? await tx.disbursementType.findFirst({ where: { id: maintenanceId, companyId, deletedAt: null } })
-          : null;
+        maintenanceId && row.maintenanceTypeSource === 'DISBURSEMENT' ? await tx.disbursementType.findFirst({ where: { id: maintenanceId, companyId } }) : null;
       const collectionType =
-        maintenanceId && row.maintenanceTypeSource === 'COLLECTION'
-          ? await tx.collectionType.findFirst({ where: { id: maintenanceId, companyId, deletedAt: null } })
-          : null;
+        maintenanceId && row.maintenanceTypeSource === 'COLLECTION' ? await tx.collectionType.findFirst({ where: { id: maintenanceId, companyId } }) : null;
       const typeName = service?.serviceName ?? disbursementType?.name ?? collectionType?.name;
       if (
         (row.accountCode && !account) ||

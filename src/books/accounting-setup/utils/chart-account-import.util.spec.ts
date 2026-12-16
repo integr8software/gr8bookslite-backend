@@ -44,6 +44,59 @@ describe('validateChartAccountImport', () => {
     ]);
   });
 
+  it('rejects an account whose type differs from its parent, and keeps the report alias', () => {
+    const { accounts, failures } = validateChartAccountImport([
+      row(1, { accountCode: 'M', accountTitle: 'Expenses', accountLevel: 'MAJOR', accountType: 'EXPENSE', isPostingAccount: 'No' }),
+      row(2, {
+        accountCode: 'X',
+        accountTitle: 'Other Income and Expense',
+        accountLevel: 'SUB1',
+        parentAccountCode: 'M',
+        accountType: 'EXPENSE',
+        isPostingAccount: 'No',
+      }),
+      row(3, { accountCode: 'X1', accountTitle: 'Other Income', parentAccountCode: 'X', accountType: 'REVENUE', accountNature: 'CREDIT' }),
+      row(4, { accountCode: 'X2', accountTitle: 'Interest Expense', parentAccountCode: 'X', accountType: 'EXPENSE', reportAlias: ' Interest ' }),
+    ]);
+
+    expect(failures).toEqual([{ row: 3, message: 'Account type must match the parent account (EXPENSE).' }]);
+    expect(accounts.find((account) => account.accountCode === 'X2')?.reportAlias).toBe('Interest');
+  });
+
+  // Decision 2026-12-15: a chart shaped like the standard one (a skipped level) uploads as it is.
+  it('accepts a Sub Account 3 directly under a Sub Account 1', () => {
+    const { failures } = validateChartAccountImport([
+      row(2, { accountCode: '2000000000', accountTitle: 'Liabilities', accountLevel: 'MAJOR', accountType: 'LIABILITY', accountNature: 'CREDIT' }),
+      row(3, {
+        accountCode: '2010000000',
+        accountTitle: 'Current Liabilities',
+        accountLevel: 'SUB1',
+        parentAccountCode: '2000000000',
+        accountType: 'LIABILITY',
+        accountNature: 'CREDIT',
+        isPostingAccount: 'No',
+      }),
+      row(4, {
+        accountCode: '2010001000',
+        accountTitle: 'Accounts Payables',
+        accountLevel: 'SUB3',
+        parentAccountCode: '2010000000',
+        accountType: 'LIABILITY',
+        accountNature: 'CREDIT',
+        isPostingAccount: 'No',
+      }),
+      row(5, {
+        accountCode: '2010001001',
+        accountTitle: 'Accounts Payable - Trade',
+        parentAccountCode: '2010001000',
+        accountType: 'LIABILITY',
+        accountNature: 'CREDIT',
+      }),
+    ]);
+
+    expect(failures).toEqual([]);
+  });
+
   it('rejects a child under a posting account and a parent loop', () => {
     const { failures } = validateChartAccountImport([
       row(2, { accountCode: 'P', accountTitle: 'Posting', accountLevel: 'MAJOR', isPostingAccount: 'No' }),

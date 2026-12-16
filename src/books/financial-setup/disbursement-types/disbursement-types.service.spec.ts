@@ -1,6 +1,6 @@
 import { DisbursementTypeLookupService } from './lookups/disbursement-type-lookup.service';
 import { booksPersistence } from '../../../../test/helpers/books-persistence';
-import { AccountNature, ChartAccountStatus, ChartAccountType, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
+import { AccountNature, ChartAccountStatus, ChartAccountType } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { DisbursementTypesService } from './disbursement-types.service';
 
@@ -21,7 +21,6 @@ describe('DisbursementTypesService account setup', () => {
         {
           type: 'EXPENSE' as const,
           defaultAccountName: 'Office Supplies',
-          accountSetupMode: ServiceAccountSetupMode.EXISTING,
         } as never,
         context,
       ),
@@ -33,7 +32,6 @@ describe('DisbursementTypesService account setup', () => {
     const prisma = createPrismaMock();
     const selectedExpenseAccount = { id: 101n };
     const savedTemplate = createDisbursementType({
-      accountSetupMode: ServiceAccountSetupMode.EXISTING,
       expenseCoaId: selectedExpenseAccount.id,
       expenseCoa: {
         id: selectedExpenseAccount.id,
@@ -67,7 +65,6 @@ describe('DisbursementTypesService account setup', () => {
         defaultAccountName: 'Office Supplies',
         description: 'Consumables',
         status: ChartAccountStatus.ACTIVE,
-        accountSetupMode: ServiceAccountSetupMode.EXISTING,
         expenseCoaId: '101',
       },
       context,
@@ -88,12 +85,11 @@ describe('DisbursementTypesService account setup', () => {
     expect(tx.disbursementType.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          accountSetupMode: ServiceAccountSetupMode.EXISTING,
           expenseCoaId: 101n,
         }),
       }),
     );
-    expect(result.defaultAccount.accountSetupMode).toBe(ServiceAccountSetupMode.EXISTING);
+    expect(result.defaultAccount.defaultAccountName).toBe('Office Supplies');
   });
 });
 
@@ -124,14 +120,12 @@ function createDisbursementType(overrides: Record<string, unknown> = {}) {
     name: 'Office Supplies',
     description: 'Consumables',
     status: ChartAccountStatus.ACTIVE,
-    accountSetupMode: ServiceAccountSetupMode.AUTO,
     expenseCoaId: 102n,
     expenseCoa: null,
     createdByUserId: 7,
     updatedByUserId: null,
     createdAt: new Date('2026-09-10T00:00:00Z'),
     updatedAt: null,
-    deletedAt: null,
     ...overrides,
   };
 }

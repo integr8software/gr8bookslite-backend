@@ -36,8 +36,9 @@ describe('AccountDefaultsService', () => {
     expect(keys(cashVoucher.roles)).toEqual(['BM:CASH_ON_HAND_PARENT', 'CV:CASH_ON_HAND']);
     expect(keys(general.roles)).not.toEqual(expect.arrayContaining(['BM:CASH_ON_HAND_PARENT']));
     expect(keys(general.roles)).not.toEqual(expect.arrayContaining(['CV:CASH_ON_HAND']));
-    // The wizard sets every role, tax and Cash on Hand included.
-    expect(keys(setup.roles).sort()).toEqual([...keys(general.roles), ...keys(cashVoucher.roles)].sort());
+    // The wizard sets every role, tax and Cash on Hand included, except the supplier payments AP group (decision 2026-12-15).
+    expect(keys(setup.roles).sort()).toEqual([...keys(general.roles), ...keys(cashVoucher.roles)].filter((key) => key !== 'CD:ACCOUNTS_PAYABLE_PARENT').sort());
+    expect(keys(general.roles)).toEqual(expect.arrayContaining(['CD:ACCOUNTS_PAYABLE_PARENT', 'BM:CASH_IN_BANK_PARENT', 'CD:REVOLVING_FUND']));
     // Tax roles are part of Default Accounts, in the Tax section.
     const tax = general.roles.filter((role) => role.moduleCode === 'TXM');
     expect(tax.every((role) => role.section === 'Tax')).toBe(true);

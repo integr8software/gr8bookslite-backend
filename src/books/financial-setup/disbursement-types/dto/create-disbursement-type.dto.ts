@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
-import { ChartAccountStatus, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
+import { ChartAccountStatus } from '#gr8neo/prisma/books';
 
 export class CreateDisbursementTypeDto {
   @ApiPropertyOptional({ enum: ['EXPENSE'] })
@@ -23,12 +23,6 @@ export class CreateDisbursementTypeDto {
   @IsOptional()
   @IsEnum(ChartAccountStatus)
   status?: ChartAccountStatus;
-
-  /** Only EXISTING: a disbursement type links an existing posting account (decision 2026-12-11). */
-  @ApiPropertyOptional({ enum: [ServiceAccountSetupMode.EXISTING] })
-  @IsOptional()
-  @IsIn([ServiceAccountSetupMode.EXISTING], { message: 'Select an existing account title.' })
-  accountSetupMode?: ServiceAccountSetupMode;
 
   @ApiProperty()
   @IsString()

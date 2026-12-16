@@ -775,12 +775,12 @@ export class RevolvingFundReplenishmentService {
       const disbursementTypeName = cleanOptional(line.disbursementType ?? line.disbursementTypeSnapshot);
       const disbursementType = selectedDisbursementTypeId
         ? await tx.disbursementType.findFirst({
-            where: { id: selectedDisbursementTypeId, companyId, deletedAt: null },
+            where: { id: selectedDisbursementTypeId, companyId },
             include: { expenseCoa: true },
           })
         : disbursementTypeName
           ? await tx.disbursementType.findFirst({
-              where: { name: disbursementTypeName, companyId, deletedAt: null },
+              where: { name: disbursementTypeName, companyId },
               include: { expenseCoa: true },
             })
           : null;

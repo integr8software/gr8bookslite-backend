@@ -31,7 +31,6 @@ describe('DisbursementTypeLookupService', () => {
       expect.objectContaining({
         where: expect.objectContaining({
           companyId: 11,
-          deletedAt: null,
           status: ChartAccountStatus.ACTIVE,
           OR: expect.arrayContaining([{ name: { contains: 'office', mode: 'insensitive' } }]),
         }),

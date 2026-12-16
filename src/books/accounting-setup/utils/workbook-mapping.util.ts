@@ -18,6 +18,7 @@ export const WorkbookFields: Record<Exclude<WorkbookSheetKind, 'UNUSED'>, Record
     accountType: { label: 'Account Type', values: Object.values(ChartAccountType) },
     accountNature: { label: 'Account Nature', aliases: ['nature', 'normalbalance'], values: Object.values(AccountNature) },
     statementSection: { label: 'Statement Section' },
+    reportAlias: { label: 'Report Alias', aliases: ['alias', 'reportalias'] },
     isPostingAccount: { label: 'Posting Account', aliases: ['posting'], values: YesNo },
     contraAccount: { label: 'Contra Account', aliases: ['contra'], values: YesNo },
     showTotal: { label: 'Show Total', values: YesNo },

@@ -160,7 +160,6 @@ export class AccountsPayableVoucherLookupService {
     const disbursementTypes = await this.prisma.disbursementType.findMany({
       where: {
         companyId,
-        deletedAt: null,
         status: ChartAccountStatus.ACTIVE,
       },
       select: {
@@ -243,7 +242,6 @@ export class AccountsPayableVoucherLookupService {
         where: {
           companyId,
           status: ChartAccountStatus.ACTIVE,
-          deletedAt: null,
           expenseCoa: { companyId, status: ChartAccountStatus.ACTIVE, deletedAt: null, isPostingAccount: true },
         },
         select: { id: true, name: true, description: true, expenseCoa: true },

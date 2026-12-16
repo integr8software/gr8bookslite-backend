@@ -1432,7 +1432,6 @@ export class DisbursementVoucherService {
             ? await tx.disbursementType.findFirst({
                 where: {
                   companyId,
-                  deletedAt: null,
                   status: 'ACTIVE',
                   ...(disbursementTypeId ? { id: disbursementTypeId } : { name: disbursementTypeName! }),
                   ...(isCashAdvanceLine ? {} : { expenseCoa: { accountCode: account?.accountCode } }),
@@ -1442,7 +1441,7 @@ export class DisbursementVoucherService {
         const collectionType =
           !isCashAdvanceLine && !disbursementType && !disbursementTypeId && disbursementTypeName
             ? await tx.collectionType.findFirst({
-                where: { companyId, name: disbursementTypeName, deletedAt: null, status: 'ACTIVE', revenueCoa: { accountCode: account?.accountCode } },
+                where: { companyId, name: disbursementTypeName, status: 'ACTIVE', revenueCoa: { accountCode: account?.accountCode } },
               })
             : null;
         const serviceType =

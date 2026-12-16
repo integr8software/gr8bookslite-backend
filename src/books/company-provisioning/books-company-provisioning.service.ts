@@ -272,7 +272,7 @@ export class BooksCompanyProvisioningService {
           await tx.bankAccount?.deleteMany?.({ where: { companyId } });
           await tx.itemCategory?.deleteMany?.({ where: { companyId } });
           await tx.discount?.deleteMany?.({ where: { companyId } });
-          await tx.creditDebitMaintenance?.deleteMany?.({ where: { companyId } });
+          await tx.creditDebitType?.deleteMany?.({ where: { companyId } });
           await tx.serviceMaintenance?.deleteMany?.({ where: { companyId } });
           await tx.paymentType?.deleteMany?.({ where: { companyId } });
           await tx.responsibilityCenter?.deleteMany?.({ where: { companyId } });

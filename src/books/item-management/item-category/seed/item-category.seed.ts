@@ -1,10 +1,10 @@
 import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
 import { ItemCategoryAccountingSetupMode, ItemCategoryStatus, Prisma } from '#gr8neo/prisma/books';
-import { resolveItemCategoryAccountingAccounts } from '../utils/item-category-accounting.util';
+import { resolveItemCategoryAccountingAccounts, type ItemCategoryAccountingAccountIds } from '../utils/item-category-accounting.util';
 
 type ItemCategoryWriteClient = BooksSeedTransaction;
 
-type ItemCategorySeedRecord = {
+export type ItemCategorySeedRecord = {
   name: string;
   children?: ItemCategorySeedRecord[];
 };
@@ -226,12 +226,75 @@ export function createItemCategorySeedPathName(path: readonly string[]) {
 }
 
 export async function seedCompanyItemCategoryDefaults(tx: ItemCategoryWriteClient, companyId: number, skip: ReadonlySet<string> = new Set()) {
+  // Skipping a top-level category skips its whole branch; the index stays so seed codes do not shift.
+  const branches = ItemCategorySeedRecords.map((record, index) => ({ record, index })).filter(({ record }) => !skip.has(record.name));
+  return seedItemCategoryBranches(tx, companyId, branches);
+}
+
+/** Seeds top-level categories with their sub-categories. index is the category's place, which sets its seed code. */
+export async function seedItemCategoryBranches(
+  tx: ItemCategoryWriteClient,
+  companyId: number,
+  branches: ReadonlyArray<{ record: ItemCategorySeedRecord; index: number }>,
+) {
   let createdCount = 0;
 
-  for (const [index, record] of ItemCategorySeedRecords.entries()) {
-    // Skipping a top-level category skips its whole branch; the index stays so seed codes do not shift.
-    if (skip.has(record.name)) continue;
+  for (const { record, index } of branches) {
     createdCount += await seedCategoryBranch(tx, companyId, record, null, createSeedCode([index]));
+  }
+
+  return createdCount;
+}
+
+/**
+ * A category tree approved in Accounting Setup (decision 2026-12-15). seedPath is a default category's place in
+ * ItemCategorySeedRecords; it keeps the default's seed code when the category is renamed. Nodes without it are new.
+ */
+export type ItemCategoryTreeNode = { name: string; seedPath?: readonly number[]; children?: readonly ItemCategoryTreeNode[] };
+
+/**
+ * Seeds exactly the given tree, so a sub-category removed from it is never added back. fallbackPath codes a new top-level category.
+ * The root gets its accounting accounts (AUTO_CREATE), its sub-categories inherit them, as in seedItemCategoryBranches.
+ */
+/** The default category at seedPath (indexes into ItemCategorySeedRecords and their children), if any. */
+export function findSeedRecord(seedPath: readonly number[]): ItemCategorySeedRecord | undefined {
+  let found: ItemCategorySeedRecord | undefined;
+  let level: readonly ItemCategorySeedRecord[] | undefined = ItemCategorySeedRecords;
+  for (const index of seedPath) {
+    found = level?.[index];
+    level = found?.children;
+  }
+  return seedPath.length > 0 ? found : undefined;
+}
+
+export function seedItemCategoryTree(
+  tx: ItemCategoryWriteClient,
+  companyId: number,
+  root: ItemCategoryTreeNode,
+  fallbackPath: readonly number[],
+  /** Existing accounts the root uses instead of creating its own (Accounting Setup, decision 2026-12-15). */
+  rootAccountIds: ItemCategoryAccountingAccountIds = {},
+) {
+  return seedTreeNode(tx, companyId, root, null, root.seedPath ?? fallbackPath, rootAccountIds);
+}
+
+async function seedTreeNode(
+  tx: ItemCategoryWriteClient,
+  companyId: number,
+  node: ItemCategoryTreeNode,
+  parentId: bigint | null,
+  path: readonly number[],
+  rootAccountIds: ItemCategoryAccountingAccountIds = {},
+): Promise<number> {
+  const category = await upsertSeedCategory(tx, companyId, { name: node.name }, parentId, createSeedCode([...path]), rootAccountIds);
+  let createdCount = category.created ? 1 : 0;
+  const children = node.children ?? [];
+  // New sub-categories are coded after every default one of the same parent, removed ones included, so none takes a default's code.
+  const defaultChildCount = node.seedPath ? (findSeedRecord(node.seedPath)?.children?.length ?? 0) : 0;
+  let nextIndex = Math.max(defaultChildCount - 1, ...children.map((child) => child.seedPath?.at(-1) ?? -1)) + 1;
+
+  for (const child of children) {
+    createdCount += await seedTreeNode(tx, companyId, child, category.id, child.seedPath ?? [...path, nextIndex++]);
   }
 
   return createdCount;
@@ -260,6 +323,8 @@ async function upsertSeedCategory(
   record: ItemCategorySeedRecord,
   parentId: bigint | null,
   preferredCode: string,
+  /** A root's accounts to keep instead of creating them; empty for every seeder but Accounting Setup. */
+  preservedAccountIds: ItemCategoryAccountingAccountIds = {},
 ) {
   const itemCategoryFindFirstArgs1 = {
     where: {
@@ -285,7 +350,7 @@ async function upsertSeedCategory(
 
   if (existingCategory) {
     if (parentId === null && needsRootAccountingSetup(existingCategory)) {
-      const accountIds = await resolveItemCategoryAccountingAccounts(tx, companyId, record.name);
+      const accountIds = await resolveItemCategoryAccountingAccounts(tx, companyId, record.name, undefined, preservedAccountIds);
 
       const itemCategoryUpdateArgs2 = {
         where: { id: existingCategory.id },
@@ -307,7 +372,7 @@ async function upsertSeedCategory(
   const code = await createAvailableSeedCode(tx, companyId, preferredCode);
   const accountIds =
     parentId === null
-      ? await resolveItemCategoryAccountingAccounts(tx, companyId, record.name)
+      ? await resolveItemCategoryAccountingAccounts(tx, companyId, record.name, undefined, preservedAccountIds)
       : {
           inventoryAccountId: null,
           salesAccountId: null,

@@ -264,6 +264,7 @@ model ChartAccount {
   partyVendorAdvanceAccounts               Party[]                            @relation("PartyVendorAdvanceAccount")
   disbursementTypes                        DisbursementType[]                 @relation("DisbursementTypeExpenseCoa")
   collectionTypes                          CollectionType[]                   @relation("CollectionTypeRevenueCoa")
+  creditDebitTypes                         CreditDebitType[]                  @relation("CreditDebitTypeDefaultCoa")
   serviceMaintenanceRevenueAccounts        ServiceMaintenance[]               @relation("ServiceMaintenanceRevenueCoa")
   serviceMaintenanceExpenseAccounts        ServiceMaintenance[]               @relation("ServiceMaintenanceExpenseCoa")
   itemCategoryInventoryAccounts            ItemCategory[]                     @relation("ItemCategoryInventoryAccount")
@@ -334,13 +335,11 @@ model DisbursementType {
   name                              String                             @db.VarChar(250)
   description                       String?                            @db.VarChar(500)
   status                            ChartAccountStatus                 @default(ACTIVE)
-  accountSetupMode                  ServiceAccountSetupMode            @default(AUTO) @map("account_setup_mode")
   expenseCoaId                      BigInt?                            @map("expense_coa_id")
   createdByUserId                   Int?                               @map("created_by_user_id")
   updatedByUserId                   Int?                               @map("updated_by_user_id")
   createdAt                         DateTime                           @default(now()) @map("created_at")
   updatedAt                         DateTime?                          @map("updated_at")
-  deletedAt                         DateTime?                          @map("deleted_at")
   expenseCoa                        ChartAccount?                      @relation("DisbursementTypeExpenseCoa", fields: [expenseCoaId], references: [id], onDelete: Restrict)
   journalVoucherDetails             JournalVoucherDetail[]             @relation("JournalVoucherDetailDisbursementType")
   pettyCashVoucherDetails           PettyCashVoucherDetail[]           @relation("PettyCashVoucherDetailDisbursementType")
@@ -366,13 +365,11 @@ model CollectionType {
   name                  String                  @db.VarChar(250)
   description           String?                 @db.VarChar(500)
   status                ChartAccountStatus      @default(ACTIVE)
-  accountSetupMode      ServiceAccountSetupMode @default(AUTO) @map("account_setup_mode")
   revenueCoaId          BigInt?                 @map("revenue_coa_id")
   createdByUserId       Int?                    @map("created_by_user_id")
   updatedByUserId       Int?                    @map("updated_by_user_id")
   createdAt             DateTime                @default(now()) @map("created_at")
   updatedAt             DateTime?               @map("updated_at")
-  deletedAt             DateTime?               @map("deleted_at")
   revenueCoa            ChartAccount?           @relation("CollectionTypeRevenueCoa", fields: [revenueCoaId], references: [id], onDelete: Restrict)
   journalVoucherDetails JournalVoucherDetail[]  @relation("JournalVoucherDetailCollectionType")
 
@@ -902,25 +899,28 @@ model TaxPostingRule {
   @@map("tax_posting_rules")
 }
 
-model CreditDebitMaintenance {
-  id              BigInt                @id @default(autoincrement())
-  companyId       Int                   @map("company_id")
-  seedKey         String?               @map("seed_key") @db.VarChar(80)
-  memoKind        CreditDebitMemoKind   @map("memo_kind")
-  memoType        String                @map("memo_type") @db.VarChar(150)
-  normalizedName  String                @map("normalized_name") @db.VarChar(150)
-  purpose         String                @db.VarChar(500)
-  defaultAccount  String                @map("default_account") @db.VarChar(250)
-  status          CreditDebitMemoStatus @default(Active)
-  createdByUserId Int?                  @map("created_by_user_id")
-  updatedByUserId Int?                  @map("updated_by_user_id")
-  createdAt       DateTime              @default(now()) @map("created_at")
-  updatedAt       DateTime              @updatedAt @map("updated_at")
+model CreditDebitType {
+  id              BigInt              @id @default(autoincrement())
+  companyId       Int                 @map("company_id")
+  memoKind        CreditDebitMemoKind @map("memo_kind")
+  name            String              @db.VarChar(250)
+  description     String              @db.VarChar(500)
+  defaultCoaId    BigInt?             @map("default_coa_id")
 
-  @@unique([companyId, memoKind, normalizedName], map: "credit_debit_maintenance_company_kind_name_key")
-  @@unique([companyId, seedKey], map: "credit_debit_maintenance_company_seed_key")
-  @@index([companyId, status])
-  @@map("credit_debit_maintenance")
+  status          ChartAccountStatus  @default(ACTIVE)
+  createdByUserId Int?                @map("created_by_user_id")
+  updatedByUserId Int?                @map("updated_by_user_id")
+  createdAt       DateTime            @default(now()) @map("created_at")
+  updatedAt       DateTime            @updatedAt @map("updated_at")
+
+  defaultCoa      ChartAccount?       @relation("CreditDebitTypeDefaultCoa", fields: [defaultCoaId], references: [id], onDelete: Restrict)
+  creditMemos     CreditMemo[]
+  debitMemos      DebitMemo[]
+
+  @@unique([companyId, memoKind, name], map: "credit_debit_types_company_kind_name_key")
+  @@index([companyId, status], map: "credit_debit_types_company_status_idx")
+  @@index([defaultCoaId], map: "credit_debit_types_default_coa_id_idx")
+  @@map("credit_debit_types")
 }
 
 model CustomizedReportLayout {

@@ -1,5 +1,6 @@
 import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, DiscountType } from '#gr8neo/prisma/books';
-import { getGeneratedDiscountAccountTitle, resolveDiscountChartAccount } from './discount-chart-account.util';
+import { BadRequestException } from '@nestjs/common';
+import { findPickedDiscountChartAccount, getGeneratedDiscountAccountTitle, resolveDiscountChartAccount } from './discount-chart-account.util';
 
 describe('discount-chart-account.util', () => {
   function createWriteClient() {
@@ -146,3 +147,26 @@ function createParentAccount(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
 }
+
+describe('findPickedDiscountChartAccount', () => {
+  it('uses an active revenue posting account of the company for a sales discount', async () => {
+    const account = { id: 55n, accountTitle: 'Sales Returns and Discounts' };
+    const tx = { chartAccount: { findFirst: jest.fn().mockResolvedValue(account) } };
+
+    await expect(findPickedDiscountChartAccount(tx as never, { companyId: 12, type: DiscountType.SALES, chartAccountId: 55n })).resolves.toBe(account);
+    expect(tx.chartAccount.findFirst).toHaveBeenCalledWith({
+      where: { id: 55n, companyId: 12, accountType: ChartAccountType.REVENUE, isPostingAccount: true, status: ChartAccountStatus.ACTIVE, deletedAt: null },
+    });
+  });
+
+  it('refuses an account of another company, another type or an inactive one', async () => {
+    const tx = { chartAccount: { findFirst: jest.fn().mockResolvedValue(null) } };
+
+    await expect(findPickedDiscountChartAccount(tx as never, { companyId: 12, type: DiscountType.PURCHASES, chartAccountId: 9n })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(tx.chartAccount.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ companyId: 12, accountType: ChartAccountType.EXPENSE }) }),
+    );
+  });
+});

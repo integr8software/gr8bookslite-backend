@@ -8,9 +8,7 @@ export function buildCollectionTypeListWhere(companyId: number, query: GetCollec
 
   return {
     companyId,
-    deletedAt: null,
     ...(query.status ? { status: query.status } : {}),
-    ...(query.accountSetupMode ? { accountSetupMode: query.accountSetupMode } : {}),
     ...(search
       ? {
           OR: [
@@ -39,7 +37,6 @@ function optionWhere(companyId: number, query: CollectionTypeOptionQueryDto, acc
 
   return {
     companyId,
-    deletedAt: null,
     status: query.status ?? ChartAccountStatus.ACTIVE,
     ...(search
       ? {

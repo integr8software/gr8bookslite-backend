@@ -557,3 +557,33 @@ describe('FundsService', () => {
     });
   });
 });
+
+// Decision 2026-12-15: a new fund starts from the Petty Cash Fund or Revolving Fund default account.
+describe('default fund accounts', () => {
+  const account = (id: bigint, overrides: Record<string, unknown> = {}) => ({
+    id,
+    accountCode: `C${id}`,
+    accountTitle: `Account ${id}`,
+    status: ChartAccountStatus.ACTIVE,
+    deletedAt: null,
+    accountType: ChartAccountType.ASSET,
+    isPostingAccount: true,
+    ...overrides,
+  });
+
+  it('reads both roles from Default Accounts and drops an account that no longer fits', async () => {
+    const { service, prisma } = createService();
+    prisma.companyAccountMapping = {
+      findUnique: jest.fn(({ where }: { where: { companyId_moduleCode_accountRole: { accountRole: string } } }) =>
+        where.companyId_moduleCode_accountRole.accountRole === 'PETTY_CASH_FUND'
+          ? { chartAccount: account(51n) }
+          : { chartAccount: account(52n, { isPostingAccount: false }) },
+      ),
+    };
+
+    await expect(service.findDefaultAccounts(admin)).resolves.toEqual({
+      PETTY_CASH: { accountId: '51', accountCode: 'C51', accountTitle: 'Account 51' },
+      REVOLVING_FUND: null,
+    });
+  });
+});

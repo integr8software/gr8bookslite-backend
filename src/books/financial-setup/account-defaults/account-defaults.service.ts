@@ -15,6 +15,9 @@ import type { AccountDefaultMappingDto, UpdateAccountDefaultsDto } from './dto/a
 const isCashVoucherRole = (role: AccountRoleDefinition) =>
   (role.moduleCode === 'CV' && role.accountRole === 'CASH_ON_HAND') || (role.moduleCode === 'BM' && role.accountRole === 'CASH_ON_HAND_PARENT');
 
+// The supplier payments AP group repeats Parties' Accounts Payable Group; the setup wizard hides it and keeps its saved mapping (decision 2026-12-15).
+const isHiddenInSetup = (role: AccountRoleDefinition) => role.moduleCode === 'CD' && role.accountRole === 'ACCOUNTS_PAYABLE_PARENT';
+
 type ScopePermission = { moduleCode: string; action: PermissionAction };
 
 /**
@@ -41,7 +44,7 @@ export const AccountDefaultsScopes: Record<
     name: 'Default Accounts',
     view: { moduleCode: 'COA', action: PermissionAction.CREATE },
     update: { moduleCode: 'COA', action: PermissionAction.CREATE },
-    includes: () => true,
+    includes: (role) => !isHiddenInSetup(role),
   },
 };
 

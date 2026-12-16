@@ -10,7 +10,6 @@ export function mapCollectionType(template: CollectionTypePayload, userNames: Ma
     defaultAccountName: template.name,
     description: template.description ?? '',
     status: template.status,
-    accountSetupMode: template.accountSetupMode,
     expenseParentCoaId: null,
     revenueCoaId: template.revenueCoaId?.toString() ?? null,
     generatedAccounts: [mapGeneratedAccount('REVENUE', template.revenueCoa)].filter(Boolean),

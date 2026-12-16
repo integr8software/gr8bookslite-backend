@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { IsEnum, IsNumber, IsOptional, IsString, Matches, MaxLength, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import { DiscountStatus, DiscountType, DiscountValueType } from '#gr8neo/prisma/books';
 
@@ -33,4 +33,14 @@ export class CreateDiscountDto {
   @IsOptional()
   @IsEnum(DiscountStatus)
   status?: DiscountStatus;
+
+  /**
+   * An existing posting account to use instead of the generated "<Type> Discount - <name>" account (Accounting Setup, decision
+   * 2026-12-16). It must be active and of the discount group's account type. Omitted: the account is found or created as before.
+   */
+  @ApiPropertyOptional({ description: 'Existing chart account id; omitted: the generated account is used.' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d+$/)
+  chartAccountId?: string;
 }

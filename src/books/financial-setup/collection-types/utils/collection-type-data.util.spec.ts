@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { ChartAccountStatus, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
+import { ChartAccountStatus } from '#gr8neo/prisma/books';
 import {
   buildCollectionTypeListWhere,
   buildCollectionTypeOptionWhere,
@@ -11,22 +11,19 @@ import {
 
 describe('collection-type-data.util', () => {
   it('builds default collection type list where clause', () => {
-    expect(buildCollectionTypeListWhere(11, {})).toEqual({ companyId: 11, deletedAt: null });
+    expect(buildCollectionTypeListWhere(11, {})).toEqual({ companyId: 11 });
   });
 
   it('builds list where clause with filters and search', () => {
     expect(
       buildCollectionTypeListWhere(11, {
-        accountSetupMode: ServiceAccountSetupMode.EXISTING,
         search: ' tuition ',
         status: ChartAccountStatus.ACTIVE,
         type: 'COLLECTION',
       }),
     ).toEqual({
       companyId: 11,
-      deletedAt: null,
       status: ChartAccountStatus.ACTIVE,
-      accountSetupMode: ServiceAccountSetupMode.EXISTING,
       OR: [
         { name: { contains: 'tuition', mode: 'insensitive' } },
         { description: { contains: 'tuition', mode: 'insensitive' } },
@@ -42,7 +39,7 @@ describe('collection-type-data.util', () => {
   });
 
   it('builds option where clauses for collection types and receipt disbursement types', () => {
-    const base = { companyId: 11, deletedAt: null, status: ChartAccountStatus.ACTIVE };
+    const base = { companyId: 11, status: ChartAccountStatus.ACTIVE };
     const named = [{ name: { contains: 'fees', mode: 'insensitive' } }, { description: { contains: 'fees', mode: 'insensitive' } }];
     expect(buildCollectionTypeOptionWhere(11, { search: ' fees ' })).toEqual({
       ...base,

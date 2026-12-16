@@ -30,6 +30,7 @@ export function transformChartWorkbookRows(rows: WorkbookRow[], mapping: ChartWo
       accountType: read(row, 'accountType'),
       accountNature: read(row, 'accountNature'),
       statementSection: read(row, 'statementSection'),
+      reportAlias: read(row, 'reportAlias'),
       isPostingAccount: read(row, 'isPostingAccount'),
       contraAccount: read(row, 'contraAccount'),
       showTotal: read(row, 'showTotal'),
@@ -47,6 +48,11 @@ export function transformChartWorkbookRows(rows: WorkbookRow[], mapping: ChartWo
   const groups = accounts.filter((account) => account.accountCode && !(postingKnown && isPosting(account)));
 
   for (const account of parentGiven ? [] : accounts) {
+    // A row the file marks as Major stays a top-level account even when its code starts with another major's.
+    if (mapping.columns.accountLevel && levelKey(account.accountLevel) === ChartAccountLevel.MAJOR) {
+      account.parentAccountCode = '';
+      continue;
+    }
     const own = stem(account.accountCode);
     const parent = groups
       .filter((group) => group !== account && stem(group.accountCode).length < own.length && account.accountCode.startsWith(stem(group.accountCode)))

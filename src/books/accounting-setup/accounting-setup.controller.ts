@@ -13,6 +13,8 @@ import {
   PreviewChartWorkbookResponseDto,
   SetupRecordsDto,
   AccountingSetupRecommendationsResponseDto,
+  NewAccountSuggestionDto,
+  NewAccountSuggestionsDto,
   AccountingSetupStatusResponseDto,
   CompleteAccountingSetupDto,
   CompleteAccountingSetupResponseDto,
@@ -21,6 +23,11 @@ import {
   StandardRecordGroupDto,
   SaveAccountingSetupDraftDto,
   AccountingSetupDraftResponseDto,
+  PreviewItemCategoryAccountsDto,
+  SuggestItemCategoriesDto,
+  SuggestItemCategoriesResponseDto,
+  ResolvePartyAddressesDto,
+  ResolvePartyAddressesResponseDto,
 } from './dto/accounting-setup.dto';
 
 @UseGuards(JwtAuthGuard)
@@ -89,12 +96,34 @@ export class AccountingSetupController {
     return this.accountingSetupService.previewChart(user, dto);
   }
 
+  @Post('parties/addresses')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Split one-line party addresses into barangay, city or municipality and province' })
+  @ApiOkResponse({ type: ResolvePartyAddressesResponseDto })
+  resolvePartyAddresses(@CurrentUser() user: AuthUser, @Body() dto: ResolvePartyAddressesDto) {
+    return this.accountingSetupService.resolvePartyAddresses(user, dto);
+  }
+
   @Post('records/analyze')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @ApiOperation({ summary: "Sort the company's own record list into disbursement types, collection types and services" })
   @ApiOkResponse({ type: SetupRecordsDto })
   analyzeRecords(@CurrentUser() user: AuthUser, @Body() dto: AnalyzeSetupRecordsDto) {
     return this.accountingSetupService.analyzeRecords(user, dto);
+  }
+
+  @Post('item-categories/suggest')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Own chart: suggest item categories from its account titles and an optional uploaded list, without saving' })
+  @ApiOkResponse({ type: SuggestItemCategoriesResponseDto })
+  suggestItemCategories(@CurrentUser() user: AuthUser, @Body() dto: SuggestItemCategoriesDto) {
+    return this.accountingSetupService.suggestItemCategories(user, dto);
+  }
+
+  @Post('item-categories/accounts')
+  @ApiOperation({ summary: 'List the accounts each top-level item category would reuse or create at Finish' })
+  previewItemCategoryAccounts(@CurrentUser() user: AuthUser, @Body() dto: PreviewItemCategoryAccountsDto) {
+    return this.accountingSetupService.previewItemCategoryAccounts(user, dto);
   }
 
   @Post('import')
@@ -110,6 +139,14 @@ export class AccountingSetupController {
   @ApiOkResponse({ type: AccountingSetupRecommendationsResponseDto })
   recommend(@CurrentUser() user: AuthUser) {
     return this.accountingSetupService.recommend(user);
+  }
+
+  @Post('default-accounts/new-account-suggestions')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Suggest a new chart account for each empty Default Accounts role' })
+  @ApiOkResponse({ type: [NewAccountSuggestionDto] })
+  suggestNewAccounts(@CurrentUser() user: AuthUser, @Body() dto: NewAccountSuggestionsDto) {
+    return this.accountingSetupService.suggestNewAccounts(user, dto);
   }
 
   @Post('complete')

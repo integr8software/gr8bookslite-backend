@@ -26,6 +26,8 @@ import { ensureModuleAction, getModulePermissions } from '../../../common/utils/
 import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
+import { getAccountRoleDefinition } from '../chart-of-accounts/seed/chart-of-accounts-system-groups.seed';
+import { findMappedAccount } from '../chart-of-accounts/utils/system-account-groups.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { resolveTransactionNumberForCompanyBranch } from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import {
@@ -117,6 +119,21 @@ export class FundsService {
       pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
       permissions: getModulePermissions(user, companyId, FundsModuleCode),
     };
+  }
+
+  /**
+   * Default Fund Account per classification (decision 2026-12-15): the Default Accounts roles Petty Cash Fund (CD:PETTY_CASH_FUND)
+   * and Revolving Fund (CD:REVOLVING_FUND). Null when the role is unset or its account no longer fits (active posting asset).
+   * The fund form only prefills a new fund with it; the user can pick another account.
+   */
+  async findDefaultAccounts(user: AuthUser) {
+    const companyId = await this.authorize(user, PermissionAction.VIEW);
+    const read = async (accountRole: 'PETTY_CASH_FUND' | 'REVOLVING_FUND') => {
+      const account = await findMappedAccount(this.prisma, companyId, getAccountRoleDefinition('CD', accountRole));
+      return account ? { accountId: account.id.toString(), accountCode: account.accountCode, accountTitle: account.accountTitle } : null;
+    };
+    const [pettyCash, revolvingFund] = await Promise.all([read('PETTY_CASH_FUND'), read('REVOLVING_FUND')]);
+    return { [FundClassification.PETTY_CASH]: pettyCash, [FundClassification.REVOLVING_FUND]: revolvingFund };
   }
 
   /** Funds a transaction can reference. Any user of the company can read them; the consuming module checks its own permission. */

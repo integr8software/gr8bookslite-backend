@@ -708,12 +708,12 @@ export class AdvancesToSuppliersService {
     const disbursementTypeName = cleanOptional(dto.disbursementType) || cleanOptional(dto.disbursementType);
     const disbursementType = selectedDisbursementTypeId
       ? await this.prisma.disbursementType.findFirst({
-          where: { id: selectedDisbursementTypeId, companyId, deletedAt: null },
+          where: { id: selectedDisbursementTypeId, companyId },
           include: { expenseCoa: true },
         })
       : disbursementTypeName
         ? await this.prisma.disbursementType.findFirst({
-            where: { name: disbursementTypeName, companyId, deletedAt: null },
+            where: { name: disbursementTypeName, companyId },
             include: { expenseCoa: true },
           })
         : null;

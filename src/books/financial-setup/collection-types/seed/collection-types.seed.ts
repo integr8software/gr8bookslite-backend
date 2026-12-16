@@ -35,7 +35,6 @@ export async function seedCompanyCollectionTypes(tx: BooksSeedTransaction, compa
     if (skip.has(template.name)) continue;
     const revenueAccount = getCopiedTemplateAccount(copiedChartAccountByCode, template.revenueAccountCode, template.name);
     const templateStatus = revenueAccount.status === ChartAccountStatus.ACTIVE ? ChartAccountStatus.ACTIVE : ChartAccountStatus.INACTIVE;
-    const templateDeletedAt = templateStatus === ChartAccountStatus.INACTIVE ? new Date() : null;
 
     const defaultAccountUpsertArgs2 = {
       where: {
@@ -48,7 +47,6 @@ export async function seedCompanyCollectionTypes(tx: BooksSeedTransaction, compa
         description: template.name,
         status: templateStatus,
         revenueCoaId: revenueAccount.id,
-        deletedAt: templateDeletedAt,
       },
       create: {
         companyId,
@@ -56,7 +54,6 @@ export async function seedCompanyCollectionTypes(tx: BooksSeedTransaction, compa
         description: template.name,
         status: templateStatus,
         revenueCoaId: revenueAccount.id,
-        deletedAt: templateDeletedAt,
       },
     } satisfies Prisma.CollectionTypeUpsertArgs;
     const upsertDefaultAccount2 = tx.collectionType.upsert<typeof defaultAccountUpsertArgs2>;

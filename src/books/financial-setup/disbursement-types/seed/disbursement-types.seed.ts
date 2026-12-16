@@ -36,7 +36,6 @@ export async function seedCompanyDisbursementTypes(tx: BooksSeedTransaction, com
     if (skip.has(template.name)) continue;
     const expenseAccount = getCopiedTemplateAccount(copiedChartAccountByCode, template.expenseAccountCode, template.name);
     const templateStatus = expenseAccount.status === ChartAccountStatus.ACTIVE ? ChartAccountStatus.ACTIVE : ChartAccountStatus.INACTIVE;
-    const templateDeletedAt = templateStatus === ChartAccountStatus.INACTIVE ? new Date() : null;
 
     const defaultAccountUpsertArgs2 = {
       where: {
@@ -49,7 +48,6 @@ export async function seedCompanyDisbursementTypes(tx: BooksSeedTransaction, com
         description: template.name,
         status: templateStatus,
         expenseCoaId: expenseAccount.id,
-        deletedAt: templateDeletedAt,
       },
       create: {
         companyId,
@@ -57,7 +55,6 @@ export async function seedCompanyDisbursementTypes(tx: BooksSeedTransaction, com
         description: template.name,
         status: templateStatus,
         expenseCoaId: expenseAccount.id,
-        deletedAt: templateDeletedAt,
       },
     } satisfies Prisma.DisbursementTypeUpsertArgs;
     const upsertDefaultAccount2 = tx.disbursementType.upsert<typeof defaultAccountUpsertArgs2>;

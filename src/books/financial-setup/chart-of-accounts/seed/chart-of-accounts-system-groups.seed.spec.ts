@@ -10,6 +10,33 @@ describe('standard default account mappings', () => {
     const account = StandardDefaultChartAccounts.find((entry) => entry.accountCode === mapping?.accountCode);
     expect(account?.accountType).toBe(ChartAccountType.ASSET);
   });
+
+  it('maps input VAT to the asset account', () => {
+    const mapping = StandardDefaultAccountMappings.find((entry) => entry.moduleCode === 'TXM' && entry.accountRole === 'INPUT_TAX_ACCOUNT');
+    const account = StandardDefaultChartAccounts.find((entry) => entry.accountCode === mapping?.accountCode);
+    expect(account?.accountTitle).toBe('Input VAT');
+    expect(account?.accountType).toBe(ChartAccountType.ASSET);
+  });
+});
+
+describe('standard chart template', () => {
+  it('has no depreciation for land, which does not depreciate', () => {
+    expect(StandardDefaultChartAccounts.filter((entry) => /depreciation/i.test(entry.accountTitle) && /\bland\b/i.test(entry.accountTitle))).toEqual([]);
+  });
+
+  it('has unique titles among posting accounts', () => {
+    const titles = StandardDefaultChartAccounts.filter((entry) => 'isPostingAccount' in entry && entry.isPostingAccount).map((entry) =>
+      entry.accountTitle.toLowerCase(),
+    );
+    expect(titles.filter((title, index) => titles.indexOf(title) !== index)).toEqual([]);
+  });
+
+  it('has unique codes and every parent in the template', () => {
+    const codes = StandardDefaultChartAccounts.map((entry) => entry.accountCode);
+    expect(new Set(codes).size).toBe(codes.length);
+    const missingParents = StandardDefaultChartAccounts.filter((entry) => 'parentAccountCode' in entry && !codes.includes(entry.parentAccountCode));
+    expect(missingParents).toEqual([]);
+  });
 });
 
 describe('account role catalog', () => {

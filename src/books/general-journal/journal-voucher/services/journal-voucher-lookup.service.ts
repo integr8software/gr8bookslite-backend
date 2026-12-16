@@ -88,12 +88,12 @@ export class JournalVoucherLookupService {
         orderBy: [{ serviceName: 'asc' }, { id: 'asc' }],
       }),
       this.prisma.disbursementType.findMany({
-        where: { companyId, deletedAt: null, status: ChartAccountStatus.ACTIVE, expenseCoa: { status: ChartAccountStatus.ACTIVE } },
+        where: { companyId, status: ChartAccountStatus.ACTIVE, expenseCoa: { status: ChartAccountStatus.ACTIVE } },
         select: { id: true, name: true, expenseCoa: { select: accountSelect } },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
       }),
       this.prisma.collectionType.findMany({
-        where: { companyId, deletedAt: null, status: ChartAccountStatus.ACTIVE, revenueCoa: { status: ChartAccountStatus.ACTIVE } },
+        where: { companyId, status: ChartAccountStatus.ACTIVE, revenueCoa: { status: ChartAccountStatus.ACTIVE } },
         select: { id: true, name: true, revenueCoa: { select: accountSelect } },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
       }),
