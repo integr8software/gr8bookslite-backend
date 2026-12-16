@@ -166,7 +166,7 @@
     "db:reset:core:staging": "node scripts/shared/run-with-process-env.cjs staging ts-node scripts/shared/run-domain-prisma.ts core reset",
     "db:rebuild:all:staging": "pnpm run db:reset:core:staging && pnpm run db:reset:books:staging && pnpm run db:provision:staging && pnpm run db:seed:reference:staging && pnpm run db:bootstrap-admin:staging && pnpm run db:verify:staging",
     "db:reset:books:staging": "node scripts/shared/run-with-process-env.cjs staging ts-node scripts/shared/run-domain-prisma.ts books reset",
-    "db:rebuild:staging": "pnpm run db:reset:books:staging && pnpm run db:repair:company-bootstrap:staging -- --apply && pnpm run db:verify:staging",
+    "db:rebuild:staging": "pnpm run db:reset:books:staging && pnpm run db:provision:staging && pnpm run db:repair:company-bootstrap:staging -- --apply && pnpm run db:verify:staging",
     "db:verify:staging": "pnpm run db:status:staging && pnpm run db:verify-migrations:staging && node scripts/shared/run-with-process-env.cjs staging ts-node prisma/scripts/verifyPermissionArchitecture.ts",
     "db:verify:production": "pnpm run db:status:production && pnpm run db:verify-migrations:production && node scripts/shared/run-with-process-env.cjs production ts-node prisma/scripts/verifyPermissionArchitecture.ts",
     "db:studio:local": "node scripts/shared/run-with-env.cjs .env prisma studio",
