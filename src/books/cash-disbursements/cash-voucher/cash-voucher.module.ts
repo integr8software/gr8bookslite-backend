@@ -18,7 +18,7 @@ import { CashVoucherController } from './cash-voucher.controller';
 import { CashVoucherService } from './cash-voucher.service';
 import { CashVoucherAccountingService } from './services/cash-voucher-accounting.service';
 import { CashVoucherCashReleaseService } from './services/cash-voucher-cash-release.service';
-import { ModuleSettingsModule } from '../../system-administration/module-settings/module-settings.module';
+import { AccountDefaultsModule } from '../../financial-setup/account-defaults/account-defaults.module';
 import { CashVoucherSettingsController } from './settings/cash-voucher-settings.controller';
 import { CashVoucherSettingsService } from './settings/cash-voucher-settings.service';
 
@@ -39,7 +39,7 @@ import { CashVoucherSettingsService } from './settings/cash-voucher-settings.ser
     FundsModule,
     TablePreferencesModule,
     TransactionNumberSequencesModule,
-    ModuleSettingsModule,
+    AccountDefaultsModule,
   ],
   controllers: [CashVoucherController, CashVoucherSettingsController],
   providers: [CashVoucherService, CashVoucherAccountingService, CashVoucherCashReleaseService, CashVoucherSettingsService],

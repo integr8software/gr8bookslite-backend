@@ -97,7 +97,7 @@ describe('PartiesService party ownership', () => {
 
   it('requires only the payable accounting default for Employee parties', () => {
     const { service } = createService();
-    const validateParty = (service as unknown as { validateParty: (party: unknown) => void }).validateParty.bind(service);
+    const validateParty = (service as unknown as { validateParty: (party: unknown, deferEmployeePayable?: boolean) => void }).validateParty.bind(service);
     const employee = {
       partyCodeNo: 'PM000001',
       partyTypes: [PartyType.EMPLOYEE],
@@ -109,31 +109,31 @@ describe('PartiesService party ownership', () => {
 
     expect(() => validateParty(employee)).toThrow('Default Employee Payable Account is required.');
     expect(() => validateParty({ ...employee, employeePayableAccount: '82' })).not.toThrow();
+    // Accounting Setup imports employees before Finish creates the Employee Payable disbursement type.
+    expect(() => validateParty(employee, true)).not.toThrow();
   });
 
   it.each(['employeePayableAccount'])('validates %s as a Disbursement Type linked to any company posting account', async (field) => {
     const prisma = {
       chartAccount: { findMany: jest.fn().mockResolvedValue([]) },
-      defaultAccount: { findFirst: jest.fn().mockResolvedValue({ id: 902n }) },
+      disbursementType: { findFirst: jest.fn().mockResolvedValue({ id: 902n }) },
     };
     const service = new PartiesService(...booksPersistence(prisma), {} as never);
     const employee = { partyTypes: [PartyType.EMPLOYEE], [field]: '902' };
 
     await expect(callPrivate(service, 'ensurePartyChartAccounts', 11, employee)).resolves.toBeUndefined();
     expect(prisma.chartAccount.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: { in: [] } }) }));
-    expect(prisma.defaultAccount.findFirst).toHaveBeenCalledWith({
+    expect(prisma.disbursementType.findFirst).toHaveBeenCalledWith({
       where: {
         id: 902n,
         companyId: 11,
-        type: 'EXPENSE',
         status: 'ACTIVE',
-        deletedAt: null,
         expenseCoa: { companyId: 11, status: 'ACTIVE', deletedAt: null, isPostingAccount: true },
       },
       select: { id: true },
     });
 
-    prisma.defaultAccount.findFirst.mockResolvedValue(null);
+    prisma.disbursementType.findFirst.mockResolvedValue(null);
     await expect(callPrivate(service, 'ensurePartyChartAccounts', 11, employee)).rejects.toThrow('Select an active Disbursement Type from this company.');
   });
 

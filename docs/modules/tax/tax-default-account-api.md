@@ -158,7 +158,7 @@ List response:
           "companyAccountMappingId": "15",
           "chartAccount": {
             "id": "101",
-            "accountCode": "2010002011",
+            "accountCode": "1010104003",
             "accountTitle": "Input VAT",
             "accountType": "LIABILITY",
             "accountNature": "DEBIT",
@@ -178,7 +178,7 @@ List response:
           "companyAccountMappingId": "15",
           "chartAccount": {
             "id": "101",
-            "accountCode": "2010002011",
+            "accountCode": "1010104003",
             "accountTitle": "Input VAT",
             "accountType": "LIABILITY",
             "accountNature": "DEBIT",
@@ -224,11 +224,11 @@ Company bootstrap seeds these TXM posting mappings:
 
 | Role                                 | Default Account Code | Default Account Title      |
 | ------------------------------------ | -------------------- | -------------------------- |
-| `INPUT_TAX_ACCOUNT`                  | `2010002011`         | Input VAT                  |
+| `INPUT_TAX_ACCOUNT`                  | `1010104003`         | Input VAT (asset)          |
 | `OUTPUT_VAT_ACCOUNT`                 | `2010002005`         | Output VAT                 |
 | `DEFERRED_VAT_ACCOUNT`               | `2010002004`         | Deferred VAT               |
 | `EXPANDED_WITHHOLDING_TAX_ACCOUNT`   | `2010002002`         | Expanded Withholding Tax   |
-| `CREDITABLE_WITHHOLDING_TAX_ACCOUNT` | `2010002001`         | Creditable Withholding Tax |
+| `CREDITABLE_WITHHOLDING_TAX_ACCOUNT` | `1010104008`         | Creditable Withholding Tax |
 | `WITHHOLDING_VATABLE_TAX_ACCOUNT`    | `2010002009`         | Withholding VAT            |
 | `FINAL_WITHHOLDING_TAX_ACCOUNT`      | `2010002003`         | Final Withholding Tax      |
 

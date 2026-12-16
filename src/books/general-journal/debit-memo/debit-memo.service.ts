@@ -2,7 +2,8 @@ import { writeAuditEvent } from '../../../common/utils/audit-trail.util';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
-import { ChartAccount, DebitMemo, DebitMemoStatus, Party, Prisma, ResponsibilityCenter } from '#gr8neo/prisma/books';
+import { ChartAccount, CreditDebitMemoKind, DebitMemo, DebitMemoStatus, Party, Prisma, ResponsibilityCenter } from '#gr8neo/prisma/books';
+import { resolveActiveCreditDebitType } from '../../financial-setup/credit-debit-types/credit-debit-type-lookup';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -226,11 +227,13 @@ export class DebitMemoService {
         requestedTransactionNo: dto.transactionNo,
       });
 
+      const memoType = await resolveActiveCreditDebitType(tx, companyId, CreditDebitMemoKind.DEBIT, dto.creditDebitTypeId);
       const created = await tx.debitMemo.create({
         data: {
           branchUnitId,
           companyId,
-          debitMemoType: dto.debitMemoType.trim(),
+          creditDebitTypeId: memoType.id,
+          debitMemoType: memoType.name,
           currencyCode,
           documentDate: new Date(dto.documentDate),
           exchangeRate,
@@ -311,11 +314,17 @@ export class DebitMemoService {
 
       const resolvedLines = linesInput ? await this.resolveLines(tx, companyId, linesInput) : null;
 
+      // An unchanged type stays even if it was deactivated since; a new pick must be active.
+      const memoType =
+        dto.creditDebitTypeId && dto.creditDebitTypeId !== existing.creditDebitTypeId.toString()
+          ? await resolveActiveCreditDebitType(tx, companyId, CreditDebitMemoKind.DEBIT, dto.creditDebitTypeId)
+          : null;
       const updated = await tx.debitMemo.update({
         where: { id: memoId },
         data: {
           branchUnitId,
-          debitMemoType: dto.debitMemoType?.trim() ?? existing.debitMemoType,
+          creditDebitTypeId: memoType?.id ?? existing.creditDebitTypeId,
+          debitMemoType: memoType?.name ?? existing.debitMemoType,
           currencyCode,
           documentDate: dto.documentDate ? new Date(dto.documentDate) : existing.documentDate,
           exchangeRate,

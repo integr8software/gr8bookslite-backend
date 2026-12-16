@@ -1262,14 +1262,14 @@ export class RevolvingFundService {
       const selectedDisbursementTypeId = line.disbursementTypeId ? parsePositiveBigIntId(line.disbursementTypeId, 'Disbursement Type ID') : null;
 
       const disbursementType = selectedDisbursementTypeId
-        ? await tx.defaultAccount.findFirst({
-            where: { id: selectedDisbursementTypeId, companyId, type: 'EXPENSE', deletedAt: null },
+        ? await tx.disbursementType.findFirst({
+            where: { id: selectedDisbursementTypeId, companyId },
 
             include: { expenseCoa: true },
           })
         : line.disbursementType
-          ? await tx.defaultAccount.findFirst({
-              where: { name: line.disbursementType, companyId, type: 'EXPENSE', deletedAt: null },
+          ? await tx.disbursementType.findFirst({
+              where: { name: line.disbursementType, companyId },
               include: { expenseCoa: true },
             })
           : null;

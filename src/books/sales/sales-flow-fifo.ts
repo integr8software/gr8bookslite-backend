@@ -220,9 +220,7 @@ export async function assertFirstInvoiceForCollection(db: Prisma.TransactionClie
     )) {
       const values = obj(olderInvoice.formValues);
       const accountEntries = rows({ entries: values.accountEntries }, 'entries');
-      const receivable =
-        accountEntries.find((entry) => entry.id === 'accounts-receivable') ??
-        accountEntries.find((entry) => /^accounts (?:receivable|payable)\b/i.test(str(entry.accountTitle)));
+      const receivable = accountEntries.find((entry) => entry.id === 'accounts-receivable');
       const balance = number(receivable?.debit) || number(receivable?.credit) || Number(olderInvoice.grossAmount);
       const collected = [...posted.flatMap((record) => record.details), ...receipt.details]
         .filter((detail) => detail.referenceNo === olderInvoice.transactionNo)

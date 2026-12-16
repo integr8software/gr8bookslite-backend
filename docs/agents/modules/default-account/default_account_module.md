@@ -1,5 +1,7 @@
 # Default Account Templates Module Requirements
 
+> **Superseded (2026-12-14).** `default_accounts` was split into `disbursement_types` and `collection_types`; Fixed Asset types were removed for now. See `docs/modules/financial-setup/disbursement-types/DISBURSEMENT_TYPE_DOCUMENTATION.md`.
+
 ## 1. Module Name
 
 **Default Account Templates Module**

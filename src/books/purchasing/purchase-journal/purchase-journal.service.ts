@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { Party, PartyStatus, Prisma, PurchaseJournalStatus, ResponsibilityCenterStatus } from '#gr8neo/prisma/books';
+import { ChartAccountStatus, Party, PartyStatus, Prisma, PurchaseJournalStatus, ResponsibilityCenterStatus } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { getActiveCompanyId } from '../../../common/utils/module-access.util';
@@ -317,7 +317,9 @@ export class PurchaseJournalService {
     const centerNames = [...new Set(lines.map((line) => line.responsibilityCenter?.trim()).filter((name): name is string => Boolean(name)))];
 
     const [accounts, parties, centers] = await Promise.all([
-      tx.chartAccount.findMany({ where: { companyId, accountCode: { in: accountCodes }, isPostingAccount: true, deletedAt: null } }),
+      tx.chartAccount.findMany({
+        where: { companyId, accountCode: { in: accountCodes }, isPostingAccount: true, deletedAt: null, status: ChartAccountStatus.ACTIVE },
+      }),
       tx.party.findMany({ where: { companyId, partyCodeNo: { in: partyCodes }, deletedAt: null } }),
       tx.responsibilityCenter.findMany({ where: { companyId, name: { in: centerNames }, deletedAt: null } }),
     ]);

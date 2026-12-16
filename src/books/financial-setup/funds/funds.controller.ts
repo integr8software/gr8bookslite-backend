@@ -19,6 +19,7 @@ import {
   FundHistoryResponseDto,
   FundsContainerResponseDto,
   FundsListResponseDto,
+  FundDefaultAccountsResponseDto,
   FundsOptionsResponseDto,
   SaveFundsResponseDto,
 } from './dto/funds-response.dto';
@@ -57,6 +58,13 @@ export class FundsController {
   @ApiOkResponse({ type: FundsOptionsResponseDto })
   findOptions(@CurrentUser() user: AuthUser, @Query() query: GetFundsOptionsQueryDto) {
     return this.fundService.findOptions(user, query);
+  }
+
+  @Get('default-accounts')
+  @ApiOperation({ summary: 'Get the default Fund Account per classification from Default Accounts (Petty Cash Fund, Revolving Fund)' })
+  @ApiOkResponse({ type: FundDefaultAccountsResponseDto })
+  findDefaultAccounts(@CurrentUser() user: AuthUser) {
+    return this.fundService.findDefaultAccounts(user);
   }
 
   @Get(':id/balance')

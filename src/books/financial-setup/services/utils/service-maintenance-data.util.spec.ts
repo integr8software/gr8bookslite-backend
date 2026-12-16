@@ -46,6 +46,8 @@ describe('service-maintenance-data.util', () => {
           { description: { contains: 'consulting', mode: 'insensitive' } },
           { revenueCoa: { accountCode: { contains: 'consulting', mode: 'insensitive' } } },
           { revenueCoa: { accountTitle: { contains: 'consulting', mode: 'insensitive' } } },
+          { expenseCoa: { accountCode: { contains: 'consulting', mode: 'insensitive' } } },
+          { expenseCoa: { accountTitle: { contains: 'consulting', mode: 'insensitive' } } },
         ],
       });
     });
@@ -77,45 +79,20 @@ describe('service-maintenance-data.util', () => {
       ).toThrow(new BadRequestException('Service name is required.'));
     });
 
-    it('throws BadRequestException if accountSetupMode is EXISTING and revenueCoaId is missing', () => {
+    it('requires an Account Title when one is sent', () => {
       expect(() =>
         validateServiceMaintenanceInput({
           serviceName: 'Valid Service',
           serviceType: ServiceMaintenanceType.SALES,
-          accountSetupMode: ServiceAccountSetupMode.EXISTING,
           revenueCoaId: '   ',
         }),
-      ).toThrow(new BadRequestException('Account is required when selecting an existing account.'));
-    });
-
-    it('throws BadRequestException if serviceType is PURCHASES, AUTO setup mode, and expenseParentCoaId is empty', () => {
+      ).toThrow(new BadRequestException('Select an Account Title.'));
       expect(() =>
-        validateServiceMaintenanceInput({
-          serviceName: 'Valid Service',
-          serviceType: ServiceMaintenanceType.PURCHASES,
-          accountSetupMode: ServiceAccountSetupMode.AUTO,
-          expenseParentCoaId: '   ',
-        }),
-      ).toThrow(new BadRequestException('Expense type is required for purchase of service.'));
-    });
-
-    it('does not throw for valid inputs', () => {
-      expect(() =>
-        validateServiceMaintenanceInput({
-          serviceName: 'Valid Service',
-          serviceType: ServiceMaintenanceType.SALES,
-          accountSetupMode: ServiceAccountSetupMode.AUTO,
-        }),
+        validateServiceMaintenanceInput({ serviceName: 'Valid Service', serviceType: ServiceMaintenanceType.SALES, revenueCoaId: '10' }),
       ).not.toThrow();
-
       expect(() =>
-        validateServiceMaintenanceInput({
-          serviceName: 'Valid Purchase Service',
-          serviceType: ServiceMaintenanceType.PURCHASES,
-          accountSetupMode: ServiceAccountSetupMode.EXISTING,
-          revenueCoaId: '10',
-        }),
-      ).not.toThrow();
+        validateServiceMaintenanceInput({ serviceName: 'Valid Service', serviceType: ServiceMaintenanceType.PURCHASES, expenseCoaId: '  ' }),
+      ).toThrow(new BadRequestException('Select an Account Title.'));
     });
   });
 
@@ -126,51 +103,52 @@ describe('service-maintenance-data.util', () => {
   });
 
   describe('toCreateServiceMaintenanceData', () => {
-    it('creates properly structured Prisma data object', () => {
+    it('always saves an existing account link', () => {
       const data = toCreateServiceMaintenanceData(
-        {
-          serviceName: '  Delivery Service  ',
-          serviceType: ServiceMaintenanceType.SALES,
-          description: '  Standard delivery  ',
-          accountSetupMode: ServiceAccountSetupMode.AUTO,
-        },
+        { serviceName: '  Delivery Service  ', serviceType: ServiceMaintenanceType.SALES, description: '  Standard delivery  ', revenueCoaId: '100' },
         100n,
-        true,
       );
 
       expect(data).toEqual({
         serviceName: 'Delivery Service',
         serviceType: ServiceMaintenanceType.SALES,
         description: 'Standard delivery',
-        accountSetupMode: ServiceAccountSetupMode.AUTO,
+        accountSetupMode: ServiceAccountSetupMode.EXISTING,
         revenueCoaId: 100n,
-        isGeneratedRevenueAccount: true,
+        expenseCoaId: null,
+        isGeneratedRevenueAccount: false,
       });
+    });
+
+    it('saves the account of a purchase service as the expense account', () => {
+      const data = toCreateServiceMaintenanceData({ serviceName: 'Repairs', serviceType: ServiceMaintenanceType.PURCHASES, expenseCoaId: '300' }, 300n);
+
+      expect(data).toEqual(expect.objectContaining({ revenueCoaId: null, expenseCoaId: 300n }));
     });
   });
 
   describe('toUpdateServiceMaintenanceData', () => {
-    it('creates update data object with only defined fields', () => {
+    it('keeps only sent fields and marks the account as existing', () => {
       const data = toUpdateServiceMaintenanceData(
-        {
-          serviceName: '  Updated Service  ',
-          status: ChartAccountStatus.INACTIVE,
-        },
+        { serviceName: '  Updated Service  ', status: ChartAccountStatus.INACTIVE },
+        ServiceMaintenanceType.SALES,
         200n,
-        false,
       );
 
       expect(data).toEqual({
         serviceName: 'Updated Service',
         status: ChartAccountStatus.INACTIVE,
+        accountSetupMode: ServiceAccountSetupMode.EXISTING,
         revenueCoaId: 200n,
+        expenseCoaId: null,
         isGeneratedRevenueAccount: false,
       });
     });
 
-    it('handles empty update dto', () => {
-      const data = toUpdateServiceMaintenanceData({});
-      expect(data).toEqual({});
+    it('moves the account to the expense column when the service becomes a purchase service', () => {
+      const data = toUpdateServiceMaintenanceData({ serviceType: ServiceMaintenanceType.PURCHASES }, ServiceMaintenanceType.PURCHASES, 300n);
+
+      expect(data).toEqual(expect.objectContaining({ serviceType: ServiceMaintenanceType.PURCHASES, revenueCoaId: null, expenseCoaId: 300n }));
     });
   });
 });

@@ -1,7 +1,7 @@
 import { Transform } from 'class-transformer';
 import { IsEnum, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { ChartAccountStatus, DefaultAccountTemplateType, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
+import { ChartAccountStatus } from '#gr8neo/prisma/books';
 import { toOptionalInt } from '../../../../common/utils/dto-transform.util';
 
 const CollectionTypeSortFields = ['name', 'description', 'type', 'status', 'createdAt', 'updatedAt'] as const;
@@ -14,21 +14,15 @@ export class GetCollectionTypeDto {
   @MaxLength(120)
   search?: string;
 
-  // prettier-ignore
-  @ApiPropertyOptional({ description: 'Default account type filter', enum: DefaultAccountTemplateType, example: DefaultAccountTemplateType.COLLECTION })
+  @ApiPropertyOptional({ description: 'Default account type filter (always COLLECTION)', enum: ['COLLECTION'], example: 'COLLECTION' })
   @IsOptional()
-  @IsEnum(DefaultAccountTemplateType)
-  type?: DefaultAccountTemplateType;
+  @IsIn(['COLLECTION'], { message: 'Collection type must be Collection.' })
+  type?: 'COLLECTION';
 
   @ApiPropertyOptional({ description: 'Collection type status filter', enum: ChartAccountStatus, example: ChartAccountStatus.ACTIVE })
   @IsOptional()
   @IsEnum(ChartAccountStatus)
   status?: ChartAccountStatus;
-
-  @ApiPropertyOptional({ description: 'Account setup mode filter', enum: ServiceAccountSetupMode, example: ServiceAccountSetupMode.AUTO })
-  @IsOptional()
-  @IsEnum(ServiceAccountSetupMode)
-  accountSetupMode?: ServiceAccountSetupMode;
 
   @ApiPropertyOptional({ description: 'Page number', minimum: 1, default: 1, example: 1 })
   @IsOptional()

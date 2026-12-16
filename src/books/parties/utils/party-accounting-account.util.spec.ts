@@ -54,8 +54,33 @@ describe('buildPartyAccountingAccountOptions', () => {
 
   it('resolves a custom payable type through the existing company account mapping', () => {
     const account = { id: 82n, accountCode: '2010004005', accountType: 'LIABILITY', isPostingAccount: true } as ChartAccount;
-    const result = buildPartyAccountingAccountOptions([account], [{ id: 904n, name: 'Custom Employee Payable', description: null, expenseCoa: account }]);
+    const result = buildPartyAccountingAccountOptions(
+      [account],
+      [{ id: 904n, name: 'Custom Employee Payable', description: null, expenseCoa: account }],
+      new Map([['EMPLOYEE_PAYABLE_ACCOUNT', 82n]]),
+    );
     expect(result.defaultAccounts.employeePayableAccount).toBe('904');
+  });
+
+  it('uses the Default Accounts mapping for the default and its group for the options', () => {
+    const group = { id: 70n, parentAccountId: null, isPostingAccount: false } as ChartAccount;
+    const receivable = { id: 71n, parentAccountId: 70n, accountCode: 'AR-01', isPostingAccount: true } as ChartAccount;
+    const other = { id: 72n, parentAccountId: null, accountCode: '1010103001', isPostingAccount: true } as ChartAccount;
+    const result = buildPartyAccountingAccountOptions(
+      [group, receivable, other],
+      [],
+      new Map([
+        ['DEFAULT_RECEIVABLE_ACCOUNT', 71n],
+        ['ACCOUNTS_RECEIVABLE_GROUP', 70n],
+      ]),
+    );
+    expect(result.defaultAccounts.defaultReceivableAccount).toBe('71');
+    expect(result.accountOptions.defaultReceivableAccount.map((option) => option.id)).toEqual(['71']);
+  });
+
+  it('leaves a default empty when its role is not mapped, even if the standard code exists', () => {
+    const result = buildPartyAccountingAccountOptions([{ id: 72n, accountCode: '1010103001', isPostingAccount: true } as ChartAccount]);
+    expect(result.defaultAccounts.defaultReceivableAccount).toBe('');
   });
   it('does not expose employee advance configuration', () => {
     const result = buildPartyAccountingAccountOptions([]);

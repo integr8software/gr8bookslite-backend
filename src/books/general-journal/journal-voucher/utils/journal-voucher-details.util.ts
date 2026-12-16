@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { Prisma, JournalVoucherDetail } from '#gr8neo/prisma/books';
+import { ChartAccountStatus, Prisma, JournalVoucherDetail } from '#gr8neo/prisma/books';
 import type { JournalVoucherSourceDetailDto } from '../dto/create-journal-voucher.dto';
 
 export function journalVoucherSourceDetails(voucher: { details?: JournalVoucherDetail[] }): JournalVoucherSourceDetailDto[] {
@@ -12,7 +12,7 @@ export function journalVoucherSourceDetails(voucher: { details?: JournalVoucherD
       date: row.date?.toISOString().slice(0, 10),
       source: row.source,
       voucherNo: row.voucherNo,
-      maintenanceTypeId: (row.serviceId ?? row.defaultAccountId)?.toString() ?? '',
+      maintenanceTypeId: (row.serviceId ?? row.disbursementTypeId ?? row.collectionTypeId)?.toString() ?? '',
       maintenanceTypeSource: row.maintenanceTypeSource ?? '',
       maintenanceTypeName: row.maintenanceTypeSnapshot ?? '',
       accountCode: row.accountCodeSnapshot ?? '',
@@ -61,7 +61,9 @@ export async function buildJournalVoucherDetails(tx: Prisma.TransactionClient, c
     row.voucherNo?.trim() ? (sourceVoucherIds.get(`${row.source}:${row.voucherNo.trim().toLowerCase()}`) ?? null) : null;
   return Promise.all(
     rows.map(async (row, index) => {
-      const account = row.accountCode ? await tx.chartAccount.findFirst({ where: { companyId, accountCode: row.accountCode, deletedAt: null } }) : null;
+      const account = row.accountCode
+        ? await tx.chartAccount.findFirst({ where: { companyId, accountCode: row.accountCode, deletedAt: null, status: ChartAccountStatus.ACTIVE } })
+        : null;
       const party =
         row.partyId || row.partyCode || row.partyName
           ? await tx.party.findFirst({
@@ -87,28 +89,20 @@ export async function buildJournalVoucherDetails(tx: Prisma.TransactionClient, c
         maintenanceId && row.maintenanceTypeSource === 'SERVICE'
           ? await tx.serviceMaintenance.findFirst({ where: { id: maintenanceId, companyId, deletedAt: null } })
           : null;
-      const defaults =
-        maintenanceId && ['COLLECTION', 'DISBURSEMENT'].includes(row.maintenanceTypeSource ?? '')
-          ? await tx.defaultAccount.findFirst({
-              where: {
-                id: maintenanceId,
-                companyId,
-                deletedAt: null,
-                type: row.maintenanceTypeSource === 'COLLECTION' ? 'COLLECTION' : { in: ['EXPENSE', 'FIXED_ASSET'] },
-              },
-            })
-          : null;
+      const disbursementType =
+        maintenanceId && row.maintenanceTypeSource === 'DISBURSEMENT' ? await tx.disbursementType.findFirst({ where: { id: maintenanceId, companyId } }) : null;
+      const collectionType =
+        maintenanceId && row.maintenanceTypeSource === 'COLLECTION' ? await tx.collectionType.findFirst({ where: { id: maintenanceId, companyId } }) : null;
+      const typeName = service?.serviceName ?? disbursementType?.name ?? collectionType?.name;
       if (
         (row.accountCode && !account) ||
         ((row.partyId || row.partyCode) && !party) ||
         (row.responsibilityCenterId && !center) ||
-        (row.maintenanceTypeId && !service && !defaults)
+        (row.maintenanceTypeId && typeName === undefined)
       )
         throw new BadRequestException('Journal Voucher detail references must belong to the active company and maintenance category.');
-      const maintenanceAccountId =
-        service?.revenueCoaId ??
-        (defaults?.type === 'COLLECTION' ? defaults.revenueCoaId : defaults?.type === 'FIXED_ASSET' ? defaults.assetCoaId : defaults?.expenseCoaId);
-      if (account && (service || defaults) && maintenanceAccountId !== account.id)
+      const maintenanceAccountId = service?.revenueCoaId ?? service?.expenseCoaId ?? disbursementType?.expenseCoaId ?? collectionType?.revenueCoaId;
+      if (account && typeName !== undefined && maintenanceAccountId !== account.id)
         throw new BadRequestException('Journal Voucher detail account must match its maintenance selection.');
       const tax = async (value?: string) => {
         if (!value) return null;
@@ -147,8 +141,9 @@ export async function buildJournalVoucherDetails(tx: Prisma.TransactionClient, c
         responsibilityCenterCodeSnapshot: center?.code ?? null,
         responsibilityCenterSnapshot: center?.name ?? row.responsibilityCenter ?? null,
         maintenanceTypeSource: row.maintenanceTypeSource ?? null,
-        maintenanceTypeSnapshot: service?.serviceName ?? defaults?.name ?? row.maintenanceTypeName,
-        defaultAccountId: defaults?.id ?? null,
+        maintenanceTypeSnapshot: typeName ?? row.maintenanceTypeName,
+        disbursementTypeId: disbursementType?.id ?? null,
+        collectionTypeId: collectionType?.id ?? null,
         serviceId: service?.id ?? null,
         accountId: account?.id ?? null,
         accountCodeSnapshot: account?.accountCode ?? row.accountCode,

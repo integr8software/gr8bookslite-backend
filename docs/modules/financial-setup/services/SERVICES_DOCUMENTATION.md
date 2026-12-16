@@ -8,7 +8,7 @@ The Books Prisma schema at `prisma/books/models/maintenance.prisma` defines the 
 
 | Record | Storage and constraints |
 | --- | --- |
-| `ServiceMaintenance` (`services_maintenance`) | One row per service per company. `companyId` and `serviceName` are unique together (`services_maintenance_company_service_name_unique`). Stores `serviceName` (150), `serviceType` (`SALES` default or `PURCHASES`), `description` (500), `accountSetupMode` (`AUTO` default or `EXISTING`), `revenueCoaId` (required, `onDelete: Restrict`; holds the expense account for purchase services despite its name), `isGeneratedRevenueAccount` (true when this module created the account), `status` (`ACTIVE`/`INACTIVE`), user and time audit fields, and `deletedAt`. |
+| `ServiceMaintenance` (`services_maintenance`) | One row per service per company. `companyId` and `serviceName` are unique together (`services_maintenance_company_service_name_unique`). Stores `serviceName` (150), `serviceType` (`SALES` default or `PURCHASES`), `description` (500), `accountSetupMode` (`AUTO` default or `EXISTING`), `revenueCoaId` (the Revenue account of a `SALES` service, null for `PURCHASES`) and `expenseCoaId` (the Expense account of a `PURCHASES` service, null for `SALES`), both `onDelete: Restrict` (decision 2026-12-14; migration `20261214090000_services_maintenance_expense_coa` moved existing purchase accounts to `expense_coa_id`), `isGeneratedRevenueAccount` (true when this module created the account), `status` (`ACTIVE`/`INACTIVE`), user and time audit fields, and `deletedAt`. |
 | Consumers | JV, CV and DV detail lines, Purchase Order items, and the receipt Collection Type selector (Sales services only, IDs prefixed `service:`; see `docs/modules/financial-setup/collection-types/COLLECTION_TYPE_DOCUMENTATION.md`). |
 
 JWT-protected version 1 API under `/financial-setup/services`. Paths are relative to `services.controller.ts`.
@@ -16,7 +16,7 @@ JWT-protected version 1 API under `/financial-setup/services`. Paths are relativ
 | Endpoint | Contract and owner |
 | --- | --- |
 | `GET /` | Paginated list (`ServicesService.findAll`). Query `GetServiceMaintenanceListQueryDto`: `search` (name, description, account code or title), `status`, `accountSetupMode`, `serviceType`, `page`, `limit`, `sortBy` (default `serviceName`), `sortDirection`. Returns `{ services, statistics: { totalServices, activeServices, inactiveServices, accountTitles }, pagination, permissions }`. Needs `SM:view`. |
-| `GET /options` | Active, non-deleted services for pickers (`ServicesLookupService.findOptionsForCompanyUser`), optional `search` and `serviceType`. Each option has `id`, `serviceName`, `name`, `serviceType`, `status`, `revenueAccountCode`, `revenueAccountTitle`. Company access only. |
+| `GET /options` | Active, non-deleted services for pickers (`ServicesLookupService.findOptionsForCompanyUser`), optional `search` and `serviceType`. Each option has `id`, `serviceName`, `name`, `serviceType`, `status`, `revenueAccountCode`, `revenueAccountTitle`, `expenseAccountCode`, `expenseAccountTitle` (the pair for the other type is null). Company access only. |
 | `GET /options/:type` | Same, filtered by type. `:type` accepts `sales`, `purchase` or `purchases` (case and hyphens ignored); anything else returns 400 `Service option type must be purchase, purchases, or sales.` |
 | `GET /account-options` | Every active posting chart account (any type), for Existing setup. Needs `SM:view`. |
 | `GET /next-account-code` | Preview of the next generated Sales account code under the account tagged `Services Revenue Parent` (Sub1 Revenue): `{ accountCode, parentAccountId, parentAccountCode, parentAccountLevel, parentAccountTitle }`. Needs `SM:create`. |
@@ -29,14 +29,17 @@ There is no delete endpoint and no backend import endpoint.
 
 ## Account setup
 
-| Service type | `AUTO` | `EXISTING` |
+A service links an existing posting account (decision 2026-12-11). The create and update DTOs take `revenueCoaId` for a `SALES` service and `expenseCoaId` for a `PURCHASES` service; the field for the other type is ignored and its column is cleared. A missing account returns `Select an Account Title.`
+
+`utils/service-maintenance-account.util.ts` checks the account (decision 2026-12-14):
+
+| Service type | Rule | Error |
 | --- | --- | --- |
-| `SALES` | Generates a Specific, posting, credit Revenue account titled with the service name, tagged `Revenue` and `Service Revenues`, under the `Services Revenue Parent`. It copies the parent's statement section and report alias. | `revenueCoaId` must be an active, non-deleted posting account of the company (`Selected account must be an active posting account.`). |
-| `PURCHASES` | Requires `expenseParentCoaId` (`Expense type is required to automatically generate an account for purchase of service.`), an active, non-posting Expense account (`Expense parent account not found or is inactive.`). Generates a Specific, posting, debit Expense account under it, copying the parent's groups, section and alias. | Same check as Sales. |
+| Both | Active, non-deleted posting account of the company. | `Selected account must be an active posting account.` |
+| `SALES` | Account type `REVENUE`. | `Selected account for sale of service must be an active posting revenue account.` |
+| `PURCHASES` | Account type `EXPENSE`. | `Selected account for purchase of service must be an active posting expense account.` |
 
-The account type is not checked in Existing setup: a Sales service may point at any posting account. The type check in `utils/service-maintenance-account.util.ts` is commented out.
-
-The create message for Auto setup includes the generated account: `Service created successfully. Saved with Account Code - Account Title: <code> - <title>.`
+There is no Service Revenues tag check: own charts of accounts may not carry system tags. An update re-checks the account against the next type, so changing `serviceType` without sending an account of the new type fails. Rows saved before 2026-12-14 are not re-checked until edited.
 
 ## Lifecycle and business rules
 
@@ -63,10 +66,10 @@ Files are in `gr8bookslite-frontend/packages/src/products/books/{ui,hooks,servic
 
 | Spec | Covers |
 | --- | --- |
-| `services.service.spec.ts` | Service options use the backend service name. |
+| `services.service.spec.ts` | Create saves a purchase account in `expenseCoaId`; a purchase without `expenseCoaId` is rejected; a type change that keeps the old-type account is rejected. |
 | `lookups/services-lookup.service.spec.ts` | Searchable active options with the shared `name` field. |
-| `utils/service-maintenance-account.util.spec.ts` | Revenue parent lookup, next code from siblings, selectable account checks, group tags. |
-| `utils/service-maintenance-data.util.spec.ts` | Where clause and ordering, input validation, title resolution, create and update data shapes. |
+| `utils/service-maintenance-account.util.spec.ts` | Active posting check; Revenue for Sales and Expense for Purchases. |
+| `utils/service-maintenance-data.util.spec.ts` | Where clause and ordering, input validation, title resolution, create and update data shapes (account column by type). |
 
 These are mocked unit tests. Nothing covers create, update mode switching, purchase generation or status cascade at service level.
 
@@ -74,6 +77,4 @@ These are mocked unit tests. Nothing covers create, update mode switching, purch
 
 - **Suspected Bug.** Changing `serviceType` on an Auto service keeps its generated account. A Sales service changed to Purchases keeps a Revenue account under Services Revenue (and the reverse), and `expenseParentCoaId` is ignored.
 - **Suspected Bug.** Inactivating a service inactivates its generated chart account without checking open documents that use it.
-- **Unverified Assumption.** The commented-out account-type check (Sales needs a Revenue account under Service Revenues; Purchases needs an Expense account) suggests the rule was intended and then relaxed. No decision record says which is correct.
-- **Current Implementation.** `ServicesService.findOptions` and `getAccountOptions` duplicate the lookup service and are not called by any route.
-- **Current Implementation.** The column `revenueCoaId` and the response field `revenueAccountCode` also hold the expense account of a purchase service.
+- **Unverified Assumption.** Rows saved before 2026-12-14 may link an account of the wrong type; they are not re-checked until edited.

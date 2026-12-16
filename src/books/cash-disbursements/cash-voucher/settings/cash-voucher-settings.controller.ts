@@ -4,8 +4,11 @@ import { CurrentUser } from '../../../../common/decorators/current-user.decorato
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../../../core/auth/guards/jwt-auth.guard';
 import { CashVoucherSettingsService } from './cash-voucher-settings.service';
-import { CashVoucherSettingsResponseDto, SaveCashVoucherSettingsResponseDto } from './dto/cash-voucher-settings-response.dto';
-import { SaveCashVoucherSettingsDto } from './dto/save-cash-voucher-settings.dto';
+import {
+  AccountDefaultsResponseDto,
+  AccountDefaultsSaveResponseDto,
+  UpdateAccountDefaultsDto,
+} from '../../../financial-setup/account-defaults/dto/account-defaults.dto';
 
 /** Cash Voucher Settings, owned by the Cash Voucher module. Every endpoint requires `CV_SETTINGS:update`. */
 @UseGuards(JwtAuthGuard)
@@ -17,15 +20,15 @@ export class CashVoucherSettingsController {
 
   @Get()
   @ApiOperation({ summary: 'Get Cash Voucher settings' })
-  @ApiOkResponse({ type: CashVoucherSettingsResponseDto })
+  @ApiOkResponse({ type: AccountDefaultsResponseDto })
   getSettings(@CurrentUser() user: AuthUser) {
     return this.service.getSettings(user);
   }
 
   @Put()
   @ApiOperation({ summary: 'Save Cash Voucher settings' })
-  @ApiOkResponse({ type: SaveCashVoucherSettingsResponseDto })
-  saveSettings(@CurrentUser() user: AuthUser, @Body() dto: SaveCashVoucherSettingsDto) {
+  @ApiOkResponse({ type: AccountDefaultsSaveResponseDto })
+  saveSettings(@CurrentUser() user: AuthUser, @Body() dto: UpdateAccountDefaultsDto) {
     return this.service.saveSettings(user, dto);
   }
 }

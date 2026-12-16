@@ -151,6 +151,9 @@ export class ChartAccountOptionResponseDto {
   @ApiProperty({ enum: AccountNature, nullable: true })
   accountNature!: AccountNature | null;
 
+  @ApiProperty()
+  isPostingAccount!: boolean;
+
   @ApiProperty({ enum: ChartAccountStatus })
   status!: ChartAccountStatus;
 }
@@ -179,6 +182,14 @@ export class ChartAccountSaveResponseDto {
 }
 
 export class ChartAccountNextCodeResponseDto {
-  @ApiProperty()
+  @ApiProperty({ description: 'Empty when the user types the code (CUSTOM) or a Major Account has no type yet.' })
   accountCode!: string;
+
+  @ApiProperty({ description: 'True when the user may edit the code (CUSTOM codes, or override allowed in Module Settings).' })
+  editable!: boolean;
+}
+
+export class ChartAccountDeleteResponseDto {
+  @ApiProperty()
+  message!: string;
 }

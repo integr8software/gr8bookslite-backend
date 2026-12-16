@@ -16,6 +16,8 @@ export const CashVoucherSettingsPermissionCode = 'CV_SETTINGS';
 export const ModulePermissionCatalogActions: Readonly<Record<string, readonly ModulePermissionCatalogAction[]>> = {
   [CashAdvanceSettingsPermissionCode]: ['update'],
   [CashVoucherSettingsPermissionCode]: ['update'],
+  // Default Accounts (tax accounts included) has fixed roles: nothing to add, cancel or export (decision 2026-12-11).
+  DFA: ['view', 'update'],
 };
 
 export function getModulePermissionCatalogActions(permissionCode: string): readonly ModulePermissionCatalogAction[] {

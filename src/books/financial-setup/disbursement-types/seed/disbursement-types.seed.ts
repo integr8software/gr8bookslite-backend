@@ -1,5 +1,5 @@
 import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
-import { ChartAccountStatus, DefaultAccountTemplateType, Prisma } from '#gr8neo/prisma/books';
+import { ChartAccountStatus, Prisma } from '#gr8neo/prisma/books';
 
 import { StandardDisbursementTypeTemplates } from './disbursement-type-defaults.seed';
 
@@ -8,7 +8,7 @@ type ChartAccountReference = {
   status: ChartAccountStatus;
 };
 
-export async function seedCompanyDisbursementTypes(tx: BooksSeedTransaction, companyId: number) {
+export async function seedCompanyDisbursementTypes(tx: BooksSeedTransaction, companyId: number, skip: ReadonlySet<string> = new Set()) {
   const copiedChartAccountByCode = new Map<string, ChartAccountReference>();
   const accountCodes = StandardDisbursementTypeTemplates.map((template) => template.expenseAccountCode);
   const chartAccountFindManyArgs1 = {
@@ -33,15 +33,14 @@ export async function seedCompanyDisbursementTypes(tx: BooksSeedTransaction, com
   }
 
   for (const template of StandardDisbursementTypeTemplates) {
+    if (skip.has(template.name)) continue;
     const expenseAccount = getCopiedTemplateAccount(copiedChartAccountByCode, template.expenseAccountCode, template.name);
     const templateStatus = expenseAccount.status === ChartAccountStatus.ACTIVE ? ChartAccountStatus.ACTIVE : ChartAccountStatus.INACTIVE;
-    const templateDeletedAt = templateStatus === ChartAccountStatus.INACTIVE ? new Date() : null;
 
     const defaultAccountUpsertArgs2 = {
       where: {
-        companyId_type_name: {
+        companyId_name: {
           companyId,
-          type: DefaultAccountTemplateType.EXPENSE,
           name: template.name,
         },
       },
@@ -49,21 +48,16 @@ export async function seedCompanyDisbursementTypes(tx: BooksSeedTransaction, com
         description: template.name,
         status: templateStatus,
         expenseCoaId: expenseAccount.id,
-        revenueCoaId: null,
-        deletedAt: templateDeletedAt,
       },
       create: {
         companyId,
-        type: DefaultAccountTemplateType.EXPENSE,
         name: template.name,
         description: template.name,
         status: templateStatus,
         expenseCoaId: expenseAccount.id,
-        revenueCoaId: null,
-        deletedAt: templateDeletedAt,
       },
-    } satisfies Prisma.DefaultAccountUpsertArgs;
-    const upsertDefaultAccount2 = tx.defaultAccount.upsert<typeof defaultAccountUpsertArgs2>;
+    } satisfies Prisma.DisbursementTypeUpsertArgs;
+    const upsertDefaultAccount2 = tx.disbursementType.upsert<typeof defaultAccountUpsertArgs2>;
     await upsertDefaultAccount2(defaultAccountUpsertArgs2);
   }
 }

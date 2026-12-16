@@ -9,16 +9,8 @@ export const CollectibleSalesInvoiceStatuses = ['Approved', 'Posted'];
 export function salesInvoiceReceivableEntry(formValues: Prisma.JsonValue) {
   const values = formValues;
   const entries = values && typeof values === 'object' && !Array.isArray(values) && Array.isArray(values.accountEntries) ? values.accountEntries : [];
-  const receivable =
-    entries.find((entry) => entry && typeof entry === 'object' && !Array.isArray(entry) && entry.id === 'accounts-receivable') ??
-    entries.find(
-      (entry) =>
-        entry &&
-        typeof entry === 'object' &&
-        !Array.isArray(entry) &&
-        typeof entry.accountTitle === 'string' &&
-        /^accounts (?:receivable|payable)\b/i.test(entry.accountTitle),
-    );
+  // Sales forms mark their receivable line with this id; the account itself comes from the customer or Default Accounts.
+  const receivable = entries.find((entry) => entry && typeof entry === 'object' && !Array.isArray(entry) && entry.id === 'accounts-receivable');
   return receivable && typeof receivable === 'object' && !Array.isArray(receivable) ? receivable : null;
 }
 

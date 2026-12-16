@@ -1,5 +1,7 @@
 # Default Account Documentation
 
+> **Superseded (2026-12-14).** The `default_accounts` table was split into `disbursement_types` and `collection_types` (migration `20261214120000_split_disbursement_collection_types`); Fixed Asset types were removed for now. See `docs/modules/financial-setup/disbursement-types/DISBURSEMENT_TYPE_DOCUMENTATION.md` and `docs/modules/financial-setup/collection-types/COLLECTION_TYPE_DOCUMENTATION.md`. The rest of this page describes the old design.
+
 ## Purpose
 
 Default Account manages reusable account templates for generated expense and collection accounts. It helps standardize how the system creates or maps chart accounts for operational features that need financial posting defaults.

@@ -127,6 +127,18 @@ export class FundsOptionsResponseDto {
   @ApiProperty({ type: [FundsReferenceResponseDto] }) funds!: FundsReferenceResponseDto[];
 }
 
+export class FundDefaultAccountResponseDto {
+  @ApiProperty() accountId!: string;
+  @ApiProperty() accountCode!: string;
+  @ApiProperty() accountTitle!: string;
+}
+
+/** Default Fund Account per classification; null when the Default Accounts role is unset or its account no longer fits. */
+export class FundDefaultAccountsResponseDto {
+  @ApiProperty({ type: FundDefaultAccountResponseDto, nullable: true }) PETTY_CASH!: FundDefaultAccountResponseDto | null;
+  @ApiProperty({ type: FundDefaultAccountResponseDto, nullable: true }) REVOLVING_FUND!: FundDefaultAccountResponseDto | null;
+}
+
 export class FundsContainerResponseDto {
   @ApiProperty({ type: FundsResponseDto }) fund!: FundsResponseDto;
   @ApiProperty({ type: FundsPermissionsResponseDto }) permissions!: FundsPermissionsResponseDto;

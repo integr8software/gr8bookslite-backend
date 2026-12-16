@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import {
+  getGeneratedLineKind,
   derivePaymentVoucherSourceModule,
   getPaymentVoucherLineSourceReferenceNo,
   parsePaymentVoucherLineSource,
@@ -60,5 +61,17 @@ describe('payment voucher source links', () => {
     expect(getPaymentVoucherLineSourceReferenceNo({ requestForPaymentDetail: { requestForPayment: { transactionNo: 'RFP-7' } } })).toBe('RFP-7');
     expect(getPaymentVoucherLineSourceReferenceNo({ journalEntryDetail: { journalEntryHeader: { referenceNo: 'JV-3' } } })).toBe('JV-3');
     expect(getPaymentVoucherLineSourceReferenceNo({})).toBeNull();
+  });
+});
+
+describe('getGeneratedLineKind', () => {
+  it('reads the generated kind from the auto id and ignores user rows', () => {
+    expect(getGeneratedLineKind('auto-input-vat-12')).toBe('input-vat');
+    expect(getGeneratedLineKind('auto-ewt-3')).toBe('ewt');
+    expect(getGeneratedLineKind('auto-credit-current')).toBe('credit');
+    expect(getGeneratedLineKind('auto-payment-credit-current')).toBe('payment-credit');
+    expect(getGeneratedLineKind('auto-expense-9')).toBeNull();
+    expect(getGeneratedLineKind('15')).toBeNull();
+    expect(getGeneratedLineKind(undefined)).toBeNull();
   });
 });

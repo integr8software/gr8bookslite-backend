@@ -29,6 +29,8 @@ export function buildServiceMaintenanceListWhere(companyId: number, query: GetSe
                 accountTitle: { contains: search, mode: 'insensitive' },
               },
             },
+            { expenseCoa: { accountCode: { contains: search, mode: 'insensitive' } } },
+            { expenseCoa: { accountTitle: { contains: search, mode: 'insensitive' } } },
           ],
         }
       : {}),
@@ -47,18 +49,9 @@ export function validateServiceMaintenanceInput(dto: CreateServiceMaintenanceDto
     throw new BadRequestException('Service name is required.');
   }
 
-  if (dto.accountSetupMode === ServiceAccountSetupMode.EXISTING && !dto.revenueCoaId?.trim()) {
-    throw new BadRequestException('Account is required when selecting an existing account.');
-  }
-
-  if (
-    dto.serviceType === ServiceMaintenanceType.PURCHASES &&
-    dto.accountSetupMode === ServiceAccountSetupMode.AUTO &&
-    dto.expenseParentCoaId !== undefined &&
-    dto.expenseParentCoaId !== null &&
-    !dto.expenseParentCoaId.trim()
-  ) {
-    throw new BadRequestException('Expense type is required for purchase of service.');
+  // A service links an existing posting account (decision 2026-12-11); an update may keep the current one.
+  if ((dto.revenueCoaId !== undefined && !dto.revenueCoaId?.trim()) || (dto.expenseCoaId !== undefined && !dto.expenseCoaId?.trim())) {
+    throw new BadRequestException('Select an Account Title.');
   }
 }
 
@@ -66,25 +59,30 @@ export function resolveServiceRevenueAccountTitle(serviceName: string) {
   return serviceName.trim();
 }
 
-export function toCreateServiceMaintenanceData(dto: CreateServiceMaintenanceDto, revenueCoaId: bigint, isGeneratedRevenueAccount: boolean) {
+// The account goes in the column for the service type; the other column is cleared.
+export function toServiceAccountColumns(serviceType: ServiceMaintenanceType, accountId: bigint) {
+  return serviceType === ServiceMaintenanceType.PURCHASES ? { revenueCoaId: null, expenseCoaId: accountId } : { revenueCoaId: accountId, expenseCoaId: null };
+}
+
+export function toCreateServiceMaintenanceData(dto: CreateServiceMaintenanceDto, accountId: bigint) {
   return {
     serviceName: dto.serviceName.trim(),
     serviceType: dto.serviceType,
     description: cleanOptional(dto.description),
-    accountSetupMode: dto.accountSetupMode,
-    revenueCoaId,
-    isGeneratedRevenueAccount,
+    accountSetupMode: ServiceAccountSetupMode.EXISTING,
+    ...toServiceAccountColumns(dto.serviceType, accountId),
+    isGeneratedRevenueAccount: false,
   };
 }
 
-export function toUpdateServiceMaintenanceData(dto: UpdateServiceMaintenanceDto, revenueCoaId?: bigint, isGeneratedRevenueAccount?: boolean) {
+export function toUpdateServiceMaintenanceData(dto: UpdateServiceMaintenanceDto, serviceType: ServiceMaintenanceType, accountId: bigint) {
   return {
     ...(dto.serviceName !== undefined ? { serviceName: dto.serviceName.trim() } : {}),
     ...(dto.serviceType !== undefined ? { serviceType: dto.serviceType } : {}),
     ...(dto.description !== undefined ? { description: cleanOptional(dto.description) } : {}),
-    ...(dto.accountSetupMode !== undefined ? { accountSetupMode: dto.accountSetupMode } : {}),
-    ...(revenueCoaId !== undefined ? { revenueCoaId } : {}),
-    ...(isGeneratedRevenueAccount !== undefined ? { isGeneratedRevenueAccount } : {}),
+    accountSetupMode: ServiceAccountSetupMode.EXISTING,
+    ...toServiceAccountColumns(serviceType, accountId),
+    isGeneratedRevenueAccount: false,
     ...(dto.status !== undefined ? { status: dto.status } : {}),
-  } satisfies Prisma.ServiceMaintenanceUpdateInput;
+  };
 }

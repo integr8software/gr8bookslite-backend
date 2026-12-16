@@ -774,13 +774,13 @@ export class RevolvingFundReplenishmentService {
       const selectedDisbursementTypeId = line.disbursementTypeId ? parsePositiveBigIntId(line.disbursementTypeId, 'Disbursement Type ID') : null;
       const disbursementTypeName = cleanOptional(line.disbursementType ?? line.disbursementTypeSnapshot);
       const disbursementType = selectedDisbursementTypeId
-        ? await tx.defaultAccount.findFirst({
-            where: { id: selectedDisbursementTypeId, companyId, type: 'EXPENSE', deletedAt: null },
+        ? await tx.disbursementType.findFirst({
+            where: { id: selectedDisbursementTypeId, companyId },
             include: { expenseCoa: true },
           })
         : disbursementTypeName
-          ? await tx.defaultAccount.findFirst({
-              where: { name: disbursementTypeName, companyId, type: 'EXPENSE', deletedAt: null },
+          ? await tx.disbursementType.findFirst({
+              where: { name: disbursementTypeName, companyId },
               include: { expenseCoa: true },
             })
           : null;

@@ -13,7 +13,6 @@ import {
   ServiceMaintenanceAccountOptionsResponseDto,
   ServiceMaintenanceContainerResponseDto,
   ServiceMaintenanceListResponseDto,
-  ServiceMaintenanceNextAccountCodeResponseDto,
   ServiceMaintenanceOptionsResponseDto,
 } from './dto/service-maintenance-response.dto';
 import { ServicesLookupService } from './lookups/services-lookup.service';
@@ -68,13 +67,6 @@ export class ServicesController {
   @ApiOkResponse({ type: ServiceMaintenanceAccountOptionsResponseDto })
   getAccountOptions(@CurrentUser() user: AuthUser) {
     return this.servicesLookupService.findAccountOptionsForCompanyUser(user);
-  }
-
-  @Get('next-account-code')
-  @ApiOperation({ summary: 'Get next service account code' })
-  @ApiOkResponse({ type: ServiceMaintenanceNextAccountCodeResponseDto })
-  getNextAccountCode(@CurrentUser() user: AuthUser) {
-    return this.servicesService.getNextAccountCode(user);
   }
 
   @Get(':id')

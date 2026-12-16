@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsOptional, IsString, MaxLength, ValidateIf } from 'class-validator';
+import { IsEnum, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 import { ChartAccountStatus, ServiceAccountSetupMode, ServiceMaintenanceType } from '#gr8neo/prisma/books';
 
 export class CreateServiceMaintenanceDto {
@@ -23,17 +23,21 @@ export class CreateServiceMaintenanceDto {
   @IsEnum(ChartAccountStatus)
   status?: ChartAccountStatus;
 
-  @ApiProperty({ enum: ServiceAccountSetupMode })
-  @IsEnum(ServiceAccountSetupMode)
-  accountSetupMode!: ServiceAccountSetupMode;
+  /** Only EXISTING: a service links an existing posting account (decision 2026-12-11). */
+  @ApiPropertyOptional({ enum: [ServiceAccountSetupMode.EXISTING] })
+  @IsOptional()
+  @IsIn([ServiceAccountSetupMode.EXISTING], { message: 'Select an existing account title.' })
+  accountSetupMode?: ServiceAccountSetupMode;
 
-  @ApiPropertyOptional({ nullable: true })
-  @ValidateIf((dto: CreateServiceMaintenanceDto) => dto.accountSetupMode === ServiceAccountSetupMode.EXISTING)
-  @IsString()
-  revenueCoaId?: string | null;
-
-  @ApiPropertyOptional({ nullable: true })
+  /** Required for SALES services: a Revenue posting account. */
+  @ApiPropertyOptional()
   @IsOptional()
   @IsString()
-  expenseParentCoaId?: string | null;
+  revenueCoaId?: string;
+
+  /** Required for PURCHASES services: an Expense posting account. */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  expenseCoaId?: string;
 }

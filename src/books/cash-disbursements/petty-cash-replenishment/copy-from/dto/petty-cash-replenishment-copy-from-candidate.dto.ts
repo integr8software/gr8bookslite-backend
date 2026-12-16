@@ -123,6 +123,15 @@ export class PettyCashReplenishmentCopyFromCandidateDto {
   @ApiProperty({ description: 'Remaining gross amount available to copy', example: 2000 })
   availableGrossAmount: number;
 
+  @ApiPropertyOptional({ description: 'Fund account ID, used when the PCR has no detail lines', example: '21' })
+  fundAccountId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Fund account code', example: '1010104000' })
+  fundAccountCode?: string | null;
+
+  @ApiPropertyOptional({ description: 'Fund account title', example: 'Petty Cash Fund' })
+  fundAccountTitle?: string | null;
+
   @ApiPropertyOptional({ description: 'Project ID', example: '1' })
   projectId?: string | null;
 

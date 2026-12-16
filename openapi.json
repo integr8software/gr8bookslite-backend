@@ -6064,10 +6064,10 @@
             "schema": {
               "type": "string",
               "enum": [
-                "REVENUE",
                 "ASSET",
                 "LIABILITY",
                 "EQUITY",
+                "REVENUE",
                 "EXPENSE"
               ]
             }
@@ -6206,10 +6206,10 @@
             "schema": {
               "type": "string",
               "enum": [
-                "REVENUE",
                 "ASSET",
                 "LIABILITY",
                 "EQUITY",
+                "REVENUE",
                 "EXPENSE"
               ]
             }
@@ -6313,10 +6313,10 @@
             "schema": {
               "type": "string",
               "enum": [
-                "REVENUE",
                 "ASSET",
                 "LIABILITY",
                 "EQUITY",
+                "REVENUE",
                 "EXPENSE"
               ]
             }
@@ -6420,10 +6420,10 @@
             "schema": {
               "type": "string",
               "enum": [
-                "REVENUE",
                 "ASSET",
                 "LIABILITY",
                 "EQUITY",
+                "REVENUE",
                 "EXPENSE"
               ]
             }
@@ -6511,6 +6511,32 @@
       "get": {
         "operationId": "ChartOfAccountsController_findNextCode_v1",
         "parameters": [
+          {
+            "name": "accountType",
+            "required": false,
+            "in": "query",
+            "description": "Needed for a Major Account; a child uses its parent type.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ASSET",
+                "LIABILITY",
+                "EQUITY",
+                "REVENUE",
+                "EXPENSE"
+              ]
+            }
+          },
+          {
+            "name": "subGroupName",
+            "required": false,
+            "in": "query",
+            "description": "Sub Account 1 only: the Module Settings sub-group to number in.",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
           {
             "name": "parentAccountId",
             "required": false,
@@ -6636,6 +6662,40 @@
         "tags": [
           "Chart of Accounts"
         ]
+      },
+      "delete": {
+        "operationId": "ChartOfAccountsController_remove_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartAccountDeleteResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Soft delete an unused chart of account record",
+        "tags": [
+          "Chart of Accounts"
+        ]
       }
     },
     "/api/v1/financial-setup/chart-of-accounts/{id}/status": {
@@ -6681,6 +6741,706 @@
         "summary": "Update chart of account status",
         "tags": [
           "Chart of Accounts"
+        ]
+      }
+    },
+    "/api/v1/system-administration/module-settings/chart-of-accounts": {
+      "put": {
+        "operationId": "ChartOfAccountsSettingsController_save_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveChartOfAccountsSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveChartOfAccountsSettingsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save how Chart of Accounts codes are set",
+        "tags": [
+          "Module Settings"
+        ]
+      }
+    },
+    "/api/v1/financial-setup/account-defaults": {
+      "get": {
+        "operationId": "AccountDefaultsController_findAccountDefaults_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDefaultsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get the Default Accounts the modules use, tax accounts included",
+        "tags": [
+          "Account Defaults"
+        ]
+      },
+      "put": {
+        "operationId": "AccountDefaultsController_updateAccountDefaults_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAccountDefaultsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDefaultsSaveResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save Default Accounts",
+        "tags": [
+          "Account Defaults"
+        ]
+      }
+    },
+    "/api/v1/financial-setup/accounting-setup/default-accounts": {
+      "get": {
+        "operationId": "AccountDefaultsController_findSetupAccountDefaults_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDefaultsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get every default account, tax accounts included, for the Accounting Setup wizard",
+        "tags": [
+          "Account Defaults"
+        ]
+      },
+      "put": {
+        "operationId": "AccountDefaultsController_updateSetupAccountDefaults_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAccountDefaultsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDefaultsSaveResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save the default accounts, tax accounts included, from the Accounting Setup wizard",
+        "tags": [
+          "Account Defaults"
+        ]
+      }
+    },
+    "/api/v1/accounting-setup/status": {
+      "get": {
+        "operationId": "AccountingSetupController_getStatus_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingSetupStatusResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get whether the company has finished accounting setup",
+        "tags": [
+          "Accounting Setup"
+        ]
+      }
+    },
+    "/api/v1/accounting-setup/standard": {
+      "post": {
+        "operationId": "AccountingSetupController_useStandardChart_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingSetupStatusResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Use the standard Chart of Accounts with its Default Accounts; its default records are chosen at Finish",
+        "tags": [
+          "Accounting Setup"
+        ]
+      }
+    },
+    "/api/v1/accounting-setup/reset": {
+      "post": {
+        "operationId": "AccountingSetupController_reset_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingSetupStatusResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Start over: delete the saved chart and its Default Accounts before setup is finished",
+        "tags": [
+          "Accounting Setup"
+        ]
+      }
+    },
+    "/api/v1/accounting-setup/draft": {
+      "get": {
+        "operationId": "AccountingSetupController_getDraft_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingSetupDraftResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get the setup wizard draft (its unsaved work)",
+        "tags": [
+          "Accounting Setup"
+        ]
+      },
+      "put": {
+        "operationId": "AccountingSetupController_saveDraft_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveAccountingSetupDraftDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveAccountingSetupDraftResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save the setup wizard draft until setup is finished",
+        "tags": [
+          "Accounting Setup"
+        ]
+      }
+    },
+    "/api/v1/accounting-setup/standard/records": {
+      "get": {
+        "operationId": "AccountingSetupController_getStandardRecordGroups_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StandardRecordGroupDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the default record groups the standard chart can seed",
+        "tags": [
+          "Accounting Setup"
+        ]
+      }
+    },
+    "/api/v1/accounting-setup/workbook/analyze": {
+      "post": {
+        "operationId": "AccountingSetupController_analyzeWorkbook_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyzeWorkbookDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyzeWorkbookResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Find which sheets of an uploaded workbook hold a chart, bank accounts, parties or records, and map their columns",
+        "tags": [
+          "Accounting Setup"
+        ]
+      }
+    },
+    "/api/v1/accounting-setup/chart/preview": {
+      "post": {
+        "operationId": "AccountingSetupController_previewChart_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewChartWorkbookDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewChartWorkbookResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Turn a mapped chart sheet into accounts and check them, without saving",
+        "tags": [
+          "Accounting Setup"
+        ]
+      }
+    },
+    "/api/v1/accounting-setup/parties/addresses": {
+      "post": {
+        "operationId": "AccountingSetupController_resolvePartyAddresses_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolvePartyAddressesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResolvePartyAddressesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Split one-line party addresses into barangay, city or municipality and province",
+        "tags": [
+          "Accounting Setup"
+        ]
+      }
+    },
+    "/api/v1/accounting-setup/records/analyze": {
+      "post": {
+        "operationId": "AccountingSetupController_analyzeRecords_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyzeSetupRecordsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupRecordsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Sort the company's own record list into disbursement types, collection types and services",
+        "tags": [
+          "Accounting Setup"
+        ]
+      }
+    },
+    "/api/v1/accounting-setup/item-categories/suggest": {
+      "post": {
+        "operationId": "AccountingSetupController_suggestItemCategories_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuggestItemCategoriesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestItemCategoriesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Own chart: suggest item categories from its account titles and an optional uploaded list, without saving",
+        "tags": [
+          "Accounting Setup"
+        ]
+      }
+    },
+    "/api/v1/accounting-setup/item-categories/accounts": {
+      "post": {
+        "operationId": "AccountingSetupController_previewItemCategoryAccounts_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewItemCategoryAccountsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ItemCategoryAccountsPreviewDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the accounts each top-level item category would reuse or create at Finish",
+        "tags": [
+          "Accounting Setup"
+        ]
+      }
+    },
+    "/api/v1/accounting-setup/import": {
+      "post": {
+        "operationId": "AccountingSetupController_importChart_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportChartOfAccountsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportChartOfAccountsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Upload the company's own Chart of Accounts",
+        "tags": [
+          "Accounting Setup"
+        ]
+      }
+    },
+    "/api/v1/accounting-setup/recommendations": {
+      "post": {
+        "operationId": "AccountingSetupController_recommend_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingSetupRecommendationsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suggest Default Accounts and records from the uploaded chart",
+        "tags": [
+          "Accounting Setup"
+        ]
+      }
+    },
+    "/api/v1/accounting-setup/default-accounts/new-account-suggestions": {
+      "post": {
+        "operationId": "AccountingSetupController_suggestNewAccounts_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewAccountSuggestionsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NewAccountSuggestionDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suggest a new chart account for each empty Default Accounts role",
+        "tags": [
+          "Accounting Setup"
+        ]
+      }
+    },
+    "/api/v1/accounting-setup/complete": {
+      "post": {
+        "operationId": "AccountingSetupController_complete_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteAccountingSetupDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompleteAccountingSetupResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save the chosen accounts, create the selected records and finish setup",
+        "tags": [
+          "Accounting Setup"
         ]
       }
     },
@@ -10506,6 +11266,33 @@
         ]
       }
     },
+    "/api/v1/financial-setup/funds/default-accounts": {
+      "get": {
+        "operationId": "FundsController_findDefaultAccounts_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundDefaultAccountsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get the default Fund Account per classification from Default Accounts (Petty Cash Fund, Revolving Fund)",
+        "tags": [
+          "Funds"
+        ]
+      }
+    },
     "/api/v1/financial-setup/funds/{id}/balance": {
       "get": {
         "operationId": "FundsController_getBalance_v1",
@@ -11108,14 +11895,12 @@
             "name": "type",
             "required": false,
             "in": "query",
-            "description": "Default account type filter",
+            "description": "Default account type filter (always EXPENSE)",
             "schema": {
               "example": "EXPENSE",
               "type": "string",
               "enum": [
-                "EXPENSE",
-                "COLLECTION",
-                "FIXED_ASSET"
+                "EXPENSE"
               ]
             }
           },
@@ -11130,20 +11915,6 @@
               "enum": [
                 "ACTIVE",
                 "INACTIVE"
-              ]
-            }
-          },
-          {
-            "name": "accountSetupMode",
-            "required": false,
-            "in": "query",
-            "description": "Account setup mode filter",
-            "schema": {
-              "example": "AUTO",
-              "type": "string",
-              "enum": [
-                "AUTO",
-                "EXISTING"
               ]
             }
           },
@@ -11318,33 +12089,6 @@
         ]
       }
     },
-    "/api/v1/financial-setup/disbursement-types/expense-parent-options": {
-      "get": {
-        "operationId": "DisbursementTypesController_findExpenseParentOptions_v1",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DisbursementTypeExpenseParentOptionsResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get disbursement type expense parent account options",
-        "tags": [
-          "Disbursement Types"
-        ]
-      }
-    },
     "/api/v1/financial-setup/disbursement-types/account-options": {
       "get": {
         "operationId": "DisbursementTypesController_findAccountOptions_v1",
@@ -11367,43 +12111,6 @@
           }
         ],
         "summary": "Get disbursement type expense account options",
-        "tags": [
-          "Disbursement Types"
-        ]
-      }
-    },
-    "/api/v1/financial-setup/disbursement-types/expense-sub-accounts": {
-      "post": {
-        "operationId": "DisbursementTypesController_createExpenseSubAccount_v1",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateChartAccountDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SaveDisbursementTypeExpenseSubAccountResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Create a disbursement type expense sub-account",
         "tags": [
           "Disbursement Types"
         ]
@@ -11554,14 +12261,12 @@
             "name": "type",
             "required": false,
             "in": "query",
-            "description": "Default account type filter",
+            "description": "Default account type filter (always COLLECTION)",
             "schema": {
               "example": "COLLECTION",
               "type": "string",
               "enum": [
-                "EXPENSE",
-                "COLLECTION",
-                "FIXED_ASSET"
+                "COLLECTION"
               ]
             }
           },
@@ -11576,20 +12281,6 @@
               "enum": [
                 "ACTIVE",
                 "INACTIVE"
-              ]
-            }
-          },
-          {
-            "name": "accountSetupMode",
-            "required": false,
-            "in": "query",
-            "description": "Account setup mode filter",
-            "schema": {
-              "example": "AUTO",
-              "type": "string",
-              "enum": [
-                "AUTO",
-                "EXISTING"
               ]
             }
           },
@@ -12392,33 +13083,6 @@
         ]
       }
     },
-    "/api/v1/financial-setup/services/next-account-code": {
-      "get": {
-        "operationId": "ServicesController_getNextAccountCode_v1",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ServiceMaintenanceNextAccountCodeResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get next service account code",
-        "tags": [
-          "Services"
-        ]
-      }
-    },
     "/api/v1/financial-setup/services/{id}": {
       "get": {
         "operationId": "ServicesController_findOne_v1",
@@ -12818,8 +13482,8 @@
               "type": "string",
               "enum": [
                 "COST_CENTER",
-                "PROFIT_CENTER",
                 "REVENUE_CENTER",
+                "PROFIT_CENTER",
                 "INVESTMENT_CENTER"
               ]
             }
@@ -13006,8 +13670,8 @@
               "type": "string",
               "enum": [
                 "COST_CENTER",
-                "PROFIT_CENTER",
                 "REVENUE_CENTER",
+                "PROFIT_CENTER",
                 "INVESTMENT_CENTER"
               ]
             }
@@ -13167,8 +13831,8 @@
               "type": "string",
               "enum": [
                 "COST_CENTER",
-                "PROFIT_CENTER",
                 "REVENUE_CENTER",
+                "PROFIT_CENTER",
                 "INVESTMENT_CENTER"
               ]
             }
@@ -13320,8 +13984,8 @@
               "type": "string",
               "enum": [
                 "COST_CENTER",
-                "PROFIT_CENTER",
                 "REVENUE_CENTER",
+                "PROFIT_CENTER",
                 "INVESTMENT_CENTER"
               ]
             }
@@ -28756,7 +29420,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CashVoucherSettingsResponseDto"
+                  "$ref": "#/components/schemas/AccountDefaultsResponseDto"
                 }
               }
             }
@@ -28780,7 +29444,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SaveCashVoucherSettingsDto"
+                "$ref": "#/components/schemas/UpdateAccountDefaultsDto"
               }
             }
           }
@@ -28791,7 +29455,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SaveCashVoucherSettingsResponseDto"
+                  "$ref": "#/components/schemas/AccountDefaultsSaveResponseDto"
                 }
               }
             }
@@ -43115,6 +43779,9 @@
             ],
             "type": "string"
           },
+          "isPostingAccount": {
+            "type": "boolean"
+          },
           "status": {
             "enum": [
               "ACTIVE",
@@ -43129,6 +43796,7 @@
           "accountTitle",
           "accountType",
           "accountNature",
+          "isPostingAccount",
           "status"
         ]
       },
@@ -43331,11 +43999,17 @@
         "type": "object",
         "properties": {
           "accountCode": {
-            "type": "string"
+            "type": "string",
+            "description": "Empty when the user types the code (CUSTOM) or a Major Account has no type yet."
+          },
+          "editable": {
+            "type": "boolean",
+            "description": "True when the user may edit the code (CUSTOM codes, or override allowed in Module Settings)."
           }
         },
         "required": [
-          "accountCode"
+          "accountCode",
+          "editable"
         ]
       },
       "ChartAccountContainerResponseDto": {
@@ -43365,6 +44039,11 @@
             ],
             "type": "string"
           },
+          "accountCode": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "Used when Module Settings sets codes to CUSTOM, or allows overriding the suggested code. Ignored otherwise."
+          },
           "accountTitle": {
             "type": "string",
             "maxLength": 250
@@ -43385,6 +44064,11 @@
               "CREDIT"
             ],
             "type": "string"
+          },
+          "subGroupName": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Sub Account 1 only: the Module Settings sub-group to number in. Not stored."
           },
           "accountGroup": {
             "oneOf": [
@@ -43441,7 +44125,10 @@
         },
         "required": [
           "accountLevel",
-          "accountTitle"
+          "accountTitle",
+          "accountType",
+          "accountNature",
+          "statementSection"
         ]
       },
       "ChartAccountSaveResponseDto": {
@@ -43475,6 +44162,11 @@
             ],
             "type": "string"
           },
+          "accountCode": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "Used when Module Settings sets codes to CUSTOM, or allows overriding the suggested code. Ignored otherwise."
+          },
           "accountTitle": {
             "type": "string",
             "maxLength": 250
@@ -43495,6 +44187,11 @@
               "CREDIT"
             ],
             "type": "string"
+          },
+          "subGroupName": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Sub Account 1 only: the Module Settings sub-group to number in. Not stored."
           },
           "accountGroup": {
             "oneOf": [
@@ -43562,6 +44259,1690 @@
           }
         },
         "required": [
+          "status"
+        ]
+      },
+      "ChartAccountDeleteResponseDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "SegmentDigitsDto": {
+        "type": "object",
+        "properties": {
+          "MAJOR": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2
+          },
+          "SUB1": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 4
+          },
+          "SUB2": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 4,
+            "description": "0 = level not used."
+          },
+          "SUB3": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 4,
+            "description": "0 = level not used."
+          },
+          "SPECIFIC": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 5
+          }
+        },
+        "required": [
+          "MAJOR",
+          "SUB1",
+          "SUB2",
+          "SUB3",
+          "SPECIFIC"
+        ]
+      },
+      "TypePrefixesDto": {
+        "type": "object",
+        "properties": {
+          "ASSET": {
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "number",
+              "maximum": 99,
+              "minimum": 1
+            }
+          },
+          "LIABILITY": {
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "number",
+              "maximum": 99,
+              "minimum": 1
+            }
+          },
+          "EQUITY": {
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "number",
+              "maximum": 99,
+              "minimum": 1
+            }
+          },
+          "REVENUE": {
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "number",
+              "maximum": 99,
+              "minimum": 1
+            }
+          },
+          "EXPENSE": {
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "number",
+              "maximum": 99,
+              "minimum": 1
+            }
+          }
+        },
+        "required": [
+          "ASSET",
+          "LIABILITY",
+          "EQUITY",
+          "REVENUE",
+          "EXPENSE"
+        ]
+      },
+      "ChartAccountSubGroupDto": {
+        "type": "object",
+        "properties": {
+          "accountType": {
+            "enum": [
+              "ASSET",
+              "LIABILITY",
+              "EQUITY",
+              "REVENUE",
+              "EXPENSE"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "from": {
+            "type": "number",
+            "minimum": 1
+          },
+          "to": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "accountType",
+          "name",
+          "from",
+          "to"
+        ]
+      },
+      "SaveChartOfAccountsSettingsDto": {
+        "type": "object",
+        "properties": {
+          "codeMode": {
+            "enum": [
+              "STRUCTURED",
+              "CUSTOM"
+            ],
+            "type": "string",
+            "description": "STRUCTURED: codes follow the format below. CUSTOM: users type any code (uploaded charts)."
+          },
+          "segmentDigits": {
+            "$ref": "#/components/schemas/SegmentDigitsDto"
+          },
+          "typePrefixes": {
+            "$ref": "#/components/schemas/TypePrefixesDto"
+          },
+          "subGroups": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChartAccountSubGroupDto"
+            }
+          },
+          "separator": {
+            "enum": [
+              "",
+              "-",
+              "."
+            ],
+            "type": "string",
+            "description": "Display only; codes are stored without it."
+          },
+          "allowCodeOverride": {
+            "type": "boolean",
+            "description": "When true, users may edit the suggested code. The code is still validated."
+          },
+          "numberingStep": {
+            "type": "number",
+            "enum": [
+              1,
+              5,
+              10
+            ]
+          },
+          "reuseGaps": {
+            "type": "boolean",
+            "description": "True: use the first free number. False: number after the highest code at that level."
+          }
+        },
+        "required": [
+          "codeMode",
+          "segmentDigits",
+          "typePrefixes",
+          "subGroups",
+          "separator",
+          "allowCodeOverride",
+          "numberingStep",
+          "reuseGaps"
+        ]
+      },
+      "ChartOfAccountsSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "codeMode": {
+            "enum": [
+              "STRUCTURED",
+              "CUSTOM"
+            ],
+            "type": "string",
+            "description": "STRUCTURED: codes follow the format below. CUSTOM: users type any code (uploaded charts)."
+          },
+          "segmentDigits": {
+            "$ref": "#/components/schemas/SegmentDigitsDto"
+          },
+          "typePrefixes": {
+            "$ref": "#/components/schemas/TypePrefixesDto"
+          },
+          "subGroups": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChartAccountSubGroupDto"
+            }
+          },
+          "separator": {
+            "enum": [
+              "",
+              "-",
+              "."
+            ],
+            "type": "string",
+            "description": "Display only; codes are stored without it."
+          },
+          "allowCodeOverride": {
+            "type": "boolean",
+            "description": "When true, users may edit the suggested code. The code is still validated."
+          },
+          "numberingStep": {
+            "type": "number",
+            "enum": [
+              1,
+              5,
+              10
+            ]
+          },
+          "reuseGaps": {
+            "type": "boolean",
+            "description": "True: use the first free number. False: number after the highest code at that level."
+          }
+        },
+        "required": [
+          "codeMode",
+          "segmentDigits",
+          "typePrefixes",
+          "subGroups",
+          "separator",
+          "allowCodeOverride",
+          "numberingStep",
+          "reuseGaps"
+        ]
+      },
+      "SaveChartOfAccountsSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "chartOfAccounts": {
+            "$ref": "#/components/schemas/ChartOfAccountsSettingsResponseDto"
+          }
+        },
+        "required": [
+          "chartOfAccounts"
+        ]
+      },
+      "ChartAccountType": {
+        "type": "string",
+        "enum": [
+          "ASSET",
+          "LIABILITY",
+          "EQUITY",
+          "REVENUE",
+          "EXPENSE"
+        ]
+      },
+      "AccountDefaultAccountDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "accountCode": {
+            "type": "string"
+          },
+          "accountTitle": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "accountCode",
+          "accountTitle"
+        ]
+      },
+      "AccountDefaultRoleDto": {
+        "type": "object",
+        "properties": {
+          "accountType": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ChartAccountType"
+              }
+            ]
+          },
+          "account": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AccountDefaultAccountDto"
+              }
+            ]
+          },
+          "issue": {
+            "type": "string",
+            "nullable": true
+          },
+          "moduleCode": {
+            "type": "string"
+          },
+          "accountRole": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "section": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "postingAccount": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "accountType",
+          "account",
+          "issue",
+          "moduleCode",
+          "accountRole",
+          "label",
+          "section",
+          "description",
+          "required",
+          "postingAccount"
+        ]
+      },
+      "AccountDefaultsResponseDto": {
+        "type": "object",
+        "properties": {
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountDefaultRoleDto"
+            }
+          }
+        },
+        "required": [
+          "roles"
+        ]
+      },
+      "AccountDefaultMappingDto": {
+        "type": "object",
+        "properties": {
+          "moduleCode": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "accountRole": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "chartAccountId": {
+            "type": "string",
+            "pattern": "^\\d+$"
+          }
+        },
+        "required": [
+          "moduleCode",
+          "accountRole",
+          "chartAccountId"
+        ]
+      },
+      "UpdateAccountDefaultsDto": {
+        "type": "object",
+        "properties": {
+          "mappings": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountDefaultMappingDto"
+            }
+          }
+        },
+        "required": [
+          "mappings"
+        ]
+      },
+      "AccountDefaultsSaveResponseDto": {
+        "type": "object",
+        "properties": {
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountDefaultRoleDto"
+            }
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "roles",
+          "message"
+        ]
+      },
+      "AccountingSetupStatusResponseDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "NOT_STARTED",
+              "IN_PROGRESS",
+              "COMPLETE"
+            ],
+            "type": "string"
+          },
+          "setupPath": {
+            "nullable": true,
+            "enum": [
+              "STANDARD",
+              "OWN"
+            ],
+            "type": "string"
+          },
+          "missingRoles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "chartAccountCount": {
+            "type": "number"
+          },
+          "canSetUp": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "setupPath",
+          "missingRoles",
+          "chartAccountCount",
+          "canSetUp"
+        ]
+      },
+      "AccountingSetupDraftResponseDto": {
+        "type": "object",
+        "properties": {
+          "draft": {
+            "type": "object",
+            "additionalProperties": true,
+            "nullable": true
+          },
+          "savedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "results": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "SetupRowResultDto by row key"
+          }
+        },
+        "required": [
+          "draft",
+          "savedAt",
+          "results"
+        ]
+      },
+      "SaveAccountingSetupDraftDto": {
+        "type": "object",
+        "properties": {
+          "draft": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "draft"
+        ]
+      },
+      "SaveAccountingSetupDraftResponseDto": {
+        "type": "object",
+        "properties": {
+          "savedAt": {
+            "type": "string",
+            "description": "When the draft was saved (ISO date-time)"
+          }
+        },
+        "required": [
+          "savedAt"
+        ]
+      },
+      "StandardRecordPreviewDto": {
+        "type": "object",
+        "properties": {
+          "seedPath": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StandardRecordPreviewDto"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "details": {
+            "type": "string"
+          },
+          "accountCode": {
+            "type": "string"
+          },
+          "accountTitle": {
+            "type": "string"
+          },
+          "discountType": {
+            "type": "string"
+          },
+          "valueType": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          },
+          "memoKind": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "StandardRecordGroupDto": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "enum": [
+              "SERVICES",
+              "DISBURSEMENT_TYPES",
+              "CASH_ADVANCE_TYPES",
+              "COLLECTION_TYPES",
+              "ITEM_CATEGORIES",
+              "DISCOUNTS",
+              "CREDIT_DEBIT_TYPES"
+            ],
+            "type": "string"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StandardRecordPreviewDto"
+            }
+          }
+        },
+        "required": [
+          "group",
+          "records"
+        ]
+      },
+      "WorkbookSheetSampleDto": {
+        "type": "object",
+        "properties": {
+          "headers": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          "sampleRows": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "distinctValues": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "headers",
+          "sampleRows",
+          "distinctValues",
+          "name"
+        ]
+      },
+      "AnalyzeWorkbookDto": {
+        "type": "object",
+        "properties": {
+          "sheets": {
+            "minItems": 1,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkbookSheetSampleDto"
+            }
+          }
+        },
+        "required": [
+          "sheets"
+        ]
+      },
+      "WorkbookSheetMappingDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "CHART_OF_ACCOUNTS",
+              "BANK_ACCOUNTS",
+              "PARTIES",
+              "RECORDS",
+              "UNUSED"
+            ],
+            "type": "string"
+          },
+          "columns": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "values": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "kind",
+          "columns",
+          "values",
+          "name"
+        ]
+      },
+      "AnalyzeWorkbookResponseDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "enum": [
+              "AI",
+              "HEADERS"
+            ],
+            "type": "string"
+          },
+          "sheets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkbookSheetMappingDto"
+            }
+          }
+        },
+        "required": [
+          "source",
+          "sheets"
+        ]
+      },
+      "WorkbookRowDto": {
+        "type": "object",
+        "properties": {
+          "cells": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "rowNumber": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "cells",
+          "rowNumber"
+        ]
+      },
+      "ChartGroupOptionsDto": {
+        "type": "object",
+        "properties": {
+          "titleTemplate": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "{title} is replaced by the major account title."
+          },
+          "codeMode": {
+            "enum": [
+              "NEXT_FREE",
+              "SUFFIX"
+            ],
+            "type": "string"
+          },
+          "codeSuffix": {
+            "type": "string",
+            "maxLength": 10
+          }
+        },
+        "required": [
+          "titleTemplate",
+          "codeMode",
+          "codeSuffix"
+        ]
+      },
+      "PreviewChartWorkbookDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkbookRowDto"
+            }
+          },
+          "groups": {
+            "$ref": "#/components/schemas/ChartGroupOptionsDto"
+          },
+          "mapping": {
+            "$ref": "#/components/schemas/WorkbookSheetMappingDto"
+          }
+        },
+        "required": [
+          "rows",
+          "mapping"
+        ]
+      },
+      "ChartAccountImportRowDto": {
+        "type": "object",
+        "properties": {
+          "isPostingAccount": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "contraAccount": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "showTotal": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "ACTIVE or INACTIVE. Blank: ACTIVE."
+          },
+          "rowNumber": {
+            "type": "number",
+            "minimum": 1
+          },
+          "accountCode": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "accountTitle": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "parentAccountCode": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "accountLevel": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "accountType": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "accountNature": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "statementSection": {
+            "type": "string",
+            "maxLength": 250
+          },
+          "reportAlias": {
+            "type": "string",
+            "maxLength": 250
+          }
+        },
+        "required": [
+          "rowNumber"
+        ]
+      },
+      "ChartAccountImportFailureDto": {
+        "type": "object",
+        "properties": {
+          "row": {
+            "type": "number"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "row",
+          "message"
+        ]
+      },
+      "ChartRowSuggestionDto": {
+        "type": "object",
+        "properties": {
+          "changes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "row": {
+            "type": "number"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "changes",
+          "row",
+          "message"
+        ]
+      },
+      "ChartMappingSuggestionDto": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "enum": [
+              "accountLevel",
+              "statementSection"
+            ],
+            "type": "string"
+          },
+          "values": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "header": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "values",
+          "header",
+          "message"
+        ]
+      },
+      "PreviewChartWorkbookResponseDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChartAccountImportRowDto"
+            }
+          },
+          "addedRowNumbers": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "failures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChartAccountImportFailureDto"
+            }
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChartRowSuggestionDto"
+            }
+          },
+          "mappingSuggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChartMappingSuggestionDto"
+            }
+          }
+        },
+        "required": [
+          "rows",
+          "addedRowNumbers",
+          "failures",
+          "suggestions",
+          "mappingSuggestions"
+        ]
+      },
+      "ResolvePartyAddressesDto": {
+        "type": "object",
+        "properties": {
+          "addresses": {
+            "maxItems": 5000,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 500
+            }
+          }
+        },
+        "required": [
+          "addresses"
+        ]
+      },
+      "ResolvedPartyAddressDto": {
+        "type": "object",
+        "properties": {
+          "addressLine1": {
+            "type": "string"
+          },
+          "barangay": {
+            "type": "string"
+          },
+          "cityMunicipality": {
+            "type": "string"
+          },
+          "province": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "addressLine1",
+          "barangay",
+          "cityMunicipality",
+          "province"
+        ]
+      },
+      "ResolvePartyAddressesResponseDto": {
+        "type": "object",
+        "properties": {
+          "addresses": {
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResolvedPartyAddressDto"
+            }
+          }
+        },
+        "required": [
+          "addresses"
+        ]
+      },
+      "AnalyzeSetupRecordsDto": {
+        "type": "object",
+        "properties": {
+          "headers": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          "rows": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "kind": {
+            "enum": [
+              "disbursementTypes",
+              "collectionTypes",
+              "services"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "headers",
+          "rows"
+        ]
+      },
+      "SetupDisbursementTypeDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 250
+          },
+          "expenseCoaId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "expenseCoaId"
+        ]
+      },
+      "SetupRevenueRecordDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 250
+          },
+          "revenueCoaId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "revenueCoaId"
+        ]
+      },
+      "SetupCashAdvanceTypeDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 250
+          },
+          "advanceAccountId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "advanceAccountId"
+        ]
+      },
+      "SetupDiscountDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "SALES",
+              "PURCHASES"
+            ],
+            "type": "string"
+          },
+          "valueType": {
+            "enum": [
+              "PERCENTAGE",
+              "FIXED"
+            ],
+            "type": "string"
+          },
+          "key": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 250
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "value": {
+            "type": "number",
+            "minimum": 0
+          },
+          "chartAccountId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "valueType",
+          "name",
+          "value"
+        ]
+      },
+      "SetupCreditDebitTypeDto": {
+        "type": "object",
+        "properties": {
+          "memoKind": {
+            "enum": [
+              "CREDIT",
+              "DEBIT"
+            ],
+            "type": "string"
+          },
+          "key": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 250
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "defaultCoaId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "memoKind",
+          "name",
+          "description",
+          "defaultCoaId"
+        ]
+      },
+      "SetupItemCategoryNodeDto": {
+        "type": "object",
+        "properties": {
+          "seedPath": {
+            "maxItems": 6,
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "children": {
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetupItemCategoryNodeDto"
+            }
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 250
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "SetupItemCategoryDto": {
+        "type": "object",
+        "properties": {
+          "seedPath": {
+            "maxItems": 6,
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "children": {
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetupItemCategoryNodeDto"
+            }
+          },
+          "key": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "approveNewAccounts": {
+            "type": "boolean"
+          },
+          "inventoryAccountId": {
+            "type": "string"
+          },
+          "salesAccountId": {
+            "type": "string"
+          },
+          "costOfSalesAccountId": {
+            "type": "string"
+          },
+          "expenseAccountId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 250
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "SetupRecordsDto": {
+        "type": "object",
+        "properties": {
+          "disbursementTypes": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetupDisbursementTypeDto"
+            }
+          },
+          "collectionTypes": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetupRevenueRecordDto"
+            }
+          },
+          "services": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetupRevenueRecordDto"
+            }
+          },
+          "cashAdvanceTypes": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetupCashAdvanceTypeDto"
+            }
+          },
+          "discounts": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetupDiscountDto"
+            }
+          },
+          "creditDebitTypes": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetupCreditDebitTypeDto"
+            }
+          },
+          "itemCategories": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetupItemCategoryDto"
+            }
+          }
+        },
+        "required": [
+          "disbursementTypes",
+          "collectionTypes",
+          "services"
+        ]
+      },
+      "SuggestItemCategoriesDto": {
+        "type": "object",
+        "properties": {
+          "headers": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "ItemCategorySuggestionDto": {
+        "type": "object",
+        "properties": {
+          "basedOn": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "basedOn",
+          "name"
+        ]
+      },
+      "SuggestItemCategoriesResponseDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "enum": [
+              "AI",
+              "TITLES",
+              "LIST"
+            ],
+            "type": "string"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemCategorySuggestionDto"
+            }
+          }
+        },
+        "required": [
+          "source",
+          "categories"
+        ]
+      },
+      "PreviewItemCategoryAccountsDto": {
+        "type": "object",
+        "properties": {
+          "names": {
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 250
+            }
+          }
+        },
+        "required": [
+          "names"
+        ]
+      },
+      "ItemCategoryAccountPreviewDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "accountTitle": {
+            "type": "string"
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true
+          },
+          "groupTitle": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "accountTitle",
+          "accountId"
+        ]
+      },
+      "ItemCategoryAccountsPreviewDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemCategoryAccountPreviewDto"
+            }
+          },
+          "message": {
+            "type": "string",
+            "nullable": true,
+            "description": "Why the accounts could not be checked for this category"
+          }
+        },
+        "required": [
+          "name",
+          "accounts",
+          "message"
+        ]
+      },
+      "ImportChartOfAccountsDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChartAccountImportRowDto"
+            }
+          }
+        },
+        "required": [
+          "rows"
+        ]
+      },
+      "ImportChartOfAccountsResponseDto": {
+        "type": "object",
+        "properties": {
+          "failures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChartAccountImportFailureDto"
+            }
+          },
+          "importedCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "failures",
+          "importedCount"
+        ]
+      },
+      "SetupMemoAccountSuggestionDto": {
+        "type": "object",
+        "properties": {
+          "memoKind": {
+            "enum": [
+              "CREDIT",
+              "DEBIT"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "accountId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "memoKind",
+          "name",
+          "accountId"
+        ]
+      },
+      "AccountingSetupRecommendationsResponseDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "enum": [
+              "AI",
+              "GROUPS"
+            ],
+            "type": "string"
+          },
+          "mappings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountDefaultMappingDto"
+            }
+          },
+          "memoAccounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetupMemoAccountSuggestionDto"
+            }
+          },
+          "records": {
+            "$ref": "#/components/schemas/SetupRecordsDto"
+          }
+        },
+        "required": [
+          "source",
+          "mappings",
+          "records"
+        ]
+      },
+      "NewAccountSuggestionsDto": {
+        "type": "object",
+        "properties": {
+          "roles": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            }
+          }
+        },
+        "required": [
+          "roles"
+        ]
+      },
+      "NewAccountSuggestionDto": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string"
+          },
+          "existingAccountId": {
+            "type": "string",
+            "description": "Set when an account with the suggested title already fits the role."
+          },
+          "parentId": {
+            "type": "string"
+          },
+          "parentCode": {
+            "type": "string"
+          },
+          "parentTitle": {
+            "type": "string"
+          },
+          "accountCode": {
+            "type": "string"
+          },
+          "accountTitle": {
+            "type": "string"
+          },
+          "accountType": {
+            "type": "string"
+          },
+          "accountLevel": {
+            "type": "string"
+          },
+          "isPostingAccount": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "role",
+          "accountCode",
+          "accountTitle"
+        ]
+      },
+      "CompleteAccountingSetupDto": {
+        "type": "object",
+        "properties": {
+          "mappings": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountDefaultMappingDto"
+            }
+          },
+          "skipKeys": {
+            "maxItems": 1000,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          "records": {
+            "$ref": "#/components/schemas/SetupRecordsDto"
+          }
+        },
+        "required": [
+          "mappings",
+          "records"
+        ]
+      },
+      "SetupRecordFailureDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "message"
+        ]
+      },
+      "CompleteAccountingSetupResponseDto": {
+        "type": "object",
+        "properties": {
+          "recordFailures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetupRecordFailureDto"
+            }
+          },
+          "results": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "SetupRowResultDto by row key"
+          },
+          "message": {
+            "type": "string"
+          },
+          "createdCount": {
+            "type": "number"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AccountingSetupStatusResponseDto"
+          }
+        },
+        "required": [
+          "recordFailures",
+          "results",
+          "message",
+          "createdCount",
+          "complete",
           "status"
         ]
       },
@@ -46528,6 +48909,11 @@
               "INACTIVE"
             ],
             "type": "string"
+          },
+          "chartAccountId": {
+            "type": "string",
+            "pattern": "^\\d+$",
+            "description": "Existing chart account id; omitted: the generated account is used."
           }
         },
         "required": [
@@ -47962,6 +50348,9 @@
             "items": {
               "$ref": "#/components/schemas/CreatePartyDto"
             }
+          },
+          "deferEmployeePayable": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -48660,7 +51049,7 @@
           },
           "accountCode": {
             "type": "string",
-            "pattern": "^\\d{10}$",
+            "maxLength": 20,
             "description": "Existing posting chart account code; used by imports when coaId is not given."
           },
           "isDefault": {
@@ -48788,7 +51177,7 @@
           },
           "accountCode": {
             "type": "string",
-            "pattern": "^\\d{10}$",
+            "maxLength": 20,
             "description": "Existing posting chart account code; used by imports when coaId is not given."
           },
           "isDefault": {
@@ -49653,6 +52042,52 @@
         },
         "required": [
           "funds"
+        ]
+      },
+      "FundDefaultAccountResponseDto": {
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "accountCode": {
+            "type": "string"
+          },
+          "accountTitle": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accountId",
+          "accountCode",
+          "accountTitle"
+        ]
+      },
+      "FundDefaultAccountsResponseDto": {
+        "type": "object",
+        "properties": {
+          "PETTY_CASH": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundDefaultAccountResponseDto"
+              }
+            ]
+          },
+          "REVOLVING_FUND": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundDefaultAccountResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "PETTY_CASH",
+          "REVOLVING_FUND"
         ]
       },
       "FundBalanceResponseDto": {
@@ -50661,12 +53096,10 @@
             "type": "number"
           },
           "type": {
+            "type": "string",
             "enum": [
-              "EXPENSE",
-              "COLLECTION",
-              "FIXED_ASSET"
-            ],
-            "type": "string"
+              "EXPENSE"
+            ]
           },
           "defaultAccountName": {
             "type": "string"
@@ -50678,13 +53111,6 @@
             "enum": [
               "ACTIVE",
               "INACTIVE"
-            ],
-            "type": "string"
-          },
-          "accountSetupMode": {
-            "enum": [
-              "AUTO",
-              "EXISTING"
             ],
             "type": "string"
           },
@@ -50721,7 +53147,6 @@
           "defaultAccountName",
           "description",
           "status",
-          "accountSetupMode",
           "expenseParentCoaId",
           "generatedAccounts",
           "createdBy",
@@ -50843,12 +53268,10 @@
             "type": "string"
           },
           "type": {
+            "type": "string",
             "enum": [
-              "EXPENSE",
-              "COLLECTION",
-              "FIXED_ASSET"
-            ],
-            "type": "string"
+              "EXPENSE"
+            ]
           },
           "defaultAccountName": {
             "type": "string"
@@ -50922,55 +53345,6 @@
           "options"
         ]
       },
-      "DisbursementTypeExpenseParentOptionResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "accountCode": {
-            "type": "string"
-          },
-          "accountTitle": {
-            "type": "string"
-          },
-          "accountLevel": {
-            "enum": [
-              "MAJOR",
-              "SUB1",
-              "SUB2",
-              "SUB3",
-              "SPECIFIC"
-            ],
-            "type": "string"
-          },
-          "parentAccountId": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "required": [
-          "id",
-          "accountCode",
-          "accountTitle",
-          "accountLevel",
-          "parentAccountId"
-        ]
-      },
-      "DisbursementTypeExpenseParentOptionsResponseDto": {
-        "type": "object",
-        "properties": {
-          "options": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DisbursementTypeExpenseParentOptionResponseDto"
-            }
-          }
-        },
-        "required": [
-          "options"
-        ]
-      },
       "DisbursementTypeAccountOptionResponseDto": {
         "type": "object",
         "properties": {
@@ -51032,32 +53406,6 @@
           "accounts"
         ]
       },
-      "CreateDefaultAccountExpenseSubAccountResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id"
-        ]
-      },
-      "SaveDisbursementTypeExpenseSubAccountResponseDto": {
-        "type": "object",
-        "properties": {
-          "message": {
-            "type": "string"
-          },
-          "account": {
-            "$ref": "#/components/schemas/CreateDefaultAccountExpenseSubAccountResponseDto"
-          }
-        },
-        "required": [
-          "message",
-          "account"
-        ]
-      },
       "DisbursementTypeContainerResponseDto": {
         "type": "object",
         "properties": {
@@ -51077,12 +53425,10 @@
         "type": "object",
         "properties": {
           "type": {
+            "type": "string",
             "enum": [
-              "EXPENSE",
-              "COLLECTION",
-              "FIXED_ASSET"
-            ],
-            "type": "string"
+              "EXPENSE"
+            ]
           },
           "defaultAccountName": {
             "type": "string",
@@ -51099,25 +53445,13 @@
             ],
             "type": "string"
           },
-          "accountSetupMode": {
-            "enum": [
-              "AUTO",
-              "EXISTING"
-            ],
-            "type": "string"
-          },
-          "expenseParentCoaId": {
-            "type": "string"
-          },
           "expenseCoaId": {
-            "type": "string",
-            "nullable": true
+            "type": "string"
           }
         },
         "required": [
-          "type",
           "defaultAccountName",
-          "accountSetupMode"
+          "expenseCoaId"
         ]
       },
       "SaveDisbursementTypeResponseDto": {
@@ -51139,12 +53473,10 @@
         "type": "object",
         "properties": {
           "type": {
+            "type": "string",
             "enum": [
-              "EXPENSE",
-              "COLLECTION",
-              "FIXED_ASSET"
-            ],
-            "type": "string"
+              "EXPENSE"
+            ]
           },
           "defaultAccountName": {
             "type": "string",
@@ -51161,19 +53493,8 @@
             ],
             "type": "string"
           },
-          "accountSetupMode": {
-            "enum": [
-              "AUTO",
-              "EXISTING"
-            ],
-            "type": "string"
-          },
-          "expenseParentCoaId": {
-            "type": "string"
-          },
           "expenseCoaId": {
-            "type": "string",
-            "nullable": true
+            "type": "string"
           }
         }
       },
@@ -51263,12 +53584,10 @@
             "type": "number"
           },
           "type": {
+            "type": "string",
             "enum": [
-              "EXPENSE",
-              "COLLECTION",
-              "FIXED_ASSET"
-            ],
-            "type": "string"
+              "COLLECTION"
+            ]
           },
           "defaultAccountName": {
             "type": "string"
@@ -51280,13 +53599,6 @@
             "enum": [
               "ACTIVE",
               "INACTIVE"
-            ],
-            "type": "string"
-          },
-          "accountSetupMode": {
-            "enum": [
-              "AUTO",
-              "EXISTING"
             ],
             "type": "string"
           },
@@ -51327,7 +53639,6 @@
           "defaultAccountName",
           "description",
           "status",
-          "accountSetupMode",
           "expenseParentCoaId",
           "revenueCoaId",
           "generatedAccounts",
@@ -51453,7 +53764,6 @@
             "enum": [
               "EXPENSE",
               "COLLECTION",
-              "FIXED_ASSET",
               "SERVICE"
             ],
             "type": "string"
@@ -51610,12 +53920,10 @@
         "type": "object",
         "properties": {
           "type": {
+            "type": "string",
             "enum": [
-              "EXPENSE",
-              "COLLECTION",
-              "FIXED_ASSET"
-            ],
-            "type": "string"
+              "COLLECTION"
+            ]
           },
           "defaultAccountName": {
             "type": "string",
@@ -51632,25 +53940,13 @@
             ],
             "type": "string"
           },
-          "accountSetupMode": {
-            "enum": [
-              "AUTO",
-              "EXISTING"
-            ],
-            "type": "string"
-          },
           "revenueCoaId": {
-            "type": "string",
-            "nullable": true
-          },
-          "expenseParentCoaId": {
             "type": "string"
           }
         },
         "required": [
-          "type",
           "defaultAccountName",
-          "accountSetupMode"
+          "revenueCoaId"
         ]
       },
       "SaveCollectionTypeResponseDto": {
@@ -51672,12 +53968,10 @@
         "type": "object",
         "properties": {
           "type": {
+            "type": "string",
             "enum": [
-              "EXPENSE",
-              "COLLECTION",
-              "FIXED_ASSET"
-            ],
-            "type": "string"
+              "COLLECTION"
+            ]
           },
           "defaultAccountName": {
             "type": "string",
@@ -51694,18 +53988,7 @@
             ],
             "type": "string"
           },
-          "accountSetupMode": {
-            "enum": [
-              "AUTO",
-              "EXISTING"
-            ],
-            "type": "string"
-          },
           "revenueCoaId": {
-            "type": "string",
-            "nullable": true
-          },
-          "expenseParentCoaId": {
             "type": "string"
           }
         }
@@ -51760,13 +54043,30 @@
             "type": "string"
           },
           "revenueCoaId": {
-            "type": "string"
+            "type": "string",
+            "nullable": true,
+            "description": "Revenue account of a SALES service."
           },
           "revenueAccountCode": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "revenueAccountTitle": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
+          },
+          "expenseCoaId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Expense account of a PURCHASES service."
+          },
+          "expenseAccountCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "expenseAccountTitle": {
+            "type": "string",
+            "nullable": true
           },
           "isGeneratedRevenueAccount": {
             "type": "boolean"
@@ -51797,6 +54097,9 @@
           "revenueCoaId",
           "revenueAccountCode",
           "revenueAccountTitle",
+          "expenseCoaId",
+          "expenseAccountCode",
+          "expenseAccountTitle",
           "isGeneratedRevenueAccount",
           "createdBy",
           "createdAt",
@@ -51930,10 +54233,21 @@
           },
           "revenueAccountCode": {
             "type": "string",
-            "description": "Revenue account credited when this service is invoiced."
+            "nullable": true,
+            "description": "Revenue account credited when this SALES service is invoiced."
           },
           "revenueAccountTitle": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
+          },
+          "expenseAccountCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "Expense account debited when this PURCHASES service is bought."
+          },
+          "expenseAccountTitle": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -51943,7 +54257,9 @@
           "serviceType",
           "status",
           "revenueAccountCode",
-          "revenueAccountTitle"
+          "revenueAccountTitle",
+          "expenseAccountCode",
+          "expenseAccountTitle"
         ]
       },
       "ServiceMaintenanceOptionsResponseDto": {
@@ -52028,40 +54344,6 @@
           "accounts"
         ]
       },
-      "ServiceMaintenanceNextAccountCodeResponseDto": {
-        "type": "object",
-        "properties": {
-          "accountCode": {
-            "type": "string"
-          },
-          "parentAccountId": {
-            "type": "string"
-          },
-          "parentAccountCode": {
-            "type": "string"
-          },
-          "parentAccountLevel": {
-            "enum": [
-              "MAJOR",
-              "SUB1",
-              "SUB2",
-              "SUB3",
-              "SPECIFIC"
-            ],
-            "type": "string"
-          },
-          "parentAccountTitle": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "accountCode",
-          "parentAccountId",
-          "parentAccountCode",
-          "parentAccountLevel",
-          "parentAccountTitle"
-        ]
-      },
       "ServiceMaintenanceContainerResponseDto": {
         "type": "object",
         "properties": {
@@ -52105,24 +54387,20 @@
           },
           "accountSetupMode": {
             "enum": [
-              "AUTO",
               "EXISTING"
             ],
             "type": "string"
           },
           "revenueCoaId": {
-            "type": "string",
-            "nullable": true
+            "type": "string"
           },
-          "expenseParentCoaId": {
-            "type": "string",
-            "nullable": true
+          "expenseCoaId": {
+            "type": "string"
           }
         },
         "required": [
           "serviceName",
-          "serviceType",
-          "accountSetupMode"
+          "serviceType"
         ]
       },
       "SaveServiceMaintenanceResponseDto": {
@@ -52168,18 +54446,15 @@
           },
           "accountSetupMode": {
             "enum": [
-              "AUTO",
               "EXISTING"
             ],
             "type": "string"
           },
           "revenueCoaId": {
-            "type": "string",
-            "nullable": true
+            "type": "string"
           },
-          "expenseParentCoaId": {
-            "type": "string",
-            "nullable": true
+          "expenseCoaId": {
+            "type": "string"
           }
         }
       },
@@ -52206,24 +54481,33 @@
           },
           "memoKind": {
             "enum": [
-              "Credit",
-              "Debit"
+              "CREDIT",
+              "DEBIT"
             ],
             "type": "string"
           },
-          "memoType": {
+          "name": {
             "type": "string"
           },
-          "purpose": {
+          "description": {
             "type": "string"
           },
-          "defaultAccount": {
-            "type": "string"
+          "defaultCoaId": {
+            "type": "string",
+            "nullable": true
+          },
+          "defaultCoaCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "defaultCoaTitle": {
+            "type": "string",
+            "nullable": true
           },
           "status": {
             "enum": [
-              "Active",
-              "Inactive"
+              "ACTIVE",
+              "INACTIVE"
             ],
             "type": "string"
           }
@@ -52231,9 +54515,11 @@
         "required": [
           "id",
           "memoKind",
-          "memoType",
-          "purpose",
-          "defaultAccount",
+          "name",
+          "description",
+          "defaultCoaId",
+          "defaultCoaCode",
+          "defaultCoaTitle",
           "status"
         ]
       },
@@ -52311,38 +54597,38 @@
         "properties": {
           "status": {
             "enum": [
-              "Active",
-              "Inactive"
+              "ACTIVE",
+              "INACTIVE"
             ],
             "type": "string"
           },
           "memoKind": {
             "enum": [
-              "Credit",
-              "Debit"
+              "CREDIT",
+              "DEBIT"
             ],
             "type": "string"
           },
-          "memoType": {
+          "name": {
             "type": "string",
-            "maxLength": 150
+            "maxLength": 250
           },
-          "purpose": {
+          "description": {
             "type": "string",
             "maxLength": 500
           },
-          "defaultAccount": {
+          "defaultCoaId": {
             "type": "string",
-            "maxLength": 250,
-            "description": "Default account title or suggested account alternatives."
+            "example": "12",
+            "description": "Chart of Accounts ID of the default account: an active posting account of the company."
           }
         },
         "required": [
           "status",
           "memoKind",
-          "memoType",
-          "purpose",
-          "defaultAccount"
+          "name",
+          "description",
+          "defaultCoaId"
         ]
       },
       "CreditDebitTypesStatusDto": {
@@ -52350,8 +54636,8 @@
         "properties": {
           "status": {
             "enum": [
-              "Active",
-              "Inactive"
+              "ACTIVE",
+              "INACTIVE"
             ],
             "type": "string"
           }
@@ -55431,8 +57717,8 @@
           "scope": {
             "type": "string",
             "enum": [
-              "branch",
-              "all"
+              "all",
+              "branch"
             ]
           },
           "branchUnitId": {
@@ -62690,11 +64976,10 @@
             "example": "1",
             "description": "Project ID"
           },
-          "creditMemoType": {
+          "creditDebitTypeId": {
             "type": "string",
-            "maxLength": 150,
-            "example": "Returns & Allowances",
-            "description": "Credit memo type"
+            "example": "3",
+            "description": "Credit & Debit Types ID of the memo type (Credit); its name is kept on the memo."
           },
           "currencyCode": {
             "type": "string",
@@ -62728,7 +65013,7 @@
           "documentDate",
           "partyCode",
           "partyName",
-          "creditMemoType",
+          "creditDebitTypeId",
           "currencyCode",
           "exchangeRate",
           "lines"
@@ -62787,11 +65072,10 @@
             "example": "1",
             "description": "Project ID"
           },
-          "creditMemoType": {
+          "creditDebitTypeId": {
             "type": "string",
-            "maxLength": 150,
-            "example": "Returns & Allowances",
-            "description": "Credit memo type"
+            "example": "3",
+            "description": "Credit & Debit Types ID of the memo type (Credit); its name is kept on the memo."
           },
           "currencyCode": {
             "type": "string",
@@ -63013,11 +65297,10 @@
             "example": "1",
             "description": "Project ID"
           },
-          "debitMemoType": {
+          "creditDebitTypeId": {
             "type": "string",
-            "maxLength": 150,
-            "example": "Price Adjustment",
-            "description": "Debit memo type"
+            "example": "3",
+            "description": "Credit & Debit Types ID of the memo type (Debit); its name is kept on the memo."
           },
           "currencyCode": {
             "type": "string",
@@ -63051,7 +65334,7 @@
           "documentDate",
           "partyCode",
           "partyName",
-          "debitMemoType",
+          "creditDebitTypeId",
           "currencyCode",
           "exchangeRate",
           "lines"
@@ -63110,11 +65393,10 @@
             "example": "1",
             "description": "Project ID"
           },
-          "debitMemoType": {
+          "creditDebitTypeId": {
             "type": "string",
-            "maxLength": 150,
-            "example": "Price Adjustment",
-            "description": "Debit memo type"
+            "example": "3",
+            "description": "Credit & Debit Types ID of the memo type (Debit); its name is kept on the memo."
           },
           "currencyCode": {
             "type": "string",
@@ -74045,6 +76327,12 @@
             "description": "Account Title",
             "example": "Office Supplies Expense"
           },
+          "generatedKind": {
+            "type": "string",
+            "nullable": true,
+            "description": "Kind of generated line (input-vat, ewt, credit, payment-credit); null for user rows",
+            "example": null
+          },
           "particulars": {
             "type": "string",
             "nullable": true,
@@ -75581,76 +77869,6 @@
           "status"
         ]
       },
-      "CashVoucherSettingsAccountDto": {
-        "type": "object",
-        "properties": {
-          "accountId": {
-            "type": "string"
-          },
-          "accountCode": {
-            "type": "string"
-          },
-          "accountTitle": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "accountId",
-          "accountCode",
-          "accountTitle"
-        ]
-      },
-      "CashVoucherSettingsResponseDto": {
-        "type": "object",
-        "properties": {
-          "defaultCashAccount": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/CashVoucherSettingsAccountDto"
-              }
-            ]
-          }
-        },
-        "required": [
-          "defaultCashAccount"
-        ]
-      },
-      "SaveCashVoucherSettingsDto": {
-        "type": "object",
-        "properties": {
-          "defaultCashAccountId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Active posting asset account credited by default on new Cash Vouchers; null clears it."
-          }
-        },
-        "required": [
-          "defaultCashAccountId"
-        ]
-      },
-      "SaveCashVoucherSettingsResponseDto": {
-        "type": "object",
-        "properties": {
-          "defaultCashAccount": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/CashVoucherSettingsAccountDto"
-              }
-            ]
-          },
-          "message": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "defaultCashAccount",
-          "message"
-        ]
-      },
       "CashAndCheckReleaseRecordDto": {
         "type": "object",
         "properties": {
@@ -75972,6 +78190,12 @@
             "type": "string",
             "description": "Account Title",
             "example": "Office Supplies Expense"
+          },
+          "generatedKind": {
+            "type": "string",
+            "nullable": true,
+            "description": "Kind of generated line (input-vat, ewt, credit, payment-credit); null for user rows",
+            "example": null
           },
           "particulars": {
             "type": "string",
@@ -79169,6 +81393,24 @@
             "type": "number",
             "description": "Remaining gross amount available to copy",
             "example": 2000
+          },
+          "fundAccountId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fund account ID, used when the PCR has no detail lines",
+            "example": "21"
+          },
+          "fundAccountCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fund account code",
+            "example": "1010104000"
+          },
+          "fundAccountTitle": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fund account title",
+            "example": "Petty Cash Fund"
           },
           "projectId": {
             "type": "string",

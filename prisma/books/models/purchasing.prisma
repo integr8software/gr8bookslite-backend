@@ -372,7 +372,7 @@ model AdvancesToSupplier {
   deletedAt           DateTime? @map("deleted_at")
 
   party                           Party?                      @relation(fields: [partyId], references: [id], onDelete: SetNull)
-  disbursementType                DefaultAccount?             @relation("AdvanceToSupplierDisbursementType", fields: [disbursementTypeId], references: [id], onDelete: SetNull)
+  disbursementType                DisbursementType?           @relation("AdvanceToSupplierDisbursementType", fields: [disbursementTypeId], references: [id], onDelete: SetNull)
   disbursementAccount             ChartAccount?               @relation("AdvanceToSupplierDisbursementAccount", fields: [disbursementAccountId], references: [id], onDelete: SetNull)
   responsibilityCenter            ResponsibilityCenter?       @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
   project                         ProjectMaintenance?         @relation("AdvanceToSupplierProject", fields: [projectId], references: [id], onDelete: SetNull)
@@ -427,6 +427,7 @@ model CreditMemo {
   partyNameSnapshot      String                @map("party_name_snapshot") @db.VarChar(255)
   rcCodeSnapshot         String?               @map("rc_code_snapshot") @db.VarChar(50)
   rcNameSnapshot         String?               @map("rc_name_snapshot") @db.VarChar(150)
+  creditDebitTypeId      BigInt                @map("credit_debit_type_id")
   creditMemoType         String                @map("credit_memo_type") @db.VarChar(150)
   currencyCode           String                @map("currency_code") @db.VarChar(10)
   exchangeRate           Decimal               @map("exchange_rate") @db.Decimal(18, 6)
@@ -448,6 +449,7 @@ model CreditMemo {
   party                  Party?                @relation(fields: [partyId], references: [id], onDelete: SetNull)
   responsibilityCenter   ResponsibilityCenter? @relation("CreditMemoResponsibilityCenter", fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
   project                ProjectMaintenance?   @relation("CreditMemoProject", fields: [projectId], references: [id], onDelete: SetNull)
+  creditDebitType        CreditDebitType       @relation(fields: [creditDebitTypeId], references: [id], onDelete: Restrict)
 
   @@unique([companyId, branchUnitId, transactionNo], map: "credit_memos_company_branch_transaction_no_key")
   @@index([companyId, branchUnitId, status], map: "credit_memos_company_branch_status_idx")
@@ -455,6 +457,7 @@ model CreditMemo {
   @@index([partyId], map: "credit_memos_party_id_idx")
   @@index([responsibilityCenterId], map: "credit_memos_rc_id_idx")
   @@index([projectId], map: "credit_memos_project_id_idx")
+  @@index([creditDebitTypeId], map: "credit_memos_credit_debit_type_id_idx")
   @@map("credit_memos")
 }
 
@@ -471,6 +474,7 @@ model DebitMemo {
   partyNameSnapshot      String                @map("party_name_snapshot") @db.VarChar(255)
   rcCodeSnapshot         String?               @map("rc_code_snapshot") @db.VarChar(50)
   rcNameSnapshot         String?               @map("rc_name_snapshot") @db.VarChar(150)
+  creditDebitTypeId      BigInt                @map("credit_debit_type_id")
   debitMemoType          String                @map("debit_memo_type") @db.VarChar(150)
   currencyCode           String                @map("currency_code") @db.VarChar(10)
   exchangeRate           Decimal               @map("exchange_rate") @db.Decimal(18, 6)
@@ -492,6 +496,7 @@ model DebitMemo {
   party                  Party?                @relation(fields: [partyId], references: [id], onDelete: SetNull)
   responsibilityCenter   ResponsibilityCenter? @relation("DebitMemoResponsibilityCenter", fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
   project                ProjectMaintenance?   @relation("DebitMemoProject", fields: [projectId], references: [id], onDelete: SetNull)
+  creditDebitType        CreditDebitType       @relation(fields: [creditDebitTypeId], references: [id], onDelete: Restrict)
 
   @@unique([companyId, branchUnitId, transactionNo], map: "debit_memos_company_branch_transaction_no_key")
   @@index([companyId, branchUnitId, status], map: "debit_memos_company_branch_status_idx")
@@ -499,6 +504,7 @@ model DebitMemo {
   @@index([partyId], map: "debit_memos_party_id_idx")
   @@index([responsibilityCenterId], map: "debit_memos_rc_id_idx")
   @@index([projectId], map: "debit_memos_project_id_idx")
+  @@index([creditDebitTypeId], map: "debit_memos_credit_debit_type_id_idx")
   @@map("debit_memos")
 }
 
@@ -654,13 +660,8 @@ enum DebitMemoStatus {
 }
 
 enum CreditDebitMemoKind {
-  Credit
-  Debit
-}
-
-enum CreditDebitMemoStatus {
-  Active
-  Inactive
+  CREDIT
+  DEBIT
 }
 
 enum PurchaseJournalStatus {

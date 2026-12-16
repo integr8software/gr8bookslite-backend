@@ -222,9 +222,11 @@ export class BankAccountsService {
         const createdBankAccountIds: bigint[] = [];
 
         for (const [index, bank] of dto.banks.entries()) {
-          const chartAccount = await this.support.findLinkableChartAccountOrThrow(companyId, bank, tx);
-          const accountName = resolveBankAccountName(bank);
           const requestedStatus = bank.status ?? ChartAccountStatus.ACTIVE;
+          const chartAccount = await this.support.findLinkableChartAccountOrThrow(companyId, bank, tx, {
+            allowInactive: requestedStatus === ChartAccountStatus.INACTIVE,
+          });
+          const accountName = resolveBankAccountName(bank);
           const bankAccount = await tx.bankAccount.create({
             data: {
               companyId,

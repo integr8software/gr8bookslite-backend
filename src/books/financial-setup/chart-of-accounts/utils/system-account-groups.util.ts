@@ -1,6 +1,8 @@
 import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
-import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, Prisma } from '#gr8neo/prisma/books';
+import { ChartAccount, ChartAccountStatus, DefaultAccountUsageType, Prisma } from '#gr8neo/prisma/books';
 import { BadRequestException } from '@nestjs/common';
+
+import { AccountRoleDefinition, getAccountRoleDefinition } from '../seed/chart-of-accounts-system-groups.seed';
 
 export const SystemAccountGroupTags = {
   cashInBank: 'Cash in Bank',
@@ -27,7 +29,6 @@ export const SystemAccountGroupTags = {
   partyVendorAdvanceAccount: 'Parties Default Vendor Advance Account',
   partyEmployeeAdvanceAccount: 'Parties Default Employee Advance Account',
   partyEmployeePayableAccount: 'Parties Default Employee Payable Account',
-  taxMaintenanceTaxesPayablesGroup: 'Tax Payables Group',
   taxMaintenanceInputTaxAccount: 'Tax Input Tax Account',
   taxMaintenanceOutputVatAccount: 'Tax Output VAT Account',
   taxMaintenanceDeferredVatAccount: 'Tax Deferred VAT Account',
@@ -38,106 +39,67 @@ export const SystemAccountGroupTags = {
 } as const;
 
 export const SystemAccountGroups = {
-  bankAccounts: {
-    cashInBankParent: {
-      accountGroupIncludes: SystemAccountGroupTags.cashInBank,
-      requiredLevel: ChartAccountLevel.SUB3,
-      accountType: ChartAccountType.ASSET,
-      accountNature: AccountNature.DEBIT,
-    },
-  },
-  defaultAccount: {
-    expenseParent: {
-      accountGroupIncludes: SystemAccountGroupTags.defaultAccountExpenseParent,
-      requiredLevel: ChartAccountLevel.SUB1,
-      accountType: ChartAccountType.EXPENSE,
-      accountNature: AccountNature.DEBIT,
-    },
-    revenueParent: {
-      accountGroupIncludes: SystemAccountGroupTags.defaultAccountRevenueParent,
-      requiredLevel: ChartAccountLevel.SUB1,
-      accountType: ChartAccountType.REVENUE,
-      accountNature: AccountNature.CREDIT,
-    },
-  },
-  services: {
-    serviceRevenueParent: {
-      accountGroupIncludes: SystemAccountGroupTags.servicesRevenueParent,
-      requiredLevel: ChartAccountLevel.SUB1,
-      accountType: ChartAccountType.REVENUE,
-      accountNature: AccountNature.CREDIT,
-    },
-  },
   discountManagement: {
-    salesDiscountParent: {
-      accountGroupIncludes: SystemAccountGroupTags.discountManagementSalesParent,
-      requiredLevel: ChartAccountLevel.SUB3,
-      accountType: ChartAccountType.REVENUE,
-      accountNature: AccountNature.DEBIT,
-    },
-    purchaseDiscountParent: {
-      accountGroupIncludes: SystemAccountGroupTags.discountManagementPurchaseParent,
-      requiredLevel: ChartAccountLevel.SUB3,
-      accountType: ChartAccountType.EXPENSE,
-      accountNature: AccountNature.CREDIT,
-    },
+    salesDiscountParent: getAccountRoleDefinition('DSM', 'SALES_DISCOUNT_PARENT'),
+    purchaseDiscountParent: getAccountRoleDefinition('DSM', 'PURCHASE_DISCOUNT_PARENT'),
   },
   itemCategory: {
-    inventoryParent: {
-      accountGroupIncludes: SystemAccountGroupTags.itemCategoryInventoryParent,
-      requiredLevel: ChartAccountLevel.SUB3,
-      accountType: ChartAccountType.ASSET,
-      accountNature: AccountNature.DEBIT,
-    },
-    salesParent: {
-      accountGroupIncludes: SystemAccountGroupTags.itemCategorySalesParent,
-      requiredLevel: ChartAccountLevel.SUB2,
-      accountType: ChartAccountType.REVENUE,
-      accountNature: AccountNature.CREDIT,
-    },
-    costOfSalesParent: {
-      accountGroupIncludes: SystemAccountGroupTags.itemCategoryCostOfSalesParent,
-      requiredLevel: ChartAccountLevel.SUB3,
-      accountType: ChartAccountType.EXPENSE,
-      accountNature: AccountNature.DEBIT,
-    },
-    expenseParent: {
-      accountGroupIncludes: SystemAccountGroupTags.itemCategoryExpenseParent,
-      requiredLevel: ChartAccountLevel.SUB1,
-      accountType: ChartAccountType.EXPENSE,
-      accountNature: AccountNature.DEBIT,
-    },
+    inventoryParent: getAccountRoleDefinition('IC', 'INVENTORY_PARENT'),
+    salesParent: getAccountRoleDefinition('IC', 'SALES_PARENT'),
+    costOfSalesParent: getAccountRoleDefinition('IC', 'COST_OF_SALES_PARENT'),
+    expenseParent: getAccountRoleDefinition('IC', 'EXPENSE_PARENT'),
   },
 } as const;
 
-type SystemAccountGroupDefinition = {
-  accountGroupIncludes: string;
-  requiredLevel: ChartAccountLevel;
-  accountType: ChartAccountType;
-  accountNature: AccountNature;
-};
-
 type PrismaClientLike = BooksSeedTransaction;
 
-export async function findSystemAccountGroupOrThrow(tx: PrismaClientLike, companyId: number, definition: SystemAccountGroupDefinition) {
-  const chartAccountFindManyArgs1 = {
+type RoleAccount = Pick<ChartAccount, 'status' | 'deletedAt' | 'accountType' | 'isPostingAccount'>;
+
+/** Why an account cannot fill a role, or null when it can. */
+export function getAccountRoleIssue(definition: AccountRoleDefinition, account: RoleAccount) {
+  if (account.status !== ChartAccountStatus.ACTIVE || account.deletedAt) {
+    return 'must be an active account';
+  }
+
+  if (definition.accountType && account.accountType !== definition.accountType) {
+    const type = definition.accountType.toLowerCase();
+    return `must be ${/^[aeiou]/.test(type) ? 'an' : 'a'} ${type} account`;
+  }
+
+  const needsPosting = definition.usageType === DefaultAccountUsageType.POSTING;
+
+  if (needsPosting && !account.isPostingAccount) {
+    return 'must be a posting account';
+  }
+
+  if (!needsPosting && account.isPostingAccount) {
+    return 'must be a group account (not a posting account)';
+  }
+
+  return null;
+}
+
+/** The company's mapped account for a role, or null when the role is unmapped or the account no longer fits. */
+export async function findMappedAccount(tx: PrismaClientLike, companyId: number, definition: AccountRoleDefinition) {
+  const mapping = await tx.companyAccountMapping.findUnique({
     where: {
-      companyId,
-      accountLevel: definition.requiredLevel,
-      accountType: definition.accountType,
-      accountNature: definition.accountNature,
-      status: ChartAccountStatus.ACTIVE,
-      deletedAt: null,
-      isPostingAccount: false,
+      companyId_moduleCode_accountRole: {
+        companyId,
+        moduleCode: definition.moduleCode,
+        accountRole: definition.accountRole,
+      },
     },
-    orderBy: [{ accountCode: 'asc' }],
-  } satisfies Prisma.ChartAccountFindManyArgs;
-  const findManyChartAccount1 = tx.chartAccount.findMany<typeof chartAccountFindManyArgs1>;
-  const candidates = await findManyChartAccount1(chartAccountFindManyArgs1);
-  const account = candidates.find((candidate) => accountGroupHasTag(candidate.accountGroup, definition.accountGroupIncludes));
+    select: { chartAccount: true },
+  });
+
+  return mapping && !getAccountRoleIssue(definition, mapping.chartAccount) ? mapping.chartAccount : null;
+}
+
+export async function findSystemAccountGroupOrThrow(tx: PrismaClientLike, companyId: number, definition: AccountRoleDefinition) {
+  const account = await findMappedAccount(tx, companyId, definition);
 
   if (!account) {
-    throw new BadRequestException(`Required system account group was not found: ${definition.accountGroupIncludes}.`);
+    throw new BadRequestException(`Set a valid ${definition.label} account in Default Accounts.`);
   }
 
   return account;

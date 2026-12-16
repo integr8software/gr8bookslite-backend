@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsEnum, IsInt, IsNotEmpty, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType } from '#gr8neo/prisma/books';
 import { normalizeOptionalQueryString } from '../../../../common/utils/dto-transform.util';
 
@@ -14,31 +14,44 @@ export class CreateChartAccountDto {
   @IsEnum(ChartAccountLevel)
   accountLevel!: ChartAccountLevel;
 
+  @ApiPropertyOptional({
+    maxLength: 20,
+    description: 'Used when Module Settings sets codes to CUSTOM, or allows overriding the suggested code. Ignored otherwise.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  accountCode?: string;
+
   @ApiProperty({ maxLength: 250 })
   @IsString()
   @MaxLength(250)
   accountTitle!: string;
 
-  @ApiPropertyOptional({ enum: ChartAccountType })
-  @IsOptional()
+  @ApiProperty({ enum: ChartAccountType })
   @IsEnum(ChartAccountType)
-  accountType?: ChartAccountType;
+  accountType!: ChartAccountType;
 
-  @ApiPropertyOptional({ enum: AccountNature })
-  @IsOptional()
+  @ApiProperty({ enum: AccountNature })
   @IsEnum(AccountNature)
-  accountNature?: AccountNature;
+  accountNature!: AccountNature;
+
+  @ApiPropertyOptional({ maxLength: 100, description: 'Sub Account 1 only: the Module Settings sub-group to number in. Not stored.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  subGroupName?: string;
 
   @ApiPropertyOptional({ oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }] })
   @IsOptional()
   @Transform(({ value }) => normalizeAccountGroupInput(value))
   accountGroup?: string | string[];
 
-  @ApiPropertyOptional({ maxLength: 250 })
-  @IsOptional()
+  @ApiProperty({ maxLength: 250 })
   @IsString()
+  @IsNotEmpty()
   @MaxLength(250)
-  statementSection?: string;
+  statementSection!: string;
 
   @ApiPropertyOptional({ maxLength: 250 })
   @IsOptional()

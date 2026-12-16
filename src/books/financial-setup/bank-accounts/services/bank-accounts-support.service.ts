@@ -51,7 +51,13 @@ export class BankAccountsSupportService {
     };
   }
 
-  async findLinkableChartAccountOrThrow(companyId: number, dto: { coaId?: string; accountCode?: string }, tx: BankAccountsPrismaClient = this.prisma) {
+  /** allowInactive: an imported inactive bank may keep its inactive chart account (records brought over from another system). */
+  async findLinkableChartAccountOrThrow(
+    companyId: number,
+    dto: { coaId?: string; accountCode?: string },
+    tx: BankAccountsPrismaClient = this.prisma,
+    options: { allowInactive?: boolean } = {},
+  ) {
     const accountCode = dto.accountCode?.trim();
 
     if (!dto.coaId && !accountCode) {
@@ -63,12 +69,13 @@ export class BankAccountsSupportService {
         companyId,
         ...(dto.coaId ? { id: parsePositiveBigIntId(dto.coaId) } : { accountCode }),
         isPostingAccount: true,
-        status: ChartAccountStatus.ACTIVE,
+        ...(options.allowInactive ? {} : { status: ChartAccountStatus.ACTIVE }),
         deletedAt: null,
       },
     });
 
     if (!chartAccount) {
+      if (options.allowInactive) throw new BadRequestException(`No posting account has account code ${accountCode ?? dto.coaId}.`);
       throw new BadRequestException(dto.coaId ? 'Select an active posting account.' : `No active posting account has account code ${accountCode}.`);
     }
 
