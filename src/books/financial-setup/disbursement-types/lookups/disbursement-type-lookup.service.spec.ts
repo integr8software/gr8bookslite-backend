@@ -1,7 +1,6 @@
 import { booksPersistence } from '../../../../../test/helpers/books-persistence';
-import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, DefaultAccountTemplateType } from '#gr8neo/prisma/books';
+import { AccountNature, ChartAccountStatus, ChartAccountType } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../../common/enums/app-role.enum';
-import { SystemAccountGroupTags } from '../../chart-of-accounts/utils/system-account-groups.util';
 import { DisbursementTypeLookupService } from './disbursement-type-lookup.service';
 
 describe('DisbursementTypeLookupService', () => {
@@ -9,10 +8,10 @@ describe('DisbursementTypeLookupService', () => {
 
   it('returns expense options with backend-owned chart account details', async () => {
     const prisma = createPrismaMock();
-    prisma.defaultAccount.findMany.mockResolvedValue([
+    prisma.disbursementType.findMany.mockResolvedValue([
       {
         id: 9n,
-        type: DefaultAccountTemplateType.EXPENSE,
+        type: 'EXPENSE' as const,
         name: 'Office Supplies',
         description: 'Default office expense',
         status: ChartAccountStatus.ACTIVE,
@@ -23,18 +22,15 @@ describe('DisbursementTypeLookupService', () => {
           accountType: ChartAccountType.EXPENSE,
           accountNature: AccountNature.DEBIT,
         },
-        revenueCoa: null,
       },
     ]);
 
     const result = await new DisbursementTypeLookupService(...booksPersistence(prisma)).findExpenseOptionsForCompanyUser(user, { search: ' office ' });
 
-    expect(prisma.defaultAccount.findMany).toHaveBeenCalledWith(
+    expect(prisma.disbursementType.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
           companyId: 11,
-          deletedAt: null,
-          type: DefaultAccountTemplateType.EXPENSE,
           status: ChartAccountStatus.ACTIVE,
           OR: expect.arrayContaining([{ name: { contains: 'office', mode: 'insensitive' } }]),
         }),
@@ -43,7 +39,7 @@ describe('DisbursementTypeLookupService', () => {
     expect(result.options).toEqual([
       {
         id: '9',
-        type: DefaultAccountTemplateType.EXPENSE,
+        type: 'EXPENSE' as const,
         defaultAccountName: 'Office Supplies',
         description: 'Default office expense',
         status: ChartAccountStatus.ACTIVE,
@@ -55,51 +51,18 @@ describe('DisbursementTypeLookupService', () => {
       },
     ]);
   });
-
-  it('returns expense parent options scoped under the configured system parent', async () => {
-    const prisma = createPrismaMock();
-    prisma.chartAccount.findMany
-      .mockResolvedValueOnce([
-        {
-          id: 50n,
-          accountCode: '5100000000',
-          accountGroup: [SystemAccountGroupTags.defaultAccountExpenseParent],
-        },
-      ])
-      .mockResolvedValueOnce([
-        {
-          id: 88n,
-          accountCode: '5110000000',
-          accountTitle: 'Office',
-          accountLevel: ChartAccountLevel.SUB1,
-          parentAccountId: 50n,
-        },
-      ]);
-
-    const result = await new DisbursementTypeLookupService(...booksPersistence(prisma)).findExpenseParentOptionsForCompanyUser(user, {
-      moduleCode: 'DTM',
-      label: 'disbursement types',
-    });
-
-    expect(result.options).toEqual([
-      {
-        id: '88',
-        accountCode: '5110000000',
-        accountTitle: 'Office',
-        accountLevel: ChartAccountLevel.SUB1,
-        parentAccountId: '50',
-      },
-    ]);
-  });
 });
 
 function createPrismaMock() {
   return {
-    defaultAccount: {
+    disbursementType: {
       findMany: jest.fn(),
     },
     chartAccount: {
       findMany: jest.fn(),
+    },
+    companyAccountMapping: {
+      findUnique: jest.fn(),
     },
   };
 }

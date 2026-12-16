@@ -32,7 +32,11 @@ import {
   seedCompanyUnitOfMeasurementDefaults,
 } from '../../src/books/item-management/unit-of-measurement/seed/unit-of-measurement.seed';
 import type { CompanyBootstrapBackup, CompanyBootstrapHandler, CompanyBootstrapInspection } from './company-bootstrap.types';
-import { CreditDebitTypesDefaults, seedCompanyCreditDebitTypesDefaults } from '../../src/books/financial-setup/credit-debit-types/seed/credit-debit-types.seed';
+import {
+  CreditDebitTypesDefaults,
+  creditDebitTypeNameKey,
+  seedCompanyCreditDebitTypesDefaults,
+} from '../../src/books/financial-setup/credit-debit-types/seed/credit-debit-types.seed';
 import { applyDefaultRoleToCompany } from '../../src/core/master/default-roles/seed/master-default-roles.seed';
 
 const UsableSubscriptionStatuses = EntitlementService.usableCompanySubscriptionStatuses();
@@ -116,7 +120,8 @@ async function backupCounts(key: string, companyId: number, tx: BootstrapTransac
 
   const [
     chartAccounts,
-    defaultAccounts,
+    disbursementTypes,
+    collectionTypes,
     terms,
     itemVariations,
     itemCategories,
@@ -130,7 +135,8 @@ async function backupCounts(key: string, companyId: number, tx: BootstrapTransac
     formSignatorySetups,
   ] = await Promise.all([
     countForBackup('chart_accounts', tx.chartAccount.count({ where: { companyId } })),
-    countForBackup('default_accounts', tx.defaultAccount.count({ where: { companyId } })),
+    countForBackup('disbursement_types', tx.disbursementType.count({ where: { companyId } })),
+    countForBackup('collection_types', tx.collectionType.count({ where: { companyId } })),
     countForBackup('terms', tx.term.count({ where: { companyId } })),
     countForBackup('item_attributes', tx.itemAttribute.count({ where: { companyId } })),
     countForBackup('item_categories', tx.itemCategory.count({ where: { companyId } })),
@@ -153,7 +159,8 @@ async function backupCounts(key: string, companyId: number, tx: BootstrapTransac
     key,
     data: {
       chartAccounts,
-      defaultAccounts,
+      disbursementTypes,
+      collectionTypes,
       terms,
       itemVariations,
       itemCategories,
@@ -452,10 +459,9 @@ export const CompanyBootstrapHandlers: CompanyBootstrapHandler[] = [
     key: 'disbursement-types',
     label: 'Disbursement Types defaults bootstrap',
     async inspect(companyId, tx) {
-      const existingDisbursementTypes = await tx.defaultAccount.findMany({
+      const existingDisbursementTypes = await tx.disbursementType.findMany({
         where: {
           companyId,
-          type: 'EXPENSE',
           name: {
             in: StandardDisbursementTypeTemplates.map((template) => template.name),
           },
@@ -484,10 +490,9 @@ export const CompanyBootstrapHandlers: CompanyBootstrapHandler[] = [
     key: 'collection-types',
     label: 'Collection Types defaults bootstrap',
     async inspect(companyId, tx) {
-      const existingCollectionTypes = await tx.defaultAccount.findMany({
+      const existingCollectionTypes = await tx.collectionType.findMany({
         where: {
           companyId,
-          type: 'COLLECTION',
           name: {
             in: StandardCollectionTypeTemplates.map((template) => template.name),
           },
@@ -538,7 +543,8 @@ export const CompanyBootstrapHandlers: CompanyBootstrapHandler[] = [
       const servicesWithWrongAccount = existingServices.filter((service) => {
         const seedRecord = ServicesSeedRecords.find((record) => record.serviceName === service.serviceName);
 
-        return seedRecord && service.revenueCoa.accountCode !== seedRecord.revenueAccountCode;
+        // A seeded service without a revenue account is a wrong link too; it is repaired like one.
+        return seedRecord && service.revenueCoa?.accountCode !== seedRecord.revenueAccountCode;
       });
 
       return missingServices.length === 0 && servicesWithWrongAccount.length === 0
@@ -569,19 +575,17 @@ export const CompanyBootstrapHandlers: CompanyBootstrapHandler[] = [
     key: 'credit-debit-types',
     label: 'Credit & Debit Types defaults bootstrap',
     async inspect(companyId, tx) {
-      const records = await tx.creditDebitMaintenance.findMany({ where: { companyId }, select: { seedKey: true, memoKind: true, normalizedName: true } });
-      const missingDefaults = CreditDebitTypesDefaults.filter(
-        (row) =>
-          !records.some((record) => record.seedKey === row.seedKey || (record.memoKind === row.memoKind && record.normalizedName === row.normalizedName)),
-      );
+      const records = await tx.creditDebitType.findMany({ where: { companyId }, select: { memoKind: true, name: true } });
+      const existingKeys = new Set(records.map(creditDebitTypeNameKey));
+      const missingDefaults = CreditDebitTypesDefaults.filter((row) => !existingKeys.has(creditDebitTypeNameKey(row)));
       return missingDefaults.length === 0
         ? ok('Credit and debit memo defaults exist.', { count: records.length })
         : missing('Credit and debit memo defaults are incomplete.', [`Seed ${missingDefaults.length} missing memo types.`], {
-            missingNames: missingDefaults.map((row) => row.memoType),
+            missingNames: missingDefaults.map((row) => row.name),
           });
     },
     async backup(companyId, tx) {
-      return { key: 'credit-debit-types', data: { count: await tx.creditDebitMaintenance.count({ where: { companyId } }) } };
+      return { key: 'credit-debit-types', data: { count: await tx.creditDebitType.count({ where: { companyId } }) } };
     },
     async apply(companyId, tx) {
       await seedCompanyCreditDebitTypesDefaults(tx, companyId);

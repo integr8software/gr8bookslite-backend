@@ -1,7 +1,7 @@
 import { Transform } from 'class-transformer';
 import { IsEnum, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { ChartAccountStatus, DefaultAccountTemplateType, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
+import { ChartAccountStatus } from '#gr8neo/prisma/books';
 import { toOptionalInt } from '../../../../common/utils/dto-transform.util';
 
 const DisbursementTypeSortFields = ['name', 'description', 'type', 'status', 'createdAt', 'updatedAt'] as const;
@@ -14,20 +14,15 @@ export class GetDisbursementTypeDto {
   @MaxLength(120)
   search?: string;
 
-  @ApiPropertyOptional({ description: 'Default account type filter', enum: DefaultAccountTemplateType, example: DefaultAccountTemplateType.EXPENSE })
+  @ApiPropertyOptional({ description: 'Default account type filter (always EXPENSE)', enum: ['EXPENSE'], example: 'EXPENSE' })
   @IsOptional()
-  @IsEnum(DefaultAccountTemplateType)
-  type?: DefaultAccountTemplateType;
+  @IsIn(['EXPENSE'], { message: 'Disbursement type must be Expense.' })
+  type?: 'EXPENSE';
 
   @ApiPropertyOptional({ description: 'Disbursement type status filter', enum: ChartAccountStatus, example: ChartAccountStatus.ACTIVE })
   @IsOptional()
   @IsEnum(ChartAccountStatus)
   status?: ChartAccountStatus;
-
-  @ApiPropertyOptional({ description: 'Account setup mode filter', enum: ServiceAccountSetupMode, example: ServiceAccountSetupMode.AUTO })
-  @IsOptional()
-  @IsEnum(ServiceAccountSetupMode)
-  accountSetupMode?: ServiceAccountSetupMode;
 
   @ApiPropertyOptional({ description: 'Page number', minimum: 1, default: 1, example: 1 })
   @IsOptional()

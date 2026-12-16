@@ -1,104 +1,45 @@
 import { BadRequestException } from '@nestjs/common';
-import { ChartAccountLevel, ChartAccountType, ServiceMaintenanceType } from '#gr8neo/prisma/books';
-import {
-  buildServiceRevenueAccountGroupTags,
-  findSelectableServiceAccountOrThrow,
-  findSelectableServiceRevenueAccountOrThrow,
-  findServiceRevenueParentOrThrow,
-  generateNextServiceRevenueAccountCode,
-  ServiceRevenueAccountGroupTag,
-} from './service-maintenance-account.util';
-import { SystemAccountGroupTags } from '../../chart-of-accounts/utils/system-account-groups.util';
+import { ChartAccountType, ServiceMaintenanceType } from '#gr8neo/prisma/books';
+import { findSelectableServiceAccountOrThrow } from './service-maintenance-account.util';
 
 describe('service-maintenance-account.util', () => {
-  function createMockTx() {
-    return {
-      chartAccount: {
-        findFirst: jest.fn(),
-        findMany: jest.fn(),
-      },
-    };
+  function createMockTx(account: unknown) {
+    return { chartAccount: { findFirst: jest.fn().mockResolvedValue(account) } };
   }
-
-  describe('findServiceRevenueParentOrThrow', () => {
-    it('finds the service revenue parent system account group', async () => {
-      const tx = createMockTx();
-      const parentGroup = {
-        id: 10n,
-        accountCode: '4010100000',
-        accountGroup: [SystemAccountGroupTags.servicesRevenueParent],
-      };
-      tx.chartAccount.findMany.mockResolvedValue([parentGroup]);
-
-      const result = await findServiceRevenueParentOrThrow(1, tx as never);
-      expect(result).toBe(parentGroup);
-    });
-  });
-
-  describe('generateNextServiceRevenueAccountCode', () => {
-    it('generates the next account code based on sibling codes', async () => {
-      const tx = createMockTx();
-      tx.chartAccount.findMany.mockResolvedValue([{ accountCode: '4010101001' }, { accountCode: '4010101002' }]);
-
-      const code = await generateNextServiceRevenueAccountCode(1, 10n, '4010101000', tx as never);
-      expect(code).toBe('4010101003');
-      expect(tx.chartAccount.findMany).toHaveBeenCalledWith({
-        where: {
-          companyId: 1,
-          parentAccountId: 10n,
-          accountLevel: ChartAccountLevel.SPECIFIC,
-        },
-        select: { accountCode: true },
-        orderBy: { accountCode: 'asc' },
-      });
-    });
-  });
 
   describe('findSelectableServiceAccountOrThrow', () => {
     it('throws BadRequestException if the account is not found or not active/posting', async () => {
-      const tx = createMockTx();
-      tx.chartAccount.findFirst.mockResolvedValue(null);
-
-      await expect(findSelectableServiceAccountOrThrow(1, '55', ServiceMaintenanceType.SALES, tx as never)).rejects.toThrow(
+      await expect(findSelectableServiceAccountOrThrow(1, '55', ServiceMaintenanceType.SALES, createMockTx(null) as never)).rejects.toThrow(
         new BadRequestException('Selected account must be an active posting account.'),
       );
     });
 
-    it('returns account when active posting account is found', async () => {
-      const tx = createMockTx();
-      const account = {
-        id: 55n,
-        accountType: ChartAccountType.EXPENSE,
-        accountGroup: [],
-      };
-      tx.chartAccount.findFirst.mockResolvedValue(account);
+    it('returns an expense account for a purchase service', async () => {
+      const account = { id: 55n, accountType: ChartAccountType.EXPENSE };
 
-      const result = await findSelectableServiceAccountOrThrow(1, '55', ServiceMaintenanceType.PURCHASES, tx as never);
-      expect(result).toBe(account);
+      await expect(findSelectableServiceAccountOrThrow(1, '55', ServiceMaintenanceType.PURCHASES, createMockTx(account) as never)).resolves.toBe(account);
     });
-  });
 
-  describe('findSelectableServiceRevenueAccountOrThrow', () => {
-    it('delegates to findSelectableServiceAccountOrThrow with SALES serviceType', async () => {
-      const tx = createMockTx();
-      const revenueAccount = {
-        id: 55n,
-        accountType: ChartAccountType.REVENUE,
-        accountGroup: [SystemAccountGroupTags.serviceRevenues],
-      };
-      tx.chartAccount.findFirst.mockResolvedValue(revenueAccount);
+    it('returns a revenue account for a sales service', async () => {
+      const account = { id: 55n, accountType: ChartAccountType.REVENUE };
 
-      const result = await findSelectableServiceRevenueAccountOrThrow(1, '55', tx as never);
-      expect(result).toBe(revenueAccount);
+      await expect(findSelectableServiceAccountOrThrow(1, '55', ServiceMaintenanceType.SALES, createMockTx(account) as never)).resolves.toBe(account);
     });
-  });
 
-  describe('buildServiceRevenueAccountGroupTags', () => {
-    it('merges revenue and serviceRevenues tags', () => {
-      const tags = buildServiceRevenueAccountGroupTags();
-      expect(tags).toContain(SystemAccountGroupTags.revenue);
-      expect(tags).toContain(SystemAccountGroupTags.serviceRevenues);
-      expect(ServiceRevenueAccountGroupTag).toBe(SystemAccountGroupTags.serviceRevenues);
+    it('rejects a non-expense account for a purchase service', async () => {
+      const account = { id: 55n, accountType: ChartAccountType.REVENUE };
+
+      await expect(findSelectableServiceAccountOrThrow(1, '55', ServiceMaintenanceType.PURCHASES, createMockTx(account) as never)).rejects.toThrow(
+        new BadRequestException('Selected account for purchase of service must be an active posting expense account.'),
+      );
+    });
+
+    it('rejects a non-revenue account for a sales service', async () => {
+      const account = { id: 55n, accountType: ChartAccountType.EXPENSE };
+
+      await expect(findSelectableServiceAccountOrThrow(1, '55', ServiceMaintenanceType.SALES, createMockTx(account) as never)).rejects.toThrow(
+        new BadRequestException('Selected account for sale of service must be an active posting revenue account.'),
+      );
     });
   });
 });

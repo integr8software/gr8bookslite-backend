@@ -75,6 +75,7 @@ describe('mapDisbursementVoucher', () => {
           accountId: null,
           accountCodeSnapshot: null,
           accountTitleSnapshot: 'Cash on Hand',
+          generatedKind: 'credit',
           particulars: null,
           remarks: null,
           debit: 0,

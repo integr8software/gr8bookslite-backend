@@ -99,6 +99,7 @@ export class ChartOfAccountsLookupService {
         accountTitle: true,
         accountType: true,
         accountNature: true,
+        isPostingAccount: true,
         status: true,
       },
       orderBy: [{ accountCode: 'asc' }, { accountTitle: 'asc' }, { id: 'asc' }],
@@ -110,6 +111,7 @@ export class ChartOfAccountsLookupService {
       accountTitle: account.accountTitle,
       accountType: account.accountType,
       accountNature: account.accountNature,
+      isPostingAccount: account.isPostingAccount,
       status: account.status,
     }));
   }

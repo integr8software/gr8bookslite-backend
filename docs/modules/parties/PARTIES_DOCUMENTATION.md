@@ -19,7 +19,7 @@ What a `Party` row stores:
 - **Identity:** `partyCodeNo` (80), `classification` (`INDIVIDUAL` / `NON_INDIVIDUAL`), `partyTypes` (`PartyType[]`: `VENDOR`, `CUSTOMER`, `EMPLOYEE`, `MEMBER`), `status` (`ACTIVE` / `INACTIVE`) and `partyEntityTypeId`.
 - **Names:** `partyName` and `tradeName` for non-individuals. `firstName`, `middleName`, `lastName`, `suffixName` and `honorific` for individuals.
 - **Personal fields:** `gender`, `civilStatus`, `nationality` and `memberRegistrationDate`.
-- **Accounting:** `defaultReceivableAccountId`, `customerAdvanceAccountId`, `defaultPayableAccountId` and `vendorAdvanceAccountId`, each a link to `ChartAccount` (`Restrict`). `employeePayableDisbursementTypeId` is a link to a Disbursement Type (`DefaultAccount`, `Restrict`), not to a chart account. `purchaseType` is JSONB holding `Goods`, `Services` or `Assets`. `cashAdvanceLimit` is Decimal 18,2.
+- **Accounting:** `defaultReceivableAccountId`, `customerAdvanceAccountId`, `defaultPayableAccountId` and `vendorAdvanceAccountId`, each a link to `ChartAccount` (`Restrict`). `employeePayableDisbursementTypeId` is a link to a Disbursement Type (`DisbursementType`, `Restrict`), not to a chart account. `purchaseType` is JSONB holding `Goods`, `Services` or `Assets`. `cashAdvanceLimit` is Decimal 18,2.
 - **Defaults:** `termId`, `defaultResponsibilityCenterId`, `defaultPaymentTypeId` and `defaultBankAccountId` (each `SetNull`), plus free-text `defaultBank` and `defaultBankAccountNo`.
 - **Tax:** `tin` (20), `atcCode`, `defaultTaxTreatment` (`Gross Up`, `Inclusive` or `None`) and seven tax-default source keys:
   - purchase: Input VAT, EWT, FWT and WVAT;
@@ -81,7 +81,7 @@ There is no delete route.
   - `nationality` becomes `Filipino` for an Employee or Member that sends none.
   - `memberRegistrationDate` becomes today for a Member that sends none.
   - `defaultTaxTreatment` becomes `Inclusive` for a Vendor and `None` otherwise.
-  - Import always saves parties as `ACTIVE`.
+  - Import saves each party with its `status` (decision 2026-12-14: client records brought from another system keep their status); blank means `ACTIVE`. The import template has a Status column.
 - **Employee:** a Default Employee Payable Account is required (`Default Employee Payable Account is required.`). Its value is an **active Disbursement Type** whose expense account is an active posting account of the company (`Select an active Disbursement Type from this company.`).
 - **Accounting accounts:** each one sent must be an active posting account of the company (`Select active posting accounts from this company.`). Nothing else is checked on the server; see Known gaps.
 - **Tax defaults:** each source key must name a tax with the right transaction type and tax type (`Select a valid <label> tax.`).

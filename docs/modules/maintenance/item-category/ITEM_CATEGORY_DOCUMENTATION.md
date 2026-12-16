@@ -94,6 +94,10 @@ Update applies the same validation while protecting categories that are already 
 - Required accounts depend on category behaviors.
 - Used categories may have restricted changes.
 
+### Accounting Setup accounts (user decision 2026-12-16)
+
+Accounting Setup Finish (`AccountingSetupService.saveItemCategoryBranch`) accepts, per top-level category, optional `inventoryAccountId`, `salesAccountId`, `costOfSalesAccountId` and `expenseAccountId`. `findPickedItemCategoryAccounts` checks each one: the company's, active, posting, and of the role group's account type; otherwise the row fails with 400. Picked accounts override the ones found by title, and only roles still without an account need `approveNewAccounts` before new accounts are created.
+
 ## Permissions And Security
 
 All routes require authenticated access. Company scope and accounting validation are enforced in the service.

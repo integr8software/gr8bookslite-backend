@@ -1,0 +1,125 @@
+import { ChartAccountLevel, ChartAccountStatus, type ChartAccount } from '#gr8neo/prisma/books';
+import { StandardDefaultAccountMappings } from '../../financial-setup/chart-of-accounts/seed/chart-of-accounts-system-groups.seed';
+import { getAllowedChildLevels, nextSiblingCode } from '../../financial-setup/chart-of-accounts/utils/chart-account-code.util';
+import { getAccountRoleIssue } from '../../financial-setup/chart-of-accounts/utils/system-account-groups.util';
+
+export type NewAccountChartAccount = Pick<
+  ChartAccount,
+  'id' | 'parentAccountId' | 'accountCode' | 'accountTitle' | 'accountLevel' | 'accountType' | 'isPostingAccount' | 'status' | 'deletedAt'
+>;
+
+/** A new account to create for an empty Default Accounts role, or an existing account that already has the suggested title. */
+export type NewAccountSuggestion =
+  | {
+      role: string;
+      parentId: string;
+      parentCode: string;
+      parentTitle: string;
+      accountCode: string;
+      accountTitle: string;
+      accountType: string;
+      accountLevel: ChartAccountLevel;
+      isPostingAccount: boolean;
+    }
+  | { role: string; existingAccountId: string; accountCode: string; accountTitle: string };
+
+export type NewAccountAiAnswer = { accounts?: Array<{ role?: unknown; existingAccountId?: unknown; parentId?: unknown; accountTitle?: unknown }> };
+
+export const NewAccountAiPrompt = `You add missing accounts to a company's own Chart of Accounts during accounting setup.
+You receive "roles" (key, label, description, accountType, postingAccount) that are still empty, "groups" (id, code, title, level, type):
+the group accounts, and "postings" (id, code, title, type): the posting accounts.
+Return JSON only: {"accounts":[{"role":"<role key>","existingAccountId":"<an id>"} or {"role":"<role key>","parentId":"<a groups id>","accountTitle":"<title>"}]}
+Rules: first look for an existing account that already is the role, by meaning even when the wording differs (for example
+"VAT Input Tax" is Input VAT, "Accounts Payables" is the Accounts Payable group, "Advances to Suppliers" is Vendor Advances): a group
+from "groups" for a group role (postingAccount false), a posting account from "postings" for a posting role. Answer its existingAccountId.
+Only when none exists, add an account: pick the group whose title fits it best and whose type equals the role accountType (any type when null), for example
+Tax Credit or Prepaid Taxes for Creditable Withholding VAT, Taxes Payable for Final Withholding Tax Payable, Revenues for a sales discount
+group. The title is a short account title in the chart's own style, for example "Creditable Withholding VAT" or "Sales Discounts".
+Use only group ids from the input. Skip a role when no group fits.`;
+
+/** The roles not yet set, as sent to AI. */
+export function newAccountRolePrompts(roleKeys: readonly string[]) {
+  return StandardDefaultAccountMappings.filter((role) => roleKeys.includes(`${role.moduleCode}:${role.accountRole}`)).map((role) => ({
+    key: `${role.moduleCode}:${role.accountRole}`,
+    label: role.label,
+    description: role.description,
+    accountType: role.accountType,
+    postingAccount: role.usageType === 'POSTING',
+  }));
+}
+
+const normalize = (title: string) => title.trim().toLowerCase().replace(/\s+/g, ' ');
+
+/**
+ * Checks AI's answer against the chart (decision 2026-12-16): the parent is an active group of the role's type that can hold the new
+ * level; the title is new in the whole chart, else the existing account is offered when it fits the role; each code is unique.
+ */
+export function buildNewAccountSuggestions(
+  roleKeys: readonly string[],
+  accounts: readonly NewAccountChartAccount[],
+  answer: NewAccountAiAnswer,
+): NewAccountSuggestion[] {
+  const roles = new Map(StandardDefaultAccountMappings.map((role) => [`${role.moduleCode}:${role.accountRole}`, role]));
+  const byId = new Map(accounts.map((account) => [account.id.toString(), account]));
+  const byTitle = new Map(accounts.map((account) => [normalize(account.accountTitle), account]));
+  const taken = new Set(accounts.map((account) => account.accountCode));
+  const usedTitles = new Set<string>();
+  const done = new Set<string>();
+  const suggestions: NewAccountSuggestion[] = [];
+
+  for (const item of answer.accounts ?? []) {
+    const key = typeof item.role === 'string' ? item.role : '';
+    const role = roles.get(key);
+    if (!role || !roleKeys.includes(key) || done.has(key)) continue;
+    // AI found an account that already is the role: it is offered when it fits (active, type, posting or group).
+    const picked = typeof item.existingAccountId === 'string' ? byId.get(item.existingAccountId) : undefined;
+    if (picked) {
+      if (!getAccountRoleIssue(role, picked)) {
+        suggestions.push({ role: key, existingAccountId: picked.id.toString(), accountCode: picked.accountCode, accountTitle: picked.accountTitle });
+        done.add(key);
+      }
+      continue;
+    }
+    const title = typeof item.accountTitle === 'string' ? item.accountTitle.trim().slice(0, 250) : '';
+    if (!title || usedTitles.has(normalize(title))) continue;
+    const posting = role.usageType === 'POSTING';
+
+    const existing = byTitle.get(normalize(title));
+    if (existing) {
+      // A title is never used twice; an account that already has it is offered when it fits the role.
+      if (!getAccountRoleIssue(role, existing)) {
+        suggestions.push({ role: key, existingAccountId: existing.id.toString(), accountCode: existing.accountCode, accountTitle: existing.accountTitle });
+        done.add(key);
+      }
+      continue;
+    }
+
+    const parent = typeof item.parentId === 'string' ? byId.get(item.parentId) : undefined;
+    if (!parent?.accountType || parent.isPostingAccount || parent.status !== ChartAccountStatus.ACTIVE || parent.deletedAt) continue;
+    if (role.accountType && parent.accountType !== role.accountType) continue;
+    const allowed = getAllowedChildLevels(parent.accountLevel);
+    const accountLevel = posting ? ChartAccountLevel.SPECIFIC : allowed.find((level) => level !== ChartAccountLevel.SPECIFIC);
+    if (!accountLevel || !allowed.includes(accountLevel)) continue;
+    const candidate = { status: ChartAccountStatus.ACTIVE, deletedAt: null, accountType: parent.accountType, isPostingAccount: posting };
+    if (getAccountRoleIssue(role, candidate)) continue;
+
+    const siblings = accounts.filter((account) => account.parentAccountId === parent.id).map((account) => account.accountCode);
+    const accountCode = nextSiblingCode(parent.accountCode, siblings, taken);
+    taken.add(accountCode);
+    usedTitles.add(normalize(title));
+    done.add(key);
+    suggestions.push({
+      role: key,
+      parentId: parent.id.toString(),
+      parentCode: parent.accountCode,
+      parentTitle: parent.accountTitle,
+      accountCode,
+      accountTitle: title,
+      accountType: parent.accountType,
+      accountLevel,
+      isPostingAccount: posting,
+    });
+  }
+
+  return suggestions;
+}

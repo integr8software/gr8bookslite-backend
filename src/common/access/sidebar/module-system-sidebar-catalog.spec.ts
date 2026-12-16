@@ -70,13 +70,13 @@ describe('module system sidebar catalog', () => {
     expect(getLinkCodes(TradingInventoryReportLinks)).toContain('IREP');
   });
 
-  it('matches the phase 2 accounting-only module list (78 modules, no inventory modules)', () => {
+  it('matches the phase 2 accounting-only module list plus Default Accounts (79 modules, no inventory modules)', () => {
     const codes = collectModuleCodes(AccountingSidebarTemplate);
 
-    expect(codes).toHaveLength(78);
+    expect(codes).toHaveLength(79);
     expect(codes).toEqual(expect.arrayContaining(['PM', 'PJM', 'I', 'UOM', 'SI', 'SOA', 'PR', 'PO', 'PJ']));
     for (const code of InventoryOnlyModuleCodes) expect(codes).not.toContain(code);
-    expect(collectModuleCodes(AccountingAndInventorySidebarTemplate)).toHaveLength(100);
+    expect(collectModuleCodes(AccountingAndInventorySidebarTemplate)).toHaveLength(101);
   });
 
   it('seeds accounting default roles only against Accounting modules', () => {

@@ -5,8 +5,6 @@ import { PermissionAction } from '../../../../common/enums/permission-action.enu
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
 import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 import { GetServiceMaintenanceListQueryDto } from '../dto/get-service-maintenance-list-query.dto';
-import { accountGroupHasTag } from '../../chart-of-accounts/utils/system-account-groups.util';
-import { ServiceRevenueAccountGroupTag } from '../utils/service-maintenance-account.util';
 
 import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
 import { ensureModuleAction } from '../../../../common/utils/module-permissions.util';
@@ -62,6 +60,7 @@ export class ServicesLookupService {
         serviceType: true,
         status: true,
         revenueCoa: { select: { accountCode: true, accountTitle: true } },
+        expenseCoa: { select: { accountCode: true, accountTitle: true } },
       },
       orderBy: [{ serviceName: 'asc' }, { id: 'asc' }],
     });
@@ -72,8 +71,10 @@ export class ServicesLookupService {
       name: service.serviceName,
       serviceType: service.serviceType,
       status: service.status,
-      revenueAccountCode: service.revenueCoa.accountCode,
-      revenueAccountTitle: service.revenueCoa.accountTitle,
+      revenueAccountCode: service.revenueCoa?.accountCode ?? null,
+      revenueAccountTitle: service.revenueCoa?.accountTitle ?? null,
+      expenseAccountCode: service.expenseCoa?.accountCode ?? null,
+      expenseAccountTitle: service.expenseCoa?.accountTitle ?? null,
     }));
   }
 
@@ -90,20 +91,14 @@ export class ServicesLookupService {
       orderBy: [{ accountCode: 'asc' }],
     });
 
-    return accounts
-      .filter(
-        (account) =>
-          (account.accountType === ChartAccountType.REVENUE && accountGroupHasTag(account.accountGroup, ServiceRevenueAccountGroupTag)) ||
-          account.accountType === ChartAccountType.EXPENSE,
-      )
-      .map((account) => ({
-        id: account.id.toString(),
-        accountNumber: account.accountCode,
-        accountName: account.accountTitle,
-        description: account.description ?? '',
-        accountType: account.accountType ?? '',
-        accountCategory: account.accountLevel === ChartAccountLevel.SPECIFIC ? 'Detail' : 'Header',
-        status: account.status === ChartAccountStatus.ACTIVE ? 'Active' : 'Inactive',
-      }));
+    return accounts.map((account) => ({
+      id: account.id.toString(),
+      accountNumber: account.accountCode,
+      accountName: account.accountTitle,
+      description: account.description ?? '',
+      accountType: account.accountType ?? '',
+      accountCategory: account.accountLevel === ChartAccountLevel.SPECIFIC ? 'Detail' : 'Header',
+      status: account.status === ChartAccountStatus.ACTIVE ? 'Active' : 'Inactive',
+    }));
   }
 }

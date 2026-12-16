@@ -1,5 +1,5 @@
 import { booksPersistence } from '../../../../../test/helpers/books-persistence';
-import { AccountNature, ChartAccountStatus, ChartAccountType, DefaultAccountTemplateType } from '#gr8neo/prisma/books';
+import { AccountNature, ChartAccountStatus, ChartAccountType } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../../common/enums/app-role.enum';
 import { AccountsPayableVoucherLookupService } from './accounts-payable-voucher-lookup.service';
 
@@ -16,9 +16,10 @@ describe('AccountsPayableVoucherLookupService', () => {
     };
     const prisma = {
       chartAccount: { findMany: jest.fn().mockResolvedValue([account]) },
-      defaultAccount: {
+      disbursementType: {
         findMany: jest.fn().mockResolvedValue([{ id: 902n, name: 'Employee Reimbursement Payable', description: null, expenseCoa: account }]),
       },
+      companyAccountMapping: { findMany: jest.fn().mockResolvedValue([{ accountRole: 'EMPLOYEE_PAYABLE_ACCOUNT', chartAccountId: 82n }]) },
     };
     const service = new AccountsPayableVoucherLookupService(...booksPersistence(prisma));
     const result = await service.findPayableAccounts({ companyId: 11, id: 1, role: AppRole.SUPER_ADMIN, permissions: [] } as never);
@@ -50,7 +51,7 @@ describe('AccountsPayableVoucherLookupService', () => {
 
   it('returns expense type options with generated chart account details', async () => {
     const prisma = {
-      defaultAccount: {
+      disbursementType: {
         findMany: jest.fn().mockResolvedValue([
           {
             name: 'Office Supplies',
@@ -75,12 +76,10 @@ describe('AccountsPayableVoucherLookupService', () => {
 
     const result = await service.findExpenseTypes({ companyId: 11, id: 1, role: AppRole.SUPER_ADMIN, permissions: [] } as never);
 
-    expect(prisma.defaultAccount.findMany).toHaveBeenCalledWith(
+    expect(prisma.disbursementType.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
           companyId: 11,
-          deletedAt: null,
-          type: DefaultAccountTemplateType.EXPENSE,
           status: ChartAccountStatus.ACTIVE,
         },
       }),

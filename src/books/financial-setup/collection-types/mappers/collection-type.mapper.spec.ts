@@ -1,4 +1,4 @@
-import { AccountNature, ChartAccountStatus, ChartAccountType, DefaultAccountTemplateType } from '#gr8neo/prisma/books';
+import { AccountNature, ChartAccountStatus, ChartAccountType } from '#gr8neo/prisma/books';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
 import { mapCollectionType } from './collection-type.mapper';
 
@@ -8,7 +8,6 @@ describe('mapCollectionType', () => {
       {
         id: 1n,
         companyId: 11,
-        type: DefaultAccountTemplateType.COLLECTION,
         name: 'Tuition',
         description: null,
         status: ChartAccountStatus.ACTIVE,

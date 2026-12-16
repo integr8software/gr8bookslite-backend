@@ -146,11 +146,11 @@ describe('PettyCashVoucherService', () => {
       expenseCoaId: 29n,
       expenseCoa: { accountCode: '5201', accountTitle: 'Employee Welfare Expense' },
     });
-    const tx = { defaultAccount: { findFirst }, pettyCashVoucherDetail: { create } } as unknown as Prisma.TransactionClient;
+    const tx = { disbursementType: { findFirst }, pettyCashVoucherDetail: { create } } as unknown as Prisma.TransactionClient;
 
     await service.createDetails(tx, 1, null, 10n, [{ disbursementTypeId: '17', grossAmount: 100, atcAmount: 2 }]);
 
-    expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: 17n, companyId: 1, type: 'EXPENSE' }) }));
+    expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: 17n, companyId: 1 }) }));
     expect(create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         disbursementTypeId: 17n,

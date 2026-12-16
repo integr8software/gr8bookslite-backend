@@ -7,7 +7,15 @@ describe('ChartOfAccountsLookupService', () => {
     const prisma = { chartAccount: { findMany: jest.fn() } };
     const service = new ChartOfAccountsLookupService(...booksPersistence(prisma));
     prisma.chartAccount.findMany.mockResolvedValue([
-      { id: 12n, accountCode: '1000', accountTitle: 'Cash', accountType: 'ASSET', accountNature: 'DEBIT', status: ChartAccountStatus.ACTIVE },
+      {
+        id: 12n,
+        accountCode: '1000',
+        accountTitle: 'Cash',
+        accountType: 'ASSET',
+        accountNature: 'DEBIT',
+        isPostingAccount: true,
+        status: ChartAccountStatus.ACTIVE,
+      },
     ]);
 
     const result = await service.findOptions({
@@ -26,7 +34,8 @@ describe('ChartOfAccountsLookupService', () => {
         }),
       }),
     );
-    expect(result[0]).toEqual(expect.objectContaining({ id: '12', accountCode: '1000', accountTitle: 'Cash' }));
+    // Default Accounts filters role choices on isPostingAccount.
+    expect(result[0]).toEqual(expect.objectContaining({ id: '12', accountCode: '1000', accountTitle: 'Cash', isPostingAccount: true }));
   });
 
   it('forces posting-only and all-account variants', async () => {

@@ -322,9 +322,7 @@ export class CollectionReceiptCopySourceService {
           const accountEntries = (Array.isArray(values.accountEntries) ? values.accountEntries : []).filter(
             (entry): entry is Record<string, unknown> => typeof entry === 'object' && entry !== null && !Array.isArray(entry),
           );
-          const receivable =
-            accountEntries.find((entry) => entry.id === 'accounts-receivable') ??
-            accountEntries.find((entry) => /^accounts (?:receivable|payable)\b/i.test(typeof entry.accountTitle === 'string' ? entry.accountTitle : ''));
+          const receivable = accountEntries.find((entry) => entry.id === 'accounts-receivable');
           const debit = Number(normalizeNumberStringInput(receivable?.debit));
           const credit = Number(normalizeNumberStringInput(receivable?.credit));
           const receivableAmount = Number.isFinite(debit) && debit > 0 ? debit : Number.isFinite(credit) && credit > 0 ? credit : Number(record.grossAmount);
@@ -386,9 +384,7 @@ export class CollectionReceiptCopySourceService {
               };
             })
             .filter((entry) => Number.isFinite(entry.amount) && entry.amount > 0);
-          const receivable =
-            postingAccounts.find((entry) => entry.id === 'accounts-receivable') ??
-            postingAccounts.find((entry) => /^accounts (?:receivable|payable)\b/i.test(entry.title));
+          const receivable = postingAccounts.find((entry) => entry.id === 'accounts-receivable');
           return {
             id: record.id.toString(),
             source: BillingSourceLabels[query.source],

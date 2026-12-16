@@ -128,7 +128,7 @@ export const DiscountsSeedRecords = [
   },
 ] as const;
 
-export async function seedCompanyDiscountsDefaults(tx: DiscountWriteClient, companyId: number) {
+export async function seedCompanyDiscountsDefaults(tx: DiscountWriteClient, companyId: number, skip: ReadonlySet<string> = new Set()) {
   const discountFindManyArgs1 = {
     where: {
       companyId,
@@ -141,7 +141,7 @@ export async function seedCompanyDiscountsDefaults(tx: DiscountWriteClient, comp
   const findManyDiscount1 = tx.discount.findMany<typeof discountFindManyArgs1>;
   const existingDiscounts = await findManyDiscount1(discountFindManyArgs1);
   const existingNames = new Set(existingDiscounts.map((discount) => discount.name));
-  const missingDiscounts = DiscountsSeedRecords.filter((discount) => !existingNames.has(discount.name));
+  const missingDiscounts = DiscountsSeedRecords.filter((discount) => !existingNames.has(discount.name) && !skip.has(discount.name));
 
   let createdCount = 0;
 

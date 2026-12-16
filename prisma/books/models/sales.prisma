@@ -725,8 +725,6 @@ model SalesInvoiceDeliveryReceipt {
   @@map("sales_invoice_delivery_receipts")
 }
 
-// Sales Orders covered by a Delivery Receipt. A DR can deliver many SOs of one customer; each DR line carries
-// sourceSalesOrderId in formValues and the SO balance is checked per SO. Only the newest SO on a DR may stay partial.
 model DeliveryReceiptSalesOrder {
   deliveryReceiptId BigInt          @map("delivery_receipt_id")
   salesOrderId      BigInt          @map("sales_order_id")
@@ -848,7 +846,6 @@ model SalesOrder {
   deletedAt        DateTime?         @map("deleted_at")
   entries          SalesOrderEntry[]
   deliveryReceipts DeliveryReceipt[]
-  // Every DR that delivers lines of this SO (a DR can cover many SOs; deliveryReceipts only holds DRs whose header SO is this one).
   deliveryReceiptLinks DeliveryReceiptSalesOrder[]
 
   @@unique([companyId, branchUnitId, transactionNo], map: "sales_orders_company_branch_transaction_no_key")

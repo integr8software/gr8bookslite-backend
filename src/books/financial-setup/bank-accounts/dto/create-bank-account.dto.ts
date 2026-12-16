@@ -1,6 +1,6 @@
 import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsEnum, IsInt, IsNotEmpty, IsNumber, IsOptional, IsPositive, IsString, Matches, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsEnum, IsInt, IsNotEmpty, IsNumber, IsOptional, IsPositive, IsString, MaxLength, Min } from 'class-validator';
 import { BankAccountType, ChartAccountStatus } from '#gr8neo/prisma/books';
 
 export class CreateBankAccountDto {
@@ -68,9 +68,11 @@ export class CreateBankAccountDto {
   @IsNotEmpty()
   coaId?: string;
 
-  @ApiPropertyOptional({ pattern: '^\\d{10}$', description: 'Existing posting chart account code; used by imports when coaId is not given.' })
+  // Codes are the company's own (typed codes allow up to 20 characters), so only the length is checked here.
+  @ApiPropertyOptional({ maxLength: 20, description: 'Existing posting chart account code; used by imports when coaId is not given.' })
   @IsOptional()
-  @Matches(/^\d{10}$/)
+  @IsString()
+  @MaxLength(20)
   accountCode?: string;
 
   @ApiPropertyOptional()

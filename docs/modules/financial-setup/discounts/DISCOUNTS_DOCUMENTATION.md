@@ -33,6 +33,8 @@ There is no separate status endpoint and no delete endpoint.
 3. If a non-deleted account with that title already exists under the parent (case-insensitive), it is reused.
 4. Otherwise it creates a Specific, posting, active contra account with the next free code. Sales discounts get a debit Revenue account; Purchase discounts get a credit Expense account. The account copies the parent's groups, statement section and currency, uses the title as report alias, and gets the description `Generated from Discounts for <title>.`
 
+Picked account on create (user decision 2026-12-16, used by Accounting Setup): `CreateDiscountDto.chartAccountId` is optional. When it is sent, `findPickedDiscountChartAccount` uses that account instead of the generated one. It must belong to the company, be active, be a posting account, and have the discount group's account type (Sales: REVENUE, Purchases: EXPENSE); otherwise the create fails with 400. `UpdateDiscountDto` omits the field: an update that sends `name` or `type` still resolves the generated account, as before.
+
 The create message includes the account: `Discount created successfully. Saved with Account Code - Account Title: <code> - <title>.`
 
 ## Business rules

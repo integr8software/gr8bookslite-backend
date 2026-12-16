@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ChartAccountLevel, ChartAccountStatus, ServiceAccountSetupMode, ServiceMaintenanceType } from '#gr8neo/prisma/books';
+import { ChartAccountStatus, ServiceAccountSetupMode, ServiceMaintenanceType } from '#gr8neo/prisma/books';
 
 export class ServiceMaintenanceResponseDto {
   @ApiProperty()
@@ -20,14 +20,23 @@ export class ServiceMaintenanceResponseDto {
   @ApiProperty({ enum: ServiceAccountSetupMode })
   accountSetupMode!: ServiceAccountSetupMode;
 
-  @ApiProperty()
-  revenueCoaId!: string;
+  @ApiProperty({ nullable: true, description: 'Revenue account of a SALES service.' })
+  revenueCoaId!: string | null;
 
-  @ApiProperty()
-  revenueAccountCode!: string;
+  @ApiProperty({ nullable: true })
+  revenueAccountCode!: string | null;
 
-  @ApiProperty()
-  revenueAccountTitle!: string;
+  @ApiProperty({ nullable: true })
+  revenueAccountTitle!: string | null;
+
+  @ApiProperty({ nullable: true, description: 'Expense account of a PURCHASES service.' })
+  expenseCoaId!: string | null;
+
+  @ApiProperty({ nullable: true })
+  expenseAccountCode!: string | null;
+
+  @ApiProperty({ nullable: true })
+  expenseAccountTitle!: string | null;
 
   @ApiProperty()
   isGeneratedRevenueAccount!: boolean;
@@ -61,11 +70,17 @@ export class ServiceMaintenanceOptionResponseDto {
   @ApiProperty({ enum: ChartAccountStatus })
   status!: ChartAccountStatus;
 
-  @ApiProperty({ description: 'Revenue account credited when this service is invoiced.' })
-  revenueAccountCode!: string;
+  @ApiProperty({ nullable: true, description: 'Revenue account credited when this SALES service is invoiced.' })
+  revenueAccountCode!: string | null;
 
-  @ApiProperty()
-  revenueAccountTitle!: string;
+  @ApiProperty({ nullable: true })
+  revenueAccountTitle!: string | null;
+
+  @ApiProperty({ nullable: true, description: 'Expense account debited when this PURCHASES service is bought.' })
+  expenseAccountCode!: string | null;
+
+  @ApiProperty({ nullable: true })
+  expenseAccountTitle!: string | null;
 }
 
 export class ServiceMaintenanceStatisticsResponseDto {
@@ -175,23 +190,6 @@ export class ServiceMaintenanceAccountOptionResponseDto {
 export class ServiceMaintenanceAccountOptionsResponseDto {
   @ApiProperty({ type: [ServiceMaintenanceAccountOptionResponseDto] })
   accounts!: ServiceMaintenanceAccountOptionResponseDto[];
-}
-
-export class ServiceMaintenanceNextAccountCodeResponseDto {
-  @ApiProperty()
-  accountCode!: string;
-
-  @ApiProperty()
-  parentAccountId!: string;
-
-  @ApiProperty()
-  parentAccountCode!: string;
-
-  @ApiProperty({ enum: ChartAccountLevel })
-  parentAccountLevel!: ChartAccountLevel;
-
-  @ApiProperty()
-  parentAccountTitle!: string;
 }
 
 export class SaveServiceMaintenanceResponseDto {
