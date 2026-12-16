@@ -135,6 +135,7 @@ pnpm run db:migrate:staging
 | `pnpm run db:migrate:staging` | Full Staging Migration | Verifies history, deploys `core` migrations, deploys `books` migrations, and checks final status in a single command. |
 | `pnpm run db:verify:staging` | Full System Verification | Verifies status, migration history checksums, and permission architecture RBAC configuration. |
 | `pnpm run db:rebuild:staging` | Rebuild Books (destructive) | Requires `CONFIRM_STAGING_REBUILD=true`. Resets `gr8neo_books` (drops all Books data and reapplies every Books migration), restores each company's Books defaults with `db:repair:company-bootstrap:staging -- --apply`, then runs `db:verify:staging`. `gr8neo_core` (users, companies, subscriptions) is kept. Use only when staging Books data is disposable, e.g. after a development-data cutover migration blocks deploy. |
+| `pnpm run db:rebuild:all:staging` | Rebuild Core and Books (destructive) | Requires `CONFIRM_STAGING_REBUILD=true`. Wipes `gr8neo_core` **and** `gr8neo_books` (all users, companies, subscriptions, and transactions), reapplies every migration, then runs platform provisioning, reference seeds, admin bootstrap, and `db:verify:staging`. Set `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD` first, or no admin account is created. Back up and stop the backend before running. Payroll and CRM have no migrations yet, so they are not touched. |
 
 ---
 
@@ -166,7 +167,7 @@ The production migration workflow mirrors staging with additional protections:
    ```bash
    CONFIRM_PRODUCTION_MIGRATION=true pnpm run db:migrate:production
    ```
-3. **No Destructive Operations:** Resets (`prisma:migrate:reset`) and development schema modifications (`prisma:migrate:dev`) are hard-coded as forbidden in `ENVIRONMENT_RULES['production']`. Staging forbids `prisma:migrate:dev`; it allows `prisma:migrate:reset` only with `CONFIRM_STAGING_REBUILD=true` (used by `db:rebuild:staging`).
+3. **No Destructive Operations:** Resets (`prisma:migrate:reset`) and development schema modifications (`prisma:migrate:dev`) are hard-coded as forbidden in `ENVIRONMENT_RULES['production']`. Staging forbids `prisma:migrate:dev`; it allows `prisma:migrate:reset` only with `CONFIRM_STAGING_REBUILD=true` (used by `db:rebuild:staging` and `db:rebuild:all:staging`).
 
 ---
 
