@@ -1,4 +1,3 @@
-import { corePrisma } from '../../seeds/prismaClient';
 import type { MasterRoleSeedPermissionItem } from '../../../src/core/master/default-roles/seed/master-default-roles.seed';
 
 // Source: Gr8Neo_Accounting_User_Roles_Full_Access.xlsx (phase 2 accounting-only release).
@@ -688,19 +687,4 @@ export function toRolePermissions(access: Record<string, string>): MasterRoleSee
     for (const flag of flags) item[FlagKeys[flag as keyof typeof FlagKeys]] = true;
     return item;
   });
-}
-
-/** Upserts the accounting roles as master default roles applied to every company (see company-bootstrap `default-roles`). */
-export async function seedAccountingDefaultRoles() {
-  for (const role of AccountingDefaultRoles) {
-    const data = {
-      name: role.name,
-      description: role.description,
-      applicability: 'ALL' as const,
-      isActive: true,
-      systemCodes: ['ACCOUNTING'],
-      permissions: toRolePermissions(role.access) as unknown as object[],
-    };
-    await corePrisma.masterDefaultRole.upsert({ where: { code: role.code }, update: data, create: { code: role.code, ...data } });
-  }
 }

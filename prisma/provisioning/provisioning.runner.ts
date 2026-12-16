@@ -5,7 +5,7 @@ import { seedModules } from '../core/seeds/seedModules';
 import { seedModuleSystems } from '../core/seeds/seedModuleSystems';
 import { seedPartyEntityTypes } from '../books/seeds/seedPartyEntityTypes';
 import { seedSubscriptionPlans } from '../core/seeds/seedSubscriptionPlans';
-import { seedAccountingDefaultRoles } from '../core/seeds/accountingDefaultRoles';
+import { seedAccountingDefaultRoles } from '../core/seeds/seedAccountingDefaultRoles';
 import { seedTaxes } from '../books/seeds/seedTaxes';
 import { seedTaxPostingRules } from '../../src/books/tax/seed/tax.seed';
 
