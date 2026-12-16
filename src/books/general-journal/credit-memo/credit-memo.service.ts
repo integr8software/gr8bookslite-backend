@@ -403,11 +403,6 @@ export class CreditMemoService {
     }
 
     const memo = await this.prisma.$transaction(async (tx) => {
-      // An unchanged type stays even if it was deactivated since; a new pick must be active.
-      const memoType =
-        dto.creditDebitTypeId && dto.creditDebitTypeId !== existing.creditDebitTypeId.toString()
-          ? await resolveActiveCreditDebitType(tx, companyId, CreditDebitMemoKind.CREDIT, dto.creditDebitTypeId)
-          : null;
       const updated = await tx.creditMemo.update({
         where: { id: memoId },
         data: {

@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ChartAccountLevel, ChartAccountStatus, ServiceAccountSetupMode, ServiceMaintenanceType } from '#gr8neo/prisma/books';
+import { ChartAccountStatus, ServiceAccountSetupMode, ServiceMaintenanceType } from '#gr8neo/prisma/books';
 
 export class ServiceMaintenanceResponseDto {
   @ApiProperty()
@@ -190,23 +190,6 @@ export class ServiceMaintenanceAccountOptionResponseDto {
 export class ServiceMaintenanceAccountOptionsResponseDto {
   @ApiProperty({ type: [ServiceMaintenanceAccountOptionResponseDto] })
   accounts!: ServiceMaintenanceAccountOptionResponseDto[];
-}
-
-export class ServiceMaintenanceNextAccountCodeResponseDto {
-  @ApiProperty()
-  accountCode!: string;
-
-  @ApiProperty()
-  parentAccountId!: string;
-
-  @ApiProperty()
-  parentAccountCode!: string;
-
-  @ApiProperty({ enum: ChartAccountLevel })
-  parentAccountLevel!: ChartAccountLevel;
-
-  @ApiProperty()
-  parentAccountTitle!: string;
 }
 
 export class SaveServiceMaintenanceResponseDto {

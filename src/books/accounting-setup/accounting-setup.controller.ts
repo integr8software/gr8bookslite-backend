@@ -23,6 +23,8 @@ import {
   StandardRecordGroupDto,
   SaveAccountingSetupDraftDto,
   AccountingSetupDraftResponseDto,
+  ItemCategoryAccountsPreviewDto,
+  SaveAccountingSetupDraftResponseDto,
   PreviewItemCategoryAccountsDto,
   SuggestItemCategoriesDto,
   SuggestItemCategoriesResponseDto,
@@ -70,6 +72,7 @@ export class AccountingSetupController {
 
   @Put('draft')
   @ApiOperation({ summary: 'Save the setup wizard draft until setup is finished' })
+  @ApiOkResponse({ type: SaveAccountingSetupDraftResponseDto })
   saveDraft(@CurrentUser() user: AuthUser, @Body() dto: SaveAccountingSetupDraftDto) {
     return this.accountingSetupService.saveDraft(user, dto);
   }
@@ -122,6 +125,7 @@ export class AccountingSetupController {
 
   @Post('item-categories/accounts')
   @ApiOperation({ summary: 'List the accounts each top-level item category would reuse or create at Finish' })
+  @ApiOkResponse({ type: [ItemCategoryAccountsPreviewDto] })
   previewItemCategoryAccounts(@CurrentUser() user: AuthUser, @Body() dto: PreviewItemCategoryAccountsDto) {
     return this.accountingSetupService.previewItemCategoryAccounts(user, dto);
   }

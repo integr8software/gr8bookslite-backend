@@ -7027,7 +7027,14 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveAccountingSetupDraftResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -7271,14 +7278,14 @@
           }
         },
         "responses": {
-          "201": {
+          "200": {
             "description": "",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object"
+                    "$ref": "#/components/schemas/ItemCategoryAccountsPreviewDto"
                   }
                 }
               }
@@ -11265,7 +11272,14 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundDefaultAccountsResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -44760,6 +44774,18 @@
           "draft"
         ]
       },
+      "SaveAccountingSetupDraftResponseDto": {
+        "type": "object",
+        "properties": {
+          "savedAt": {
+            "type": "string",
+            "description": "When the draft was saved (ISO date-time)"
+          }
+        },
+        "required": [
+          "savedAt"
+        ]
+      },
       "StandardRecordPreviewDto": {
         "type": "object",
         "properties": {
@@ -45644,6 +45670,53 @@
         },
         "required": [
           "names"
+        ]
+      },
+      "ItemCategoryAccountPreviewDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "accountTitle": {
+            "type": "string"
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true
+          },
+          "groupTitle": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "accountTitle",
+          "accountId"
+        ]
+      },
+      "ItemCategoryAccountsPreviewDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemCategoryAccountPreviewDto"
+            }
+          },
+          "message": {
+            "type": "string",
+            "nullable": true,
+            "description": "Why the accounts could not be checked for this category"
+          }
+        },
+        "required": [
+          "name",
+          "accounts",
+          "message"
         ]
       },
       "ImportChartOfAccountsDto": {
@@ -51969,6 +52042,52 @@
         },
         "required": [
           "funds"
+        ]
+      },
+      "FundDefaultAccountResponseDto": {
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "accountCode": {
+            "type": "string"
+          },
+          "accountTitle": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accountId",
+          "accountCode",
+          "accountTitle"
+        ]
+      },
+      "FundDefaultAccountsResponseDto": {
+        "type": "object",
+        "properties": {
+          "PETTY_CASH": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundDefaultAccountResponseDto"
+              }
+            ]
+          },
+          "REVOLVING_FUND": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundDefaultAccountResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "PETTY_CASH",
+          "REVOLVING_FUND"
         ]
       },
       "FundBalanceResponseDto": {
@@ -65007,11 +65126,6 @@
             "maxLength": 500,
             "example": "Approved by management",
             "description": "Reason for status update"
-          },
-          "creditDebitTypeId": {
-            "type": "string",
-            "example": "3",
-            "description": "Credit & Debit Types ID of a new memo type (Credit), when the status update also changes it. An unchanged type is kept even if it was deactivated."
           }
         },
         "required": [
@@ -65333,11 +65447,6 @@
             "maxLength": 500,
             "example": "Approved by management",
             "description": "Reason for status update"
-          },
-          "creditDebitTypeId": {
-            "type": "string",
-            "example": "3",
-            "description": "Credit & Debit Types ID of a new memo type (Debit), when the status update also changes it. An unchanged type is kept even if it was deactivated."
           }
         },
         "required": [

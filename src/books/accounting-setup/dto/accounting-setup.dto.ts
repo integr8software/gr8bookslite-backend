@@ -310,6 +310,32 @@ export class AccountingSetupDraftResponseDto {
   results!: Record<string, SetupRowResultDto>;
 }
 
+export class SaveAccountingSetupDraftResponseDto {
+  @ApiProperty({ description: 'When the draft was saved (ISO date-time)' })
+  savedAt!: string;
+}
+
+/** One account a top-level item category would reuse (accountId set) or create at Finish (accountId null). */
+export class ItemCategoryAccountPreviewDto {
+  @ApiProperty()
+  label!: string;
+  @ApiProperty()
+  accountTitle!: string;
+  @ApiProperty({ type: String, nullable: true })
+  accountId!: string | null;
+  @ApiPropertyOptional()
+  groupTitle?: string;
+}
+
+export class ItemCategoryAccountsPreviewDto {
+  @ApiProperty()
+  name!: string;
+  @ApiProperty({ type: [ItemCategoryAccountPreviewDto] })
+  accounts!: ItemCategoryAccountPreviewDto[];
+  @ApiProperty({ type: String, nullable: true, description: 'Why the accounts could not be checked for this category' })
+  message!: string | null;
+}
+
 /** One default record as the setup lists it. */
 export class StandardRecordPreviewDto {
   name!: string;
