@@ -932,14 +932,12 @@ export class AccountingSetupService {
         parentCode: account.parentAccountCode ?? null,
         settings,
       });
-      return reason ? [{ row: account.rowNumber, message: `${account.accountCode}: ${reason}` }] : [];
+      // Flagged so the wizard can offer one click to keep the file's own codes (QA 2026-12-17).
+      return reason ? [{ row: account.rowNumber, message: `${account.accountCode}: ${reason}`, codeFormat: true }] : [];
     });
 
-    if (failures.length > 0) {
-      failures.sort((a, b) => a.row - b.row);
-      failures[0].message += ' To keep your own codes, set code mode to typed codes in Module Settings > Chart of Accounts.';
-    }
-    return failures;
+    // The wizard's banner offers Keep my own codes for every flagged row, so no row carries the hint.
+    return failures.sort((a, b) => a.row - b.row);
   }
 
   /** Returns null when no Gemini key is set. */

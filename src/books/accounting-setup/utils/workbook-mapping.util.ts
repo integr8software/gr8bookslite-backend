@@ -92,11 +92,16 @@ Return JSON only: {"sheets":[{"name":"<sheet name>","kind":"<kind>","columns":{"
 Rules: use only headers and values from the input. Skip a field when no header clearly holds it.
 For a chart of accounts, prefer the header whose values name the account type (assets, liabilities, equity, revenue or income, expenses) for accountType,
 map header values that mark grouping or posting rows to isPostingAccount, and map a header to parentAccountCode only when it holds parent codes.
+Map accountLevel to a header whose values name hierarchy levels (for example "Account Type", "Account Sub Type", "Category", "Main Account",
+"Sub Account"), mapping the top level to MAJOR, posting accounts to SPECIFIC and the levels between, top-down, to SUB1, SUB2 and SUB3.
+Map statementSection to a header whose values name a financial statement (Balance Sheet, Income Statement); never use it for accountType.
 For parties, map headers that flag vendor, customer, employee or member to isVendor, isCustomer, isEmployee and isMember (1 or true means Yes).`;
 
 export type AiWorkbookAnswer = {
   sheets?: Array<{ name?: string; kind?: string; columns?: Record<string, unknown>; values?: Record<string, Record<string, unknown>> }>;
 };
+
+const StatementValue = /^(balance sheet|income statement|profit (and|&) loss|statement of financial position|statement of comprehensive income)$/i;
 
 export const normalizeHeader = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -119,6 +124,15 @@ export function mapWorkbookByHeaders(samples: WorkbookSheetSample[]): WorkbookSh
     const best = candidates
       .filter((candidate) => RequiredFields[candidate.kind].every((field) => candidate.columns[field]))
       .sort((a, b) => b.matched - a.matched)[0];
+    // Old-system exports name the statement column "AccountType" (Balance Sheet, Income Statement) and keep the type in "Type".
+    const typeHeader = best?.kind === 'CHART_OF_ACCOUNTS' ? best.columns.accountType : undefined;
+    const typeValues = typeHeader ? (sample.distinctValues[typeHeader] ?? []).filter(Boolean) : [];
+    if (typeHeader && typeValues.length > 0 && typeValues.every((value) => StatementValue.test(value))) {
+      best.columns.statementSection ??= typeHeader;
+      const other = sample.headers.find((header) => normalizeHeader(header) === 'type');
+      if (other) best.columns.accountType = other;
+      else delete best.columns.accountType;
+    }
     return best ? completeMapping(sample, best.kind, best.columns, {}) : { name: sample.name, kind: 'UNUSED', columns: {}, values: {} };
   });
 }

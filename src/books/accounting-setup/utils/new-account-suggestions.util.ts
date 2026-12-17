@@ -32,7 +32,10 @@ Return JSON only: {"accounts":[{"role":"<role key>","existingAccountId":"<an id>
 Rules: first look for an existing account that already is the role, by meaning even when the wording differs (for example
 "VAT Input Tax" is Input VAT, "Accounts Payables" is the Accounts Payable group, "Advances to Suppliers" is Vendor Advances): a group
 from "groups" for a group role (postingAccount false), a posting account from "postings" for a posting role. Answer its existingAccountId.
-Only when none exists, add an account: pick the group whose title fits it best and whose type equals the role accountType (any type when null), for example
+A tax role is its exact tax: Creditable Withholding VAT is not Creditable Withholding (income) Tax, and Final Withholding Tax Payable
+is not Expanded Withholding Tax Payable; when only the other tax's account exists, add an account instead.
+Only when none exists, add an account: pick the most specific group whose title fits it best and whose type equals the role accountType (any type when null), for example
+Current Assets (not the top Assets group) for an inventory group,
 Tax Credit or Prepaid Taxes for Creditable Withholding VAT, Taxes Payable for Final Withholding Tax Payable, Revenues for a sales discount
 group. The title is a short account title in the chart's own style, for example "Creditable Withholding VAT" or "Sales Discounts".
 Use only group ids from the input. Skip a role when no group fits.`;
@@ -80,7 +83,7 @@ export function buildNewAccountSuggestions(
       }
       continue;
     }
-    const title = typeof item.accountTitle === 'string' ? item.accountTitle.trim().slice(0, 250) : '';
+    let title = typeof item.accountTitle === 'string' ? item.accountTitle.trim().slice(0, 250) : '';
     if (!title || usedTitles.has(normalize(title))) continue;
     const posting = role.usageType === 'POSTING';
 
@@ -90,8 +93,12 @@ export function buildNewAccountSuggestions(
       if (!getAccountRoleIssue(role, existing)) {
         suggestions.push({ role: key, existingAccountId: existing.id.toString(), accountCode: existing.accountCode, accountTitle: existing.accountTitle });
         done.add(key);
+        continue;
       }
-      continue;
+      // A group role whose title is held by a posting account ("Sales Discounts") gets the group next to it: "Sales Discounts Group".
+      const groupTitle = `${title} Group`.slice(0, 250);
+      if (posting || byTitle.has(normalize(groupTitle)) || usedTitles.has(normalize(groupTitle))) continue;
+      title = groupTitle;
     }
 
     const parent = typeof item.parentId === 'string' ? byId.get(item.parentId) : undefined;
@@ -100,7 +107,7 @@ export function buildNewAccountSuggestions(
     const allowed = getAllowedChildLevels(parent.accountLevel);
     const accountLevel = posting ? ChartAccountLevel.SPECIFIC : allowed.find((level) => level !== ChartAccountLevel.SPECIFIC);
     if (!accountLevel || !allowed.includes(accountLevel)) continue;
-    const candidate = { status: ChartAccountStatus.ACTIVE, deletedAt: null, accountType: parent.accountType, isPostingAccount: posting };
+    const candidate = { status: ChartAccountStatus.ACTIVE, deletedAt: null, accountType: parent.accountType, isPostingAccount: posting, accountLevel };
     if (getAccountRoleIssue(role, candidate)) continue;
 
     const siblings = accounts.filter((account) => account.parentAccountId === parent.id).map((account) => account.accountCode);

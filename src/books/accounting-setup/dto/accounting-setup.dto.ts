@@ -88,6 +88,8 @@ export class ImportChartOfAccountsDto {
 export class ChartAccountImportFailureDto {
   row!: number;
   message!: string;
+  @ApiPropertyOptional({ description: 'True when the code does not fit the structured code format in Module Settings.' })
+  codeFormat?: boolean;
 }
 
 export class ImportChartOfAccountsResponseDto {
