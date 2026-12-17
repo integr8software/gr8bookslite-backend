@@ -11,12 +11,10 @@ import { StandardDefaultAccountMappings, type AccountRoleDefinition } from '../c
 import { getAccountRoleIssue } from '../chart-of-accounts/utils/system-account-groups.util';
 import type { AccountDefaultMappingDto, UpdateAccountDefaultsDto } from './dto/account-defaults.dto';
 
-// Cash on Hand roles are edited in Cash Voucher Settings (decision 2026-12-11).
 const isCashVoucherRole = (role: AccountRoleDefinition) =>
   (role.moduleCode === 'CV' && role.accountRole === 'CASH_ON_HAND') || (role.moduleCode === 'BM' && role.accountRole === 'CASH_ON_HAND_PARENT');
 
-// The supplier payments AP group repeats Parties' Accounts Payable Group; the setup wizard hides it and keeps its saved mapping (decision 2026-12-15).
-const isHiddenInSetup = (role: AccountRoleDefinition) => role.moduleCode === 'CD' && role.accountRole === 'ACCOUNTS_PAYABLE_PARENT';
+const isHiddenInDefaultAccounts = (role: AccountRoleDefinition) => role.moduleCode === 'CD' && role.accountRole === 'ACCOUNTS_PAYABLE_PARENT';
 
 type ScopePermission = { moduleCode: string; action: PermissionAction };
 
@@ -32,7 +30,7 @@ export const AccountDefaultsScopes: Record<
     name: 'Default Accounts',
     view: { moduleCode: 'DFA', action: PermissionAction.VIEW },
     update: { moduleCode: 'DFA', action: PermissionAction.UPDATE },
-    includes: (role) => !isCashVoucherRole(role),
+    includes: (role) => !isHiddenInDefaultAccounts(role),
   },
   cashVoucher: {
     name: 'Cash Voucher Settings',
@@ -44,7 +42,7 @@ export const AccountDefaultsScopes: Record<
     name: 'Default Accounts',
     view: { moduleCode: 'COA', action: PermissionAction.CREATE },
     update: { moduleCode: 'COA', action: PermissionAction.CREATE },
-    includes: (role) => !isHiddenInSetup(role),
+    includes: (role) => !isHiddenInDefaultAccounts(role),
   },
 };
 
