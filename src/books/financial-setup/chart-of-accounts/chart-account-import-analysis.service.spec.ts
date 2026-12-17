@@ -1,19 +1,29 @@
 import { suggestChartAccountImportMapping } from './chart-account-import-analysis.service';
 
 describe('suggestChartAccountImportMapping', () => {
-  it('recognizes required, hierarchy, and bank headers without duplicating fields', () => {
+  it('recognizes exact, shortened, and misspelled account headers without duplicating fields', () => {
     expect(
       suggestChartAccountImportMapping([
-        'Account Title',
-        'Account Code',
+        'Account Titl',
+        'Acct Code',
         'Parent Account Code',
-        'Account Level',
-        'Account Type',
+        'AccountGroup',
+        'Type',
         'Account Nature',
         'Statement Section',
-        'Bank Name',
-        'Bank Name',
+        'Class',
+        'Class',
       ]),
-    ).toEqual(['accountName', 'sourceAccountCode', 'parentAccount', 'accountLevel', 'accountType', 'normalBalance', 'statementSection', 'bankName', null]);
+    ).toEqual([
+      'accountName',
+      'sourceAccountCode',
+      'parentAccount',
+      'accountLevel',
+      'accountType',
+      'normalBalance',
+      'statementSection',
+      'isPostingAccount',
+      null,
+    ]);
   });
 });

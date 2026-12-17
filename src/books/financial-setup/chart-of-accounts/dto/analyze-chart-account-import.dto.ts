@@ -14,12 +14,6 @@ export const ChartAccountImportFields = [
   'status',
   'isPostingAccount',
   'showInReports',
-  'bankName',
-  'bankAccountNumber',
-  'bankAccountType',
-  'currency',
-  'branch',
-  'currencyExchangeRate',
 ] as const;
 export type ChartAccountImportField = (typeof ChartAccountImportFields)[number];
 

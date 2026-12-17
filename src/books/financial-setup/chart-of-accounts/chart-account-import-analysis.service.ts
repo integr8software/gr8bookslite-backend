@@ -8,9 +8,9 @@ import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { ChartAccountImportFields, type ChartAccountImportField, type AnalyzeChartAccountImportResponseDto } from './dto/analyze-chart-account-import.dto';
 
 const aliases: Record<ChartAccountImportField, string[]> = {
-  accountName: ['account title', 'account name', 'name', 'title', 'ledger account'],
-  sourceAccountCode: ['account code', 'account number', 'code', 'old account code'],
-  accountLevel: ['level', 'account level', 'hierarchy level'],
+  accountName: ['account title', 'account name', 'name', 'title', 'ledger account', 'acct title', 'accnt title'],
+  sourceAccountCode: ['account code', 'account number', 'code', 'old account code', 'acct code', 'accnt code'],
+  accountLevel: ['level', 'account level', 'hierarchy level', 'account group', 'grouping level', 'account sub type'],
   parentAccount: ['parent', 'parent account', 'parent account code', 'parent code', 'parent account name'],
   accountType: ['type', 'account type', 'classification'],
   normalBalance: ['account nature', 'nature', 'normal balance', 'debit credit'],
@@ -18,25 +18,52 @@ const aliases: Record<ChartAccountImportField, string[]> = {
   description: ['description', 'details', 'remarks', 'notes'],
   reportAlias: ['report alias', 'report name', 'alias'],
   status: ['status', 'account status'],
-  isPostingAccount: ['posting account', 'is posting account', 'allow posting'],
+  isPostingAccount: ['posting account', 'is posting account', 'allow posting', 'class', 'posting class'],
   showInReports: ['show in reports', 'show total', 'reporting'],
-  bankName: ['bank name'],
-  bankAccountNumber: ['bank account number', 'bank number'],
-  bankAccountType: ['bank account type'],
-  currency: ['currency', 'currency code'],
-  branch: ['branch', 'bank branch'],
-  currencyExchangeRate: ['currency exchange rate', 'exchange rate'],
 };
 const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
 
+function editDistance(left: string, right: string) {
+  let previous = Array.from({ length: right.length + 1 }, (_, index) => index);
+  for (let index = 1; index <= left.length; index++) {
+    const current = [index];
+    for (let other = 1; other <= right.length; other++) {
+      current[other] = Math.min(current[other - 1] + 1, previous[other] + 1, previous[other - 1] + (left[index - 1] === right[other - 1] ? 0 : 1));
+    }
+    previous = current;
+  }
+  return previous[right.length];
+}
+
+function headerScore(header: string, candidate: string) {
+  const source = normalize(header);
+  const target = normalize(candidate);
+  if (!source || !target) return 0;
+  if (source === target) return 1000;
+  if (Math.min(source.length, target.length) >= 4 && (source.includes(target) || target.includes(source))) return 300 + Math.min(source.length, target.length);
+  if (Math.min(source.length, target.length) >= 5 && editDistance(source, target) <= (Math.max(source.length, target.length) >= 8 ? 2 : 1)) return 400;
+  return 0;
+}
+
 export function suggestChartAccountImportMapping(headers: string[]): (ChartAccountImportField | null)[] {
+  const candidates = headers
+    .flatMap((header, headerIndex) =>
+      ChartAccountImportFields.map((field) => ({
+        headerIndex,
+        field,
+        score: Math.max(...[field, ...aliases[field]].map((alias) => headerScore(header, alias))),
+      })),
+    )
+    .filter((candidate) => candidate.score > 0)
+    .sort((left, right) => right.score - left.score);
+  const mapping: (ChartAccountImportField | null)[] = headers.map(() => null);
   const used = new Set<ChartAccountImportField>();
-  return headers.map((header) => {
-    const field = ChartAccountImportFields.find((candidate) => [candidate, ...aliases[candidate]].some((alias) => normalize(alias) === normalize(header)));
-    if (!field || used.has(field)) return null;
-    used.add(field);
-    return field;
-  });
+  for (const candidate of candidates) {
+    if (mapping[candidate.headerIndex] || used.has(candidate.field)) continue;
+    mapping[candidate.headerIndex] = candidate.field;
+    used.add(candidate.field);
+  }
+  return mapping;
 }
 
 @Injectable()

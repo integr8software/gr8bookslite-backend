@@ -38,7 +38,7 @@ export function buildBankAccountOrderBy(query: GetBankAccountListQueryDto): Pris
   return [{ [sortBy]: sortDirection }, { id: 'asc' }];
 }
 
-export function validateBankInput(dto: BankAccountInput) {
+export function validateBankInput(dto: BankAccountInput, options: { allowBlankSeries?: boolean } = {}) {
   const bankName = dto.bankName?.trim();
 
   if (!bankName) {
@@ -49,11 +49,11 @@ export function validateBankInput(dto: BankAccountInput) {
     throw new BadRequestException('Account type is required.');
   }
 
-  if (!dto.seriesStart?.trim()) {
+  if (!options.allowBlankSeries && !dto.seriesStart?.trim()) {
     throw new BadRequestException('Series start is required.');
   }
 
-  if (!dto.seriesEnd?.trim()) {
+  if (!options.allowBlankSeries && !dto.seriesEnd?.trim()) {
     throw new BadRequestException('Series end is required.');
   }
 
@@ -65,13 +65,7 @@ export function validateBankInput(dto: BankAccountInput) {
     throw new BadRequestException('Series digits must be a positive whole number.');
   }
 
-  if (
-    dto.seriesStart !== undefined &&
-    dto.seriesEnd !== undefined &&
-    dto.seriesStart.trim() &&
-    dto.seriesEnd.trim() &&
-    Number(dto.seriesStart) > Number(dto.seriesEnd)
-  ) {
+  if (dto.seriesStart?.trim() && dto.seriesEnd?.trim() && Number(dto.seriesStart) > Number(dto.seriesEnd)) {
     throw new BadRequestException('Series start should not be greater than series end.');
   }
 }

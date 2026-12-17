@@ -5,8 +5,8 @@ import type { ParsedChartAccountCode } from '../types/chart-account-code.type';
 const AccountCodePattern = /^\d{10}$/;
 
 const ChildLevelsByParentLevel: Record<ChartAccountLevel, ChartAccountLevel[]> = {
-  [ChartAccountLevel.MAJOR]: [ChartAccountLevel.SUB1],
-  [ChartAccountLevel.SUB1]: [ChartAccountLevel.SUB2, ChartAccountLevel.SPECIFIC],
+  [ChartAccountLevel.MAJOR]: [ChartAccountLevel.SUB1, ChartAccountLevel.SUB2, ChartAccountLevel.SUB3, ChartAccountLevel.SPECIFIC],
+  [ChartAccountLevel.SUB1]: [ChartAccountLevel.SUB2, ChartAccountLevel.SUB3, ChartAccountLevel.SPECIFIC],
   [ChartAccountLevel.SUB2]: [ChartAccountLevel.SUB3, ChartAccountLevel.SPECIFIC],
   [ChartAccountLevel.SUB3]: [ChartAccountLevel.SPECIFIC],
   [ChartAccountLevel.SPECIFIC]: [],

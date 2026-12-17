@@ -71,6 +71,16 @@ describe('chart-account-code.util', () => {
     ).toBe('1010302000');
   });
 
+  it('generates a Sub3 code directly under a Sub1 when Sub2 is absent', () => {
+    expect(
+      generateNextAccountCodeFromSiblings({
+        parentCode: '2010000000',
+        accountLevel: ChartAccountLevel.SUB3,
+        siblingCodes: ['2010001000'],
+      }),
+    ).toBe('2010002000');
+  });
+
   it('generates specific account codes under sub accounts', () => {
     expect(
       generateNextAccountCodeFromSiblings({
@@ -81,12 +91,25 @@ describe('chart-account-code.util', () => {
     ).toBe('1010300003');
   });
 
-  it('rejects invalid child levels', () => {
-    expect(() => assertCanCreateAccountLevel(ChartAccountLevel.SUB1, ChartAccountLevel.SUB3)).toThrow(BadRequestException);
+  it('generates specific account codes directly under an income statement major', () => {
+    expect(
+      generateNextAccountCodeFromSiblings({
+        parentCode: '4000000000',
+        accountLevel: ChartAccountLevel.SPECIFIC,
+        siblingCodes: ['4000000001', '4000000002'],
+      }),
+    ).toBe('4000000003');
   });
 
-  it('rejects specific accounts directly under major accounts', () => {
-    expect(() => assertCanCreateAccountLevel(ChartAccountLevel.MAJOR, ChartAccountLevel.SPECIFIC)).toThrow(BadRequestException);
+  it('allows grouping levels to skip absent intermediate groups', () => {
+    expect(() => assertCanCreateAccountLevel(ChartAccountLevel.SUB1, ChartAccountLevel.SUB3)).not.toThrow();
+    expect(() => assertCanCreateAccountLevel(ChartAccountLevel.MAJOR, ChartAccountLevel.SUB2)).not.toThrow();
+    expect(() => assertCanCreateAccountLevel(ChartAccountLevel.MAJOR, ChartAccountLevel.SUB3)).not.toThrow();
+    expect(() => assertCanCreateAccountLevel(ChartAccountLevel.SUB3, ChartAccountLevel.SUB2)).toThrow(BadRequestException);
+  });
+
+  it('allows specific accounts directly under any major account', () => {
+    expect(() => assertCanCreateAccountLevel(ChartAccountLevel.MAJOR, ChartAccountLevel.SPECIFIC)).not.toThrow();
   });
 
   it('allows specific accounts under sub account 1, 2, or 3', () => {

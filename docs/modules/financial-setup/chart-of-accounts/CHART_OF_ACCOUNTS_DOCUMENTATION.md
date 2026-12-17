@@ -27,8 +27,11 @@ JWT-protected version 1 API under `/financial-setup/chart-of-accounts`. Paths ar
 | `POST /` | Create (`CreateChartAccountDto`). The code is always generated; a client cannot send one. Returns `{ message: 'Chart account created.', account }`. |
 | `PATCH /:id` | Update (`UpdateChartAccountDto` = partial create). Moving to a new `parentAccountId` regenerates codes. Returns `{ message: 'Chart account updated.', account }`. |
 | `PATCH /:id/status` | `{ status }`. Returns `Chart account activated.` or `Chart account deactivated.` |
+| `POST /import/replace` | Atomically backs up the existing chart and linked setup records, removes the old chart, and inserts the uploaded chart. Requires create and update permissions. |
+| `GET /import/replacements/latest` | Returns the latest un-restored chart backup for the active company. |
+| `POST /import/replacements/:id/restore` | Restores the latest backup and its linked setup records if no later accounts or linked records prevent restoration. |
 
-There is no delete endpoint. Deactivation is the only removal.
+There is no single-account delete endpoint. The import replacement endpoint removes the prior company chart inside a transaction after saving a restorable backup.
 
 ## Account code and hierarchy
 
@@ -37,8 +40,8 @@ Codes are 10 digits split into segments: Major (1 digit), Sub1 (2), Sub2 (2), Su
 | Parent level | Allowed child levels |
 | --- | --- |
 | none | `MAJOR` only (`Only Major Account can omit a parent.`) |
-| `MAJOR` | `SUB1` |
-| `SUB1` | `SUB2`, `SPECIFIC` |
+| `MAJOR` | `SUB1`, `SUB2`, `SUB3`, `SPECIFIC` |
+| `SUB1` | `SUB2`, `SUB3`, `SPECIFIC` |
 | `SUB2` | `SUB3`, `SPECIFIC` |
 | `SUB3` | `SPECIFIC` |
 | `SPECIFIC` | none |
@@ -100,6 +103,18 @@ These are mocked unit tests. No database or browser test covers a move with many
 - **Current Implementation.** `GET /options` and `GET /options/all-accounts` are identical. `ChartOfAccountsService.findPostingAccountOptions` and `findAllAccountOptions` are not called by any route (the lookup service serves them).
 - **Documentation Mismatch (fixed here).** The previous doc said status updates "coordinate with bank-account sync". Deactivation updates `bankAccount` rows directly; `ChartAccountBankSyncService` is used only by Bank Accounts activation.
 
-## Spreadsheet import
+## Spreadsheet import and restore
 
-The frontend reads .xlsx, .csv, .tsv, and .txt, asks POST /import/analyze to suggest header mappings, and lets the user review every mapping and row. Only header names are sent to the analysis endpoint or AI provider. Rules are used when AI is unavailable. Source Account Code resolves parent rows; the create endpoint generates new codes and enforces permissions. Bank details in an import row block that row in the preview because Bank Accounts requires check series fields that the chart import does not provide. Users can add bank details in Bank Accounts after creating the chart account. The import is not atomic: a failed row leaves earlier successful creates in place and reports the row that stopped the upload.
+`POST /import/replace` accepts the validated, ordered upload rows and replaces the company chart in one Books transaction. It never compares uploaded levels with maintained accounts. The service snapshots the old chart and directly linked setup rows in `chart_account_replacement_backups`, clears nullable setup account references, removes linked mappings, banks, services, discounts, and funds, deletes the old hierarchy from leaves upward, then inserts every uploaded account with its uploaded Account Code. Codes are required, unique within the upload, and at most 20 characters to match the database column. Any error rolls the entire operation back. The upload contains parent row indexes; a parent must appear before its child and have the same account type. The endpoint requires both `COA:create` and `COA:update`.
+
+The service checks every database foreign key to old chart accounts, and every foreign key to setup rows that must be removed. If a transaction or another non-setup record references any of them, replacement returns a conflict before the backup or chart is changed. This prevents losing posted or in-progress transaction links. A linked setup record that cannot be safely removed also blocks the replacement; no rows are saved in that case. Current direct setup handling covers company account mappings, bank accounts, services, discounts, funds, default accounts, parties, cash advance types, and item categories. Party bank defaults are cleared before linked banks are removed.
+
+`GET /import/replacements/latest` returns the newest un-restored backup. `POST /import/replacements/:id/restore` restores its old chart with original IDs and linked setup rows, using the same transaction and company lock. Restore is allowed only for the latest un-restored backup and when no extra chart accounts or linked records were added after replacement. This guard avoids silently deleting later work. Restore requires `COA:update`.
+
+Replacement and restore take a company advisory transaction lock through Prisma's execution raw API. A row-returning raw query is unsuitable for PostgreSQL's void-returning advisory lock. All replacement endpoints check that the `chart_account_replacement_backups` migration has been applied and return a service-unavailable message if storage is missing. The focused service test covers both conditions.
+
+The linked setup SQL uses physical database column names. In particular, `Fund.cashOverAccountId` maps to `funds.cash_over_short_account_id`; querying `cash_over_account_id` causes a PostgreSQL error before replacement can begin. The replacement test checks every configured setup table and column against the generated Books Prisma schema.
+
+Unexpected replacement database failures include the failed stage in the API response and are logged with the underlying exception. The transaction rolls back, so the previous chart remains intact.
+
+Frontend preview validation still checks only uploaded rows. Account Code identifies uploaded parent rows and is persisted unchanged except for surrounding whitespace. Later duplicate codes or titles are skipped, with children of skipped rows redirected to the retained account. The frontend sends all included rows to the replacement endpoint in one request and reports a single success or failure. It exposes Restore previous chart in the COA header while a backup is available.

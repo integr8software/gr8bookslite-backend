@@ -7,6 +7,8 @@ import { RecordImportHistoryDto } from './dto/record-import-history.dto';
 import { AnalyzeTransactionUploadHeadersDto } from './dto/analyze-transaction-upload-headers.dto';
 import { ImportHistoryService } from './import-history.service';
 import { TransactionUploadHeaderAnalysisService } from './transaction-upload-header-analysis.service';
+import { AnalyzeMasterImportHeadersDto } from './dto/analyze-master-import-headers.dto';
+import { MasterImportHeaderAnalysisService } from './master-import-header-analysis.service';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -16,11 +18,17 @@ export class ImportHistoryController {
   constructor(
     private readonly service: ImportHistoryService,
     private readonly headerAnalysis: TransactionUploadHeaderAnalysisService,
+    private readonly masterHeaderAnalysis: MasterImportHeaderAnalysisService,
   ) {}
 
   @Post('transaction-uploader/analyze')
   analyzeTransactionHeaders(@CurrentUser() user: AuthUser, @Body() dto: AnalyzeTransactionUploadHeadersDto) {
     return this.headerAnalysis.analyze(user, dto);
+  }
+
+  @Post('master-data/analyze')
+  analyzeMasterHeaders(@CurrentUser() user: AuthUser, @Body() dto: AnalyzeMasterImportHeadersDto) {
+    return this.masterHeaderAnalysis.analyze(user, dto);
   }
 
   @Get(':moduleKey')
