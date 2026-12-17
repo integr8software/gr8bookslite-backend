@@ -34,11 +34,9 @@ describe('AccountDefaultsService', () => {
     const keys = (roles: Array<{ moduleCode: string; accountRole: string }>) => roles.map((role) => `${role.moduleCode}:${role.accountRole}`);
 
     expect(keys(cashVoucher.roles)).toEqual(['BM:CASH_ON_HAND_PARENT', 'CV:CASH_ON_HAND']);
-    expect(keys(general.roles)).not.toEqual(expect.arrayContaining(['BM:CASH_ON_HAND_PARENT']));
-    expect(keys(general.roles)).not.toEqual(expect.arrayContaining(['CV:CASH_ON_HAND']));
-    // The wizard sets every role, tax and Cash on Hand included, except the supplier payments AP group (decision 2026-12-15).
-    expect(keys(setup.roles).sort()).toEqual([...keys(general.roles), ...keys(cashVoucher.roles)].filter((key) => key !== 'CD:ACCOUNTS_PAYABLE_PARENT').sort());
-    expect(keys(general.roles)).toEqual(expect.arrayContaining(['CD:ACCOUNTS_PAYABLE_PARENT', 'BM:CASH_IN_BANK_PARENT', 'CD:REVOLVING_FUND']));
+    expect(keys(general.roles)).toEqual(keys(setup.roles));
+    expect(keys(general.roles)).toEqual(expect.arrayContaining(['BM:CASH_ON_HAND_PARENT', 'CV:CASH_ON_HAND', 'BM:CASH_IN_BANK_PARENT', 'CD:REVOLVING_FUND']));
+    expect(keys(general.roles)).not.toContain('CD:ACCOUNTS_PAYABLE_PARENT');
     // Tax roles are part of Default Accounts, in the Tax section.
     const tax = general.roles.filter((role) => role.moduleCode === 'TXM');
     expect(tax.every((role) => role.section === 'Tax')).toBe(true);
@@ -77,15 +75,15 @@ describe('AccountDefaultsService', () => {
     expect(result.message).toBe('Default Accounts saved.');
   });
 
-  it('rejects an account that does not fit the role, and a Cash on Hand role saved from Default Accounts', async () => {
+  it('rejects an account that does not fit the role, and the hidden supplier payments AP group', async () => {
     const { prisma, service } = createPrisma([{ ...activeGroup(5n, ChartAccountType.EXPENSE) }]);
 
     await expect(
       service.update(user, 'general', { mappings: [{ moduleCode: 'DSM', accountRole: 'SALES_DISCOUNT_PARENT', chartAccountId: '5' }] }),
     ).rejects.toThrow(new BadRequestException('Sales Discount Group must be a revenue account.'));
-    await expect(service.update(user, 'general', { mappings: [{ moduleCode: 'CV', accountRole: 'CASH_ON_HAND', chartAccountId: '5' }] })).rejects.toThrow(
-      new BadRequestException('Unknown account role CV:CASH_ON_HAND.'),
-    );
+    await expect(
+      service.update(user, 'general', { mappings: [{ moduleCode: 'CD', accountRole: 'ACCOUNTS_PAYABLE_PARENT', chartAccountId: '5' }] }),
+    ).rejects.toThrow(new BadRequestException('Unknown account role CD:ACCOUNTS_PAYABLE_PARENT.'));
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
