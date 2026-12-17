@@ -63,6 +63,12 @@ export class BranchRoleResponseDto {
   @ApiProperty()
   isActive!: boolean;
 
+  @ApiProperty({ description: 'True when the role code matches a Super Admin default role.' })
+  isDefaultRole!: boolean;
+
+  @ApiProperty({ description: 'True when the Super Admin deactivated the matching default role; the company cannot activate it.' })
+  isDeactivatedBySuperAdmin!: boolean;
+
   @ApiProperty({ type: [BranchRolePermissionResponseDto] })
   permissions!: BranchRolePermissionResponseDto[];
 }

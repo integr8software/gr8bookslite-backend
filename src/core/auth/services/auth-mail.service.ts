@@ -2,6 +2,19 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { ConfigService } from '@nestjs/config';
 import { Job, Queue, Worker, type JobsOptions, type RedisOptions } from 'bullmq';
 import { Resend, type CreateEmailOptions } from 'resend';
+import { getConfiguredFrontendOrigin } from '../../../config/environment';
+import { MailBannerAttachment } from './auth-mail-banner';
+import { MailIconAttachments } from './auth-mail-icons';
+import { MailLogoAttachment } from './auth-mail-logo';
+import {
+  buildCompanyCreatedMail,
+  buildOnboardingCongratulationsMail,
+  buildPasswordResetCodeMail,
+  buildVerificationCodeMail,
+  buildWorkspaceUserActivatedMail,
+  buildWorkspaceUserInvitationMail,
+  type MailContent,
+} from './auth-mail.template';
 
 type MailJobName =
   | 'verification-code'
@@ -62,11 +75,8 @@ type MailJobData =
 
 type MailProvider = 'resend' | 'log';
 
-type MailPayload = {
+type MailPayload = MailContent & {
   to: string;
-  subject: string;
-  text: string;
-  html: string;
 };
 
 @Injectable()
@@ -77,6 +87,8 @@ export class AuthMailService implements OnModuleInit, OnModuleDestroy {
   private readonly mailProvider: MailProvider;
   private readonly resendClient?: Resend;
   private readonly fromEmail: string;
+  private readonly frontendUrl: string;
+  private readonly codeExpiresInMinutes: number;
   private readonly queueEnabled: boolean;
   private readonly jobOptions: JobsOptions = {
     attempts: 3,
@@ -98,6 +110,15 @@ export class AuthMailService implements OnModuleInit, OnModuleDestroy {
   constructor(private readonly configService: ConfigService) {
     this.queueEnabled = this.configService.get<string>('MAIL_QUEUE_ENABLED', 'false') === 'true';
     this.fromEmail = this.configService.get<string>('MAIL_FROM', 'no-reply@example.com');
+    // validateEnvironment requires a frontend origin outside local, so the localhost fallback only applies to local development.
+    this.frontendUrl =
+      getConfiguredFrontendOrigin({
+        FRONTEND_URL: this.configService.get<string>('FRONTEND_URL'),
+        CORS_ALLOWED_ORIGINS: this.configService.get<string>('CORS_ALLOWED_ORIGINS'),
+      }) ?? 'http://localhost:3001';
+    // Same setting and default as AuthService.buildVerificationExpiry, which covers both verification and password reset codes.
+    const codeExpiresInSeconds = Number(this.configService.get<string | number>('EMAIL_VERIFICATION_EXPIRES_IN_SECONDS', 300));
+    this.codeExpiresInMinutes = Math.max(1, Math.floor(codeExpiresInSeconds / 60));
     const resendApiKey = this.configService.get<string>('RESEND_API_KEY')?.trim();
 
     if (resendApiKey) {
@@ -297,9 +318,7 @@ export class AuthMailService implements OnModuleInit, OnModuleDestroy {
   private async sendVerificationCodeNow(email: string, code: string): Promise<void> {
     await this.sendMail({
       to: email,
-      subject: 'Verify your account',
-      text: `Your verification code is ${code}. This code will expire soon.`,
-      html: `<p>Your verification code is <strong>${code}</strong>.</p><p>This code will expire soon.</p>`,
+      ...buildVerificationCodeMail({ code, expiresInMinutes: this.codeExpiresInMinutes }),
     });
 
     this.logger.debug(`Verification email sent for ${email}.`);
@@ -308,9 +327,7 @@ export class AuthMailService implements OnModuleInit, OnModuleDestroy {
   private async sendPasswordResetCodeNow(email: string, code: string): Promise<void> {
     await this.sendMail({
       to: email,
-      subject: 'Reset your password',
-      text: `Your password reset code is ${code}. This code will expire soon.`,
-      html: `<p>Your password reset code is <strong>${code}</strong>.</p><p>This code will expire soon.</p>`,
+      ...buildPasswordResetCodeMail({ code, expiresInMinutes: this.codeExpiresInMinutes }),
     });
 
     this.logger.debug(`Password reset email sent for ${email}.`);
@@ -319,13 +336,7 @@ export class AuthMailService implements OnModuleInit, OnModuleDestroy {
   private async sendOnboardingCongratulationsNow(email: string, recipientName: string, companyName: string): Promise<void> {
     await this.sendMail({
       to: email,
-      subject: 'Congratulations on completing your setup',
-      text: `Congratulations, ${recipientName}! Your onboarding for ${companyName} is complete. You can now start exploring your dashboard and setting up your workflow.`,
-      html: `
-        <p>Congratulations, <strong>${recipientName}</strong>!</p>
-        <p>Your onboarding for <strong>${companyName}</strong> is complete.</p>
-        <p>You can now start exploring your dashboard and setting up your workflow.</p>
-      `,
+      ...buildOnboardingCongratulationsMail({ recipientName, companyName, frontendUrl: this.frontendUrl }),
     });
 
     this.logger.debug(`Onboarding congratulations email sent for ${email}.`);
@@ -334,13 +345,7 @@ export class AuthMailService implements OnModuleInit, OnModuleDestroy {
   private async sendCompanyCreatedNow(email: string, recipientName: string, companyName: string): Promise<void> {
     await this.sendMail({
       to: email,
-      subject: 'Company created successfully',
-      text: `Hi ${recipientName}, you have successfully created ${companyName}. You can now manage its plan, billing, branches, satellites, and users in Workspace.`,
-      html: `
-        <p>Hi <strong>${recipientName}</strong>,</p>
-        <p>You have successfully created <strong>${companyName}</strong>.</p>
-        <p>You can now manage its plan, billing, branches, satellites, and users in Workspace.</p>
-      `,
+      ...buildCompanyCreatedMail({ recipientName, companyName, frontendUrl: this.frontendUrl }),
     });
 
     this.logger.debug(`Company created email sent for ${email}.`);
@@ -353,18 +358,9 @@ export class AuthMailService implements OnModuleInit, OnModuleDestroy {
     companyNames: string[],
     activationUrl: string,
   ): Promise<void> {
-    const companyList = companyNames.length ? companyNames.join(', ') : 'the selected workspace companies';
-
     await this.sendMail({
       to: email,
-      subject: 'Create your Gr8Books Neo password',
-      text: `Hi ${recipientName}, ${invitedByName} added you to ${companyList}. Create your password here: ${activationUrl}`,
-      html: `
-        <p>Hi <strong>${recipientName}</strong>,</p>
-        <p><strong>${invitedByName}</strong> added you to <strong>${companyList}</strong>.</p>
-        <p>Create your password to activate your workspace access.</p>
-        <p><a href="${activationUrl}">Create password</a></p>
-      `,
+      ...buildWorkspaceUserInvitationMail({ recipientName, invitedByName, companyNames, activationUrl }),
     });
 
     this.logger.debug(`Workspace user invitation email sent for ${email}.`);
@@ -401,17 +397,9 @@ export class AuthMailService implements OnModuleInit, OnModuleDestroy {
     activatedUserEmail: string,
     companyNames: string[],
   ): Promise<void> {
-    const companyList = companyNames.length > 0 ? companyNames.join(', ') : 'your workspace';
-
     await this.sendMail({
       to: email,
-      subject: 'Workspace user account activated',
-      text: `Hi ${recipientName}, ${activatedUserName} (${activatedUserEmail}) has activated their Gr8Books Neo account for ${companyList}.`,
-      html: `
-        <p>Hi <strong>${recipientName}</strong>,</p>
-        <p><strong>${activatedUserName}</strong> (${activatedUserEmail}) has activated their Gr8Books Neo account.</p>
-        <p>Company access: ${companyList}</p>
-      `,
+      ...buildWorkspaceUserActivatedMail({ recipientName, activatedUserName, activatedUserEmail, companyNames }),
     });
 
     this.logger.debug(`Workspace user activated email sent for ${email}.`);
@@ -426,6 +414,10 @@ export class AuthMailService implements OnModuleInit, OnModuleDestroy {
       const response = await this.resendClient.emails.send({
         from: this.fromEmail,
         ...payload,
+        // Attach only the images this email shows; an unused one would appear as a file attachment.
+        attachments: [MailBannerAttachment, MailLogoAttachment, ...MailIconAttachments].filter(({ contentId }) =>
+          payload.html.includes(`src="cid:${contentId}"`),
+        ),
       } satisfies CreateEmailOptions);
 
       if (response?.error) {

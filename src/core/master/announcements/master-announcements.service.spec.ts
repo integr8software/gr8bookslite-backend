@@ -10,7 +10,7 @@ describe('MasterAnnouncementsService', () => {
   let service: MasterAnnouncementsService;
   let prisma: {
     $transaction: jest.Mock;
-    announcement: { findUnique: jest.Mock; findMany: jest.Mock; create: jest.Mock; update: jest.Mock };
+    announcement: { findUnique: jest.Mock; findMany: jest.Mock; create: jest.Mock; update: jest.Mock; delete: jest.Mock };
     company: { findMany: jest.Mock };
     auditLog: { create: jest.Mock };
   };
@@ -49,7 +49,7 @@ describe('MasterAnnouncementsService', () => {
   beforeEach(() => {
     prisma = {
       $transaction: jest.fn(),
-      announcement: { findUnique: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn() },
+      announcement: { findUnique: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn().mockResolvedValue({}) },
       company: { findMany: jest.fn().mockResolvedValue([]) },
       auditLog: { create: jest.fn().mockResolvedValue({}) },
     };
@@ -265,6 +265,34 @@ describe('MasterAnnouncementsService', () => {
       await expect(service.archive(admin, ID)).rejects.toBeInstanceOf(BadRequestException);
       expect(prisma.announcement.update).not.toHaveBeenCalled();
       expect(realtime.emit).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('remove', () => {
+    it('deletes a live announcement, audits and emits', async () => {
+      prisma.announcement.findUnique.mockResolvedValue(record({ status: AnnouncementStatus.PUBLISHED, publishAt: inHours(-1) }));
+
+      await service.remove(admin, ID);
+
+      expect(prisma.announcement.delete).toHaveBeenCalledWith({ where: { id: ID } });
+      expect(auditAction()).toMatchObject({ action: 'DELETE', entityType: 'ANNOUNCEMENT' });
+      expect(realtime.emit).toHaveBeenCalledWith(['platform'], 'announcements.changed');
+    });
+
+    it('deletes a draft without emitting', async () => {
+      prisma.announcement.findUnique.mockResolvedValue(record());
+
+      await service.remove(admin, ID);
+
+      expect(prisma.announcement.delete).toHaveBeenCalled();
+      expect(realtime.emit).not.toHaveBeenCalled();
+    });
+
+    it('returns 404 for a missing announcement', async () => {
+      prisma.announcement.findUnique.mockResolvedValue(null);
+
+      await expect(service.remove(admin, ID)).rejects.toBeInstanceOf(NotFoundException);
+      expect(prisma.announcement.delete).not.toHaveBeenCalled();
     });
   });
 
