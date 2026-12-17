@@ -312,6 +312,20 @@ model ChartAccount {
   @@map("chart_accounts")
 }
 
+model ChartAccountReplacementBackup {
+  id                 String    @id @db.Uuid
+  companyId          Int       @map("company_id")
+  snapshot           Json
+  replacementIds     Json      @default("[]") @map("replacement_ids")
+  createdByUserId    Int       @map("created_by_user_id")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  restoredByUserId   Int?      @map("restored_by_user_id")
+  restoredAt         DateTime? @map("restored_at")
+
+  @@index([companyId, createdAt], map: "chart_account_replacement_backups_company_created_idx")
+  @@map("chart_account_replacement_backups")
+}
+
 model CompanyAccountMapping {
   id              BigInt       @id @default(autoincrement())
   companyId       Int          @map("company_id")

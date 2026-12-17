@@ -71,6 +71,7 @@ describe('ProjectMaintenanceService', () => {
     );
     expect(result.statistics).toEqual({ totalProjects: 1, activeProjects: 1, inactiveProjects: 0 });
     expect(result.pagination).toEqual({ page: 2, limit: 5, total: 1, totalPages: 1 });
+    expect(result.permissions.canImport).toBe(true);
     expect(result.projects[0]).toEqual(
       expect.objectContaining({ id: '20', projectCode: 'PRJ-001', projectBudget: 250000, address: 'Makati City', createdBy: 'Bay' }),
     );

@@ -10,6 +10,8 @@ describe('Journal Voucher API numbering contract', () => {
       .map((name) => Reflect.getMetadata(PATH_METADATA, prototype[name]));
 
     expect(paths).not.toContain('transaction-number');
-    expect(paths).toEqual(expect.arrayContaining(['lookups', 'maintenance-types', 'payment-voucher-usage', 'copy-from/candidates', ':id/status']));
+    expect(paths).toEqual(
+      expect.arrayContaining(['lookups', 'maintenance-types', 'import/analyze', 'payment-voucher-usage', 'copy-from/candidates', ':id/status']),
+    );
   });
 });

@@ -70,3 +70,7 @@ These are mocked unit tests. The refactor verification doc lists the manual QA a
 - **Current Implementation.** On create, the name check runs before the transaction. Two concurrent creates with the same name hit the database key and return the combined code-or-name message.
 - **Current Implementation.** `ResponsibilityCentersService.findOptions` duplicates the lookup service and no route calls it.
 - **Documentation Mismatch (fixed here).** The previous doc described `/options/:type` as filtered "by type" without saying `:type` is a type ID. It also did not describe the status cascade to ancestors on activation.
+
+## Upload history
+
+The frontend imports validated rows through the create endpoint and records the result with POST /upload-history. The event is stored in the core audit log with the authenticated uploader's user ID, account name and login email, timestamp, source file name or manual source, import mode, attempted count, created center IDs, codes and names, and any failure reason. The page reads recent events from GET /upload-history. Older events use the linked user account for the uploader name and email. A partially completed import remains visible with its successful rows and failure summary.

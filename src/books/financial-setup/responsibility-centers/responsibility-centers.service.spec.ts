@@ -6,7 +6,89 @@ import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { ResponsibilityCentersService } from './responsibility-centers.service';
 
-describe('ResponsibilityCentersService', () => {
+describe('ResponsibilityCenterService', () => {
+  it('records an upload with verified company and uploader centers', async () => {
+    const findMany = jest.fn().mockResolvedValue([{ id: 10n, code: 'CC-10', name: 'Sales' }]);
+    const create = jest.fn().mockResolvedValue({ id: 30n });
+    const users = jest.fn().mockResolvedValue([{ id: 5, name: 'Ava Smith', email: 'ava@example.com' }]);
+    const service = createService({ responsibilityCenter: { findMany }, auditLog: { create }, user: { findMany: users } });
+
+    await expect(
+      service.recordUpload(createSuperAdmin(), {
+        fileName: 'centers.csv',
+        mode: 'all-rows',
+        attemptedCount: 2,
+        centerIds: ['10'],
+        failureReason: 'Second row failed',
+      }),
+    ).resolves.toEqual({ id: '30' });
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: { in: [10n] }, companyId: 77, createdByUserId: 5, deletedAt: null },
+      }),
+    );
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'UPLOAD_PARTIAL',
+          companyId: 77,
+          actorUserId: 5,
+          metadata: expect.objectContaining({
+            attemptedCount: 2,
+            actorName: 'Ava Smith',
+            actorEmail: 'ava@example.com',
+            centers: [{ id: '10', code: 'CC-10', name: 'Sales' }],
+          }),
+        }),
+      }),
+    );
+  });
+
+  it('shows the logged-in uploader for existing and new history events', async () => {
+    const findMany = jest.fn().mockResolvedValue([
+      {
+        id: 31n,
+        metadata: { fileName: 'centers.csv', centers: [], actorName: 'Ava Smith', actorEmail: 'ava@example.com' },
+        actorUser: { name: 'Changed Name', email: 'ava@example.com' },
+        createdAt: new Date('2026-11-12T01:00:00.000Z'),
+      },
+      {
+        id: 30n,
+        metadata: { fileName: 'older.csv', centers: [] },
+        actorUser: { name: 'Ben Jones', email: 'ben@example.com' },
+        createdAt: new Date('2026-11-11T01:00:00.000Z'),
+      },
+    ]);
+    const service = createService({ auditLog: { findMany } });
+
+    const result = await service.getUploadHistory(createSuperAdmin());
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { companyId: 77, entityType: 'ResponsibilityCenterUpload' },
+        include: { actorUser: { select: { name: true, email: true } } },
+      }),
+    );
+    expect(result.uploads.map(({ actorName, actorEmail }) => ({ actorName, actorEmail }))).toEqual([
+      { actorName: 'Ava Smith', actorEmail: 'ava@example.com' },
+      { actorName: 'Ben Jones', actorEmail: 'ben@example.com' },
+    ]);
+  });
+
+  it('rejects upload history that claims centers belonging to another user or company', async () => {
+    const create = jest.fn();
+    const service = createService({ responsibilityCenter: { findMany: jest.fn().mockResolvedValue([]) }, auditLog: { create } });
+    await expect(
+      service.recordUpload(createSuperAdmin(), {
+        fileName: 'centers.csv',
+        mode: 'all-valid',
+        attemptedCount: 1,
+        centerIds: ['10'],
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('generates the next type-scoped code with escaped dynamic prefixes', async () => {
     const service = createService();
     const tx = {

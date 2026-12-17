@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { AccessControlModule } from '../../../common/access/access-control.module';
 import { CompanyCurrencyModule } from '../../../common/currency/company-currency.module';
 import { PrismaModule } from '../../../prisma/prisma.module';
@@ -16,6 +17,7 @@ import { TransactionNumberSequencesModule } from '../../system-administration/tr
 import { DisbursementVoucherController } from './disbursement-voucher.controller';
 import { DisbursementVoucherService } from './disbursement-voucher.service';
 import { DisbursementVoucherAccountingService } from './services/disbursement-voucher-accounting.service';
+import { DisbursementVoucherImportAnalysisService } from './disbursement-voucher-import-analysis.service';
 import { DisbursementVoucherCheckReleaseService } from './services/disbursement-voucher-check-release.service';
 import { RealtimeModule } from '../../../core/realtime/realtime.module';
 
@@ -23,6 +25,7 @@ import { RealtimeModule } from '../../../core/realtime/realtime.module';
   imports: [
     RealtimeModule,
     PrismaModule,
+    ConfigModule,
     CompanyCurrencyModule,
     AccessControlModule,
     AuthModule,
@@ -38,7 +41,12 @@ import { RealtimeModule } from '../../../core/realtime/realtime.module';
     TransactionNumberSequencesModule,
   ],
   controllers: [DisbursementVoucherController],
-  providers: [DisbursementVoucherService, DisbursementVoucherAccountingService, DisbursementVoucherCheckReleaseService],
+  providers: [
+    DisbursementVoucherService,
+    DisbursementVoucherAccountingService,
+    DisbursementVoucherImportAnalysisService,
+    DisbursementVoucherCheckReleaseService,
+  ],
   exports: [DisbursementVoucherService, DisbursementVoucherAccountingService, DisbursementVoucherCheckReleaseService],
 })
 export class DisbursementVoucherModule {}
