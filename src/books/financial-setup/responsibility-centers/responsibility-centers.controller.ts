@@ -5,6 +5,7 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import { CreateResponsibilityCenterDto } from './dto/create-responsibility-center.dto';
 import { RecordResponsibilityCenterUploadDto } from './dto/record-responsibility-center-upload.dto';
+import { RecordResponsibilityCenterUploadResponseDto, ResponsibilityCenterUploadHistoryResponseDto } from './dto/responsibility-center-upload-response.dto';
 import { GetResponsibilityCenterListQueryDto } from './dto/get-responsibility-center-list-query.dto';
 import { UpdateResponsibilityCenterStatusDto } from './dto/update-responsibility-center-status.dto';
 import { UpdateResponsibilityCenterDto } from './dto/update-responsibility-center.dto';
@@ -88,12 +89,14 @@ export class ResponsibilityCentersController {
 
   @Get('upload-history')
   @ApiOperation({ summary: 'Get responsibility center upload history and audit trail' })
+  @ApiOkResponse({ type: ResponsibilityCenterUploadHistoryResponseDto })
   uploadHistory(@CurrentUser() user: AuthUser) {
     return this.responsibilityCentersService.getUploadHistory(user);
   }
 
   @Post('upload-history')
   @ApiOperation({ summary: 'Record a responsibility center upload result' })
+  @ApiCreatedResponse({ type: RecordResponsibilityCenterUploadResponseDto })
   recordUpload(@CurrentUser() user: AuthUser, @Body() dto: RecordResponsibilityCenterUploadDto) {
     return this.responsibilityCentersService.recordUpload(user, dto);
   }

@@ -134,7 +134,12 @@ const AccountingBaseSidebarTemplate = [
     key: 'other-transactions',
     label: 'Other Transactions',
     iconName: 'asset',
-    children: [link('others-fixed-asset', 'FA', 'asset'), link('others-beginning-balance-uploader', 'BBU', 'journal'), link('others-query-generator', 'QG', 'journal'), link('others-transaction-uploader', 'TU', 'journal')],
+    children: [
+      link('others-fixed-asset', 'FA', 'asset'),
+      link('others-beginning-balance-uploader', 'BBU', 'journal'),
+      link('others-query-generator', 'QG', 'journal'),
+      link('others-transaction-uploader', 'TU', 'journal'),
+    ],
   },
   reportsSection(AccountingReportLinks),
   {

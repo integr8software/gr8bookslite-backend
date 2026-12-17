@@ -5,7 +5,7 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { ensureModuleAction } from '../../../common/utils/module-permissions.util';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
-import type { AnalyzePurchaseRequestImportResponseDto, PurchaseRequestImportField } from './dto/analyze-purchase-request-import.dto';
+import type { AnalyzePurchaseRequestImportResponseDto, PurchaseRequestImportField } from './dto/analyze-purchase-request-import-response.dto';
 
 const fields: PurchaseRequestImportField[] = ['itemCode', 'barcode', 'description', 'uom', 'quantity', 'lotNo', 'cost', 'responsibilityCenter'];
 const aliases: Record<PurchaseRequestImportField, string[]> = {

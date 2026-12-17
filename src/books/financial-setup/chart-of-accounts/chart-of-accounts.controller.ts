@@ -23,6 +23,11 @@ import { AnalyzeChartAccountImportDto, AnalyzeChartAccountImportResponseDto } fr
 import { ChartAccountImportAnalysisService } from './chart-account-import-analysis.service';
 import { ChartAccountReplacementService } from './chart-account-replacement.service';
 import { ReplaceChartAccountsDto } from './dto/replace-chart-accounts.dto';
+import {
+  LatestChartReplacementResponseDto,
+  ReplaceChartAccountsResponseDto,
+  RestoreChartReplacementResponseDto,
+} from './dto/chart-account-replacement-response.dto';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -49,6 +54,7 @@ export class ChartOfAccountsController {
 
   @Get('import/replacements/latest')
   @ApiOperation({ summary: 'Get the latest restorable Chart of Accounts replacement' })
+  @ApiOkResponse({ type: LatestChartReplacementResponseDto })
   latestReplacement(@CurrentUser() user: AuthUser) {
     return this.chartAccountReplacementService.latest(user);
   }
@@ -56,6 +62,7 @@ export class ChartOfAccountsController {
   @Post('import/replace')
   @HttpCode(200)
   @ApiOperation({ summary: 'Atomically replace the company Chart of Accounts and back up linked setup records' })
+  @ApiOkResponse({ type: ReplaceChartAccountsResponseDto })
   replaceImport(@CurrentUser() user: AuthUser, @Body() dto: ReplaceChartAccountsDto) {
     return this.chartAccountReplacementService.replace(user, dto);
   }
@@ -63,6 +70,7 @@ export class ChartOfAccountsController {
   @Post('import/replacements/:id/restore')
   @HttpCode(200)
   @ApiOperation({ summary: 'Restore a previous Chart of Accounts and its linked setup records' })
+  @ApiOkResponse({ type: RestoreChartReplacementResponseDto })
   restoreReplacement(@CurrentUser() user: AuthUser, @Param('id', new ParseUUIDPipe()) id: string) {
     return this.chartAccountReplacementService.restore(user, id);
   }

@@ -23,6 +23,20 @@ export const OtherProfiles = defineAiModuleProfiles([
     summary: 'Uploads and reviews opening balances used to initialize supported accounting records.',
   },
   {
+    moduleCode: 'QG',
+    name: 'Query Generator',
+    area: 'Other Transactions',
+    aliases: ['journal query', 'query report', 'transaction query'],
+    summary: 'Filters posted journal entries by date, book, account, and responsibility center for reporting.',
+  },
+  {
+    moduleCode: 'TU',
+    name: 'Transaction Uploader',
+    area: 'Other Transactions',
+    aliases: ['transaction import', 'upload transactions', 'voucher uploader'],
+    summary: 'Maps, validates, and uploads supported transaction records from spreadsheets.',
+  },
+  {
     moduleCode: 'PJM',
     name: 'Projects',
     area: 'Project Maintenance',

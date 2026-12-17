@@ -4,7 +4,8 @@ import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import { CreatePurchaseRequestDto } from './dto/create-purchase-request.dto';
-import { AnalyzePurchaseRequestImportDto, AnalyzePurchaseRequestImportResponseDto } from './dto/analyze-purchase-request-import.dto';
+import { AnalyzePurchaseRequestImportDto } from './dto/analyze-purchase-request-import.dto';
+import { AnalyzePurchaseRequestImportResponseDto } from './dto/analyze-purchase-request-import-response.dto';
 import { GetPurchaseRequestListQueryDto } from './dto/get-purchase-request-list-query.dto';
 import {
   PurchaseRequestContainerResponseDto,

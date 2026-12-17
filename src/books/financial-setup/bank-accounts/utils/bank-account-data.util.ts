@@ -70,7 +70,9 @@ export function validateBankInput(dto: BankAccountInput, options: { allowBlankSe
 
   const startLength = (dto.seriesStart ?? '').trim().length;
   if (dto.seriesDigits < startLength || dto.seriesDigits > MaxSeriesDigits) {
-    throw new BadRequestException(`Series digits must be from ${Math.max(startLength, 1)} to ${MaxSeriesDigits}.`);
+    throw new BadRequestException(
+      `Series digits must be from ${Math.max(startLength, 1)} to ${MaxSeriesDigits}${startLength ? ` (Series Start has ${startLength} digits)` : ''}.`,
+    );
   }
 
   if (dto.seriesStart?.trim() && dto.seriesEnd?.trim() && Number(dto.seriesStart) > Number(dto.seriesEnd)) {

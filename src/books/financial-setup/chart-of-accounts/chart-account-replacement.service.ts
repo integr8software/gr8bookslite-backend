@@ -19,10 +19,7 @@ import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { ReplaceChartAccountsDto } from './dto/replace-chart-accounts.dto';
 import { assertCanCreateAccountLevel } from './utils/chart-account-code.util';
 
-type SetupSource = { table: string; columns: string[]; remove: boolean; extraWhere?: string };
-const oldAccounts = 'SELECT id FROM "chart_accounts" WHERE company_id = $1';
-const accountReference = (column: string) => `t."${column}" IN (${oldAccounts})`;
-const bankReference = `t."default_bank_account_id" IN (SELECT id FROM "bank_accounts" WHERE coa_id IN (${oldAccounts}))`;
+type SetupSource = { table: string; columns: string[]; remove: boolean };
 export const setupSources: SetupSource[] = [
   { table: 'company_account_mappings', columns: ['chart_account_id'], remove: true },
   { table: 'bank_accounts', columns: ['coa_id'], remove: true },
@@ -40,7 +37,6 @@ export const setupSources: SetupSource[] = [
       'default_bank_account_id',
     ],
     remove: false,
-    extraWhere: bankReference,
   },
   { table: 'cash_advance_types', columns: ['advance_account_id'], remove: false },
   { table: 'item_categories', columns: ['inventory_account_id', 'sales_account_id', 'cost_of_sales_account_id', 'expense_account_id'], remove: false },
@@ -48,12 +44,17 @@ export const setupSources: SetupSource[] = [
 const replacementSources = setupSources.filter((source) => source.remove);
 const nullableSources = setupSources.filter((source) => !source.remove);
 const quote = (identifier: string) => `"${identifier.replaceAll('"', '""')}"`;
-const whereFor = (source: SetupSource) =>
-  `t.company_id = $1 AND (${source.columns
+const identifier = (name: string) => Prisma.raw(quote(name));
+const oldAccountsFor = (companyId: number) => Prisma.sql`SELECT id FROM "chart_accounts" WHERE company_id = ${companyId}`;
+const whereFor = (source: SetupSource, companyId: number): Prisma.Sql => {
+  const references = source.columns
     .filter((column) => column !== 'default_bank_account_id')
-    .map(accountReference)
-    .concat(source.extraWhere ? [source.extraWhere] : [])
-    .join(' OR ')})`;
+    .map((column) => Prisma.sql`t.${identifier(column)} IN (${oldAccountsFor(companyId)})`);
+  if (source.table === 'parties') {
+    references.push(Prisma.sql`t."default_bank_account_id" IN (SELECT id FROM "bank_accounts" WHERE coa_id IN (${oldAccountsFor(companyId)}))`);
+  }
+  return Prisma.sql`t.company_id = ${companyId} AND (${Prisma.join(references, ' OR ')})`;
+};
 
 @Injectable()
 export class ChartAccountReplacementService {
@@ -96,8 +97,7 @@ export class ChartAccountReplacementService {
           await this.assertNoExternalReferences(
             tx,
             'chart_accounts',
-            't.company_id = $1',
-            companyId,
+            Prisma.sql`t.company_id = ${companyId}`,
             new Set(
               setupSources
                 .flatMap((source) => source.columns.map((column) => `${source.table}.${column}`))
@@ -106,18 +106,18 @@ export class ChartAccountReplacementService {
           );
           for (const source of replacementSources) {
             const allowed = source.table === 'bank_accounts' ? new Set(['parties.default_bank_account_id']) : new Set<string>();
-            await this.assertNoExternalReferences(tx, source.table, whereFor(source), companyId, allowed);
+            await this.assertNoExternalReferences(tx, source.table, whereFor(source, companyId), allowed);
           }
           step = 'saving the restore point';
           await this.snapshot(tx, backupId, companyId, user.id);
           step = 'clearing linked setup references';
           for (const source of nullableSources) {
-            const assignments = source.columns.map((column) => `${quote(column)} = NULL`).join(', ');
-            await tx.$executeRawUnsafe(`UPDATE ${quote(source.table)} t SET ${assignments} WHERE ${whereFor(source)}`, companyId);
+            const assignments = Prisma.join(source.columns.map((column) => Prisma.sql`${identifier(column)} = NULL`));
+            await tx.$executeRaw(Prisma.sql`UPDATE ${identifier(source.table)} t SET ${assignments} WHERE ${whereFor(source, companyId)}`);
           }
           step = 'removing linked setup records';
           for (const source of replacementSources) {
-            await tx.$executeRawUnsafe(`DELETE FROM ${quote(source.table)} t WHERE ${whereFor(source)}`, companyId);
+            await tx.$executeRaw(Prisma.sql`DELETE FROM ${identifier(source.table)} t WHERE ${whereFor(source, companyId)}`);
           }
           step = 'removing the previous chart';
           await this.deleteChart(tx, companyId);
@@ -159,10 +159,8 @@ export class ChartAccountReplacementService {
             created.push({ id: account.id, level: row.accountLevel, parentId: parent?.id ?? null, type: row.accountType, name: row.accountName.trim() });
           }
           step = 'saving replacement details';
-          await tx.$executeRawUnsafe(
-            'UPDATE chart_account_replacement_backups SET replacement_ids = $1::jsonb WHERE id = $2::uuid',
-            JSON.stringify(created.map((account) => account.id.toString())),
-            backupId,
+          await tx.$executeRaw(
+            Prisma.sql`UPDATE chart_account_replacement_backups SET replacement_ids = ${JSON.stringify(created.map((account) => account.id.toString()))}::jsonb WHERE id = ${backupId}::uuid`,
           );
           return created.length;
         },
@@ -190,31 +188,26 @@ export class ChartAccountReplacementService {
           select: { id: true },
         });
         if (latest?.id !== backupId) throw new ConflictException('Restore the latest chart replacement first.');
-        const extra = await tx.$queryRawUnsafe<{ exists: boolean }[]>(
-          'SELECT EXISTS(SELECT 1 FROM chart_accounts WHERE company_id = $1 AND NOT (id::text IN (SELECT jsonb_array_elements_text(replacement_ids) FROM chart_account_replacement_backups WHERE id = $2::uuid))) AS exists',
-          companyId,
-          backupId,
+        const extra = await tx.$queryRaw<{ exists: boolean }[]>(
+          Prisma.sql`SELECT EXISTS(SELECT 1 FROM chart_accounts WHERE company_id = ${companyId} AND NOT (id::text IN (SELECT jsonb_array_elements_text(replacement_ids) FROM chart_account_replacement_backups WHERE id = ${backupId}::uuid))) AS exists`,
         );
         if (extra[0]?.exists) throw new ConflictException('New accounts were added after this import. Remove or resolve them before restoring.');
-        await this.assertNoExternalReferences(tx, 'chart_accounts', 't.company_id = $1', companyId, new Set());
+        await this.assertNoExternalReferences(tx, 'chart_accounts', Prisma.sql`t.company_id = ${companyId}`, new Set());
         await this.deleteChart(tx, companyId);
         for (const level of [ChartAccountLevel.MAJOR, ChartAccountLevel.SUB1, ChartAccountLevel.SUB2, ChartAccountLevel.SUB3, ChartAccountLevel.SPECIFIC]) {
-          await tx.$executeRawUnsafe(
-            `INSERT INTO chart_accounts SELECT * FROM jsonb_populate_recordset(NULL::chart_accounts, (SELECT snapshot->'chart_accounts' FROM chart_account_replacement_backups WHERE id = $1::uuid)) AS old WHERE old.account_level = '${level}'`,
-            backupId,
+          await tx.$executeRaw(
+            Prisma.sql`INSERT INTO chart_accounts SELECT * FROM jsonb_populate_recordset(NULL::chart_accounts, (SELECT snapshot->'chart_accounts' FROM chart_account_replacement_backups WHERE id = ${backupId}::uuid)) AS old WHERE old.account_level::text = ${level}`,
           );
         }
         for (const source of replacementSources) {
-          await tx.$executeRawUnsafe(
-            `INSERT INTO ${quote(source.table)} SELECT * FROM jsonb_populate_recordset(NULL::${quote(source.table)}, (SELECT snapshot->'${source.table}' FROM chart_account_replacement_backups WHERE id = $1::uuid))`,
-            backupId,
+          await tx.$executeRaw(
+            Prisma.sql`INSERT INTO ${identifier(source.table)} SELECT * FROM jsonb_populate_recordset(NULL::${identifier(source.table)}, (SELECT snapshot->${source.table} FROM chart_account_replacement_backups WHERE id = ${backupId}::uuid))`,
           );
         }
         for (const source of nullableSources) {
-          const assignments = source.columns.map((column) => `${quote(column)} = (old.value->>'${column}')::bigint`).join(', ');
-          await tx.$executeRawUnsafe(
-            `UPDATE ${quote(source.table)} t SET ${assignments} FROM jsonb_array_elements((SELECT snapshot->'${source.table}' FROM chart_account_replacement_backups WHERE id = $1::uuid)) old(value) WHERE t.id = (old.value->>'id')::bigint`,
-            backupId,
+          const assignments = Prisma.join(source.columns.map((column) => Prisma.sql`${identifier(column)} = (old.value->>${column})::bigint`));
+          await tx.$executeRaw(
+            Prisma.sql`UPDATE ${identifier(source.table)} t SET ${assignments} FROM jsonb_array_elements((SELECT snapshot->${source.table} FROM chart_account_replacement_backups WHERE id = ${backupId}::uuid)) old(value) WHERE t.id = (old.value->>'id')::bigint`,
           );
         }
         await tx.chartAccountReplacementBackup.update({ where: { id: backupId }, data: { restoredAt: new Date(), restoredByUserId: user.id } });
@@ -229,9 +222,9 @@ export class ChartAccountReplacementService {
   }
 
   private async assertBackupTableReady() {
-    const result = await this.prismaProvider.persistence.$queryRawUnsafe<{ ready: boolean }[]>(
-      "SELECT to_regclass('public.chart_account_replacement_backups') IS NOT NULL AS ready",
-    );
+    const result = await this.prismaProvider.persistence.$queryRaw<{ ready: boolean }[]>`
+      SELECT to_regclass('public.chart_account_replacement_backups') IS NOT NULL AS ready
+    `;
     if (!result[0]?.ready) {
       throw new ServiceUnavailableException('Chart replacement storage is not ready. Apply the latest Books database migrations and retry.');
     }
@@ -239,25 +232,21 @@ export class ChartAccountReplacementService {
 
   private async snapshot(tx: Prisma.TransactionClient, id: string, companyId: number, userId: number) {
     const sections = [
-      `'chart_accounts', (SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]'::jsonb) FROM chart_accounts t WHERE t.company_id = $2)`,
+      Prisma.sql`'chart_accounts', (SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]'::jsonb) FROM chart_accounts t WHERE t.company_id = ${companyId})`,
       ...setupSources.map(
         (source) =>
-          `'${source.table}', (SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]'::jsonb) FROM ${quote(source.table)} t WHERE ${whereFor(source).replaceAll('$1', '$2')})`,
+          Prisma.sql`${source.table}, (SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]'::jsonb) FROM ${identifier(source.table)} t WHERE ${whereFor(source, companyId)})`,
       ),
     ];
-    await tx.$executeRawUnsafe(
-      `INSERT INTO chart_account_replacement_backups (id, company_id, snapshot, created_by_user_id) VALUES ($1::uuid, $2, jsonb_build_object(${sections.join(', ')}), $3)`,
-      id,
-      companyId,
-      userId,
+    await tx.$executeRaw(
+      Prisma.sql`INSERT INTO chart_account_replacement_backups (id, company_id, snapshot, created_by_user_id) VALUES (${id}::uuid, ${companyId}, jsonb_build_object(${Prisma.join(sections)}), ${userId})`,
     );
   }
 
   private async deleteChart(tx: Prisma.TransactionClient, companyId: number) {
     for (;;) {
-      const removed = await tx.$executeRawUnsafe(
-        'DELETE FROM chart_accounts a WHERE a.company_id = $1 AND NOT EXISTS (SELECT 1 FROM chart_accounts child WHERE child.parent_account_id = a.id)',
-        companyId,
+      const removed = await tx.$executeRaw(
+        Prisma.sql`DELETE FROM chart_accounts a WHERE a.company_id = ${companyId} AND NOT EXISTS (SELECT 1 FROM chart_accounts child WHERE child.parent_account_id = a.id)`,
       );
       if (!removed) break;
     }
@@ -265,15 +254,14 @@ export class ChartAccountReplacementService {
     if (remaining) throw new ConflictException('Could not remove the previous chart hierarchy.');
   }
 
-  private async assertNoExternalReferences(tx: Prisma.TransactionClient, table: string, affectedWhere: string, companyId: number, allowed: Set<string>) {
-    const keys = await tx.$queryRawUnsafe<{ tableName: string; columnName: string }[]>(
-      `SELECT source.relname AS "tableName", field.attname AS "columnName" FROM pg_constraint fk JOIN pg_class source ON source.oid = fk.conrelid JOIN pg_attribute field ON field.attrelid = fk.conrelid AND field.attnum = fk.conkey[1] WHERE fk.contype = 'f' AND fk.confrelid = '${table}'::regclass`,
+  private async assertNoExternalReferences(tx: Prisma.TransactionClient, table: string, affectedWhere: Prisma.Sql, allowed: Set<string>) {
+    const keys = await tx.$queryRaw<{ tableName: string; columnName: string }[]>(
+      Prisma.sql`SELECT source.relname AS "tableName", field.attname AS "columnName" FROM pg_constraint fk JOIN pg_class source ON source.oid = fk.conrelid JOIN pg_attribute field ON field.attrelid = fk.conrelid AND field.attnum = fk.conkey[1] WHERE fk.contype = 'f' AND fk.confrelid = ${table}::regclass`,
     );
     for (const key of keys) {
       if (key.tableName === 'chart_accounts' || allowed.has(`${key.tableName}.${key.columnName}`)) continue;
-      const rows = await tx.$queryRawUnsafe<{ exists: boolean }[]>(
-        `SELECT EXISTS(SELECT 1 FROM ${quote(key.tableName)} ref WHERE ref.${quote(key.columnName)} IN (SELECT t.id FROM ${quote(table)} t WHERE ${affectedWhere})) AS exists`,
-        companyId,
+      const rows = await tx.$queryRaw<{ exists: boolean }[]>(
+        Prisma.sql`SELECT EXISTS(SELECT 1 FROM ${identifier(key.tableName)} ref WHERE ref.${identifier(key.columnName)} IN (SELECT t.id FROM ${identifier(table)} t WHERE ${affectedWhere})) AS exists`,
       );
       if (rows[0]?.exists) throw new ConflictException(`Chart replacement is blocked by linked ${key.tableName} records. No accounts were changed.`);
     }
