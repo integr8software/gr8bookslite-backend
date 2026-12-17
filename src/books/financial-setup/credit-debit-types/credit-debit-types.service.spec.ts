@@ -1,8 +1,8 @@
 import { booksPersistence } from '../../../../test/helpers/books-persistence';
-import { ForbiddenException, NotFoundException, ConflictException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException, ConflictException } from '@nestjs/common';
 import { Prisma } from '#gr8neo/prisma/books';
 import { CreditDebitTypesService } from './credit-debit-types.service';
-import { CreditDebitTypesDefaults, seedCompanyCreditDebitTypesDefaults } from './seed/credit-debit-types.seed';
+import { CreditDebitTypesDefaults, creditDebitTypeNameKey, seedCompanyCreditDebitTypesDefaults } from './seed/credit-debit-types.seed';
 import { MemoKind, MemoTypeStatus } from './dto/credit-debit-types.dto';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { AppRole } from '../../../common/enums/app-role.enum';
@@ -18,18 +18,19 @@ describe('CreditDebitTypesService', () => {
   } as unknown as AuthUser;
 
   const dto = {
-    memoKind: MemoKind.Credit,
-    memoType: 'Sales Return',
-    purpose: 'Returned goods',
-    defaultAccount: 'Sales Returns and Allowances',
-    status: MemoTypeStatus.Active,
+    memoKind: MemoKind.CREDIT,
+    name: 'Sales Return',
+    description: 'Returned goods',
+    defaultCoaId: '41',
+    status: MemoTypeStatus.ACTIVE,
   };
 
-  const record = { ...dto, id: 1n, companyId: 12 };
+  const record = { ...dto, id: 1n, companyId: 12, defaultCoaId: 41n, defaultCoa: { accountCode: '4010000004', accountTitle: 'Sales Returns' } };
 
   let prisma: {
     membership: { findUnique: jest.Mock };
-    creditDebitMaintenance: {
+    chartAccount: { findFirst: jest.Mock };
+    creditDebitType: {
       findMany: jest.Mock;
       findFirst: jest.Mock;
       create: jest.Mock;
@@ -45,7 +46,8 @@ describe('CreditDebitTypesService', () => {
       membership: {
         findUnique: jest.fn().mockResolvedValue({ status: 'ACTIVE' }),
       },
-      creditDebitMaintenance: {
+      chartAccount: { findFirst: jest.fn().mockResolvedValue({ id: 41n }) },
+      creditDebitType: {
         findMany: jest.fn().mockResolvedValue([record]),
         findFirst: jest.fn().mockResolvedValue(record),
         create: jest.fn().mockResolvedValue(record),
@@ -62,45 +64,67 @@ describe('CreditDebitTypesService', () => {
     await expect(service.findAll(memoUser)).rejects.toBeInstanceOf(ForbiddenException);
     const result = await service.findOptions(memoUser);
 
-    expect(prisma.creditDebitMaintenance.findMany).toHaveBeenCalledWith({
-      where: { companyId: 12, status: 'Active' },
-      orderBy: [{ memoKind: 'asc' }, { id: 'asc' }],
+    expect(prisma.creditDebitType.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { companyId: 12, status: 'ACTIVE' }, orderBy: [{ memoKind: 'asc' }, { id: 'asc' }] }),
+    );
+    expect(result.records[0]).toMatchObject({
+      id: '1',
+      name: 'Sales Return',
+      defaultCoaId: '41',
+      defaultCoaCode: '4010000004',
+      defaultCoaTitle: 'Sales Returns',
     });
-    expect(result.records[0]).toMatchObject({ id: '1', memoType: 'Sales Return' });
   });
 
   it('scopes list reads to the active company and serializes IDs', async () => {
     const result = await service.findAll(user);
-    expect(prisma.creditDebitMaintenance.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { companyId: 12 } }));
+    expect(prisma.creditDebitType.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { companyId: 12 } }));
     expect(result.records[0].id).toBe('1');
   });
 
   it('rejects writes without create permission before accessing records', async () => {
     await expect(service.create({ ...user, permissions: ['CDM:view'] }, dto)).rejects.toBeInstanceOf(ForbiddenException);
-    expect(prisma.creditDebitMaintenance.create).not.toHaveBeenCalled();
+    expect(prisma.creditDebitType.create).not.toHaveBeenCalled();
   });
 
   it('cannot update a record outside the active company', async () => {
-    prisma.creditDebitMaintenance.findFirst.mockResolvedValue(null);
+    prisma.creditDebitType.findFirst.mockResolvedValue(null);
     await expect(service.update(user, '99', dto)).rejects.toBeInstanceOf(NotFoundException);
-    expect(prisma.creditDebitMaintenance.findFirst).toHaveBeenCalledWith({
-      where: { id: 99n, companyId: 12 },
-    });
-    expect(prisma.creditDebitMaintenance.update).not.toHaveBeenCalled();
+    expect(prisma.creditDebitType.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 99n, companyId: 12 } }));
+    expect(prisma.creditDebitType.update).not.toHaveBeenCalled();
   });
 
-  it('normalizes duplicate names and reports unique conflicts', async () => {
-    prisma.creditDebitMaintenance.create.mockRejectedValue(
+  it('rejects a name already used in the same category, ignoring case', async () => {
+    prisma.creditDebitType.findFirst.mockResolvedValue({ id: 2n });
+    await expect(service.create(user, { ...dto, name: 'SALES RETURN' })).rejects.toBeInstanceOf(ConflictException);
+    expect(prisma.creditDebitType.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { companyId: 12, memoKind: 'CREDIT', name: { equals: 'SALES RETURN', mode: 'insensitive' } } }),
+    );
+    expect(prisma.creditDebitType.create).not.toHaveBeenCalled();
+  });
+
+  it('excludes the record itself from the duplicate name check on update', async () => {
+    prisma.creditDebitType.findFirst.mockResolvedValueOnce(record).mockResolvedValueOnce(null);
+    await service.update(user, '1', dto);
+    expect(prisma.creditDebitType.findFirst).toHaveBeenLastCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ memoKind: 'CREDIT', id: { not: 1n } }) }),
+    );
+    expect(prisma.creditDebitType.update).toHaveBeenCalled();
+  });
+
+  it('reports unique conflicts from concurrent saves', async () => {
+    prisma.creditDebitType.findFirst.mockResolvedValue(null);
+    prisma.creditDebitType.create.mockRejectedValue(
       new Prisma.PrismaClientKnownRequestError('duplicate', {
         code: 'P2002',
         clientVersion: '6',
       }),
     );
     await expect(service.create(user, dto)).rejects.toBeInstanceOf(ConflictException);
-    expect(prisma.creditDebitMaintenance.create).toHaveBeenCalledWith(
+    expect(prisma.creditDebitType.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          normalizedName: 'sales return',
+          defaultCoaId: 41n,
           companyId: 12,
           createdByUserId: 7,
         }),
@@ -108,30 +132,39 @@ describe('CreditDebitTypesService', () => {
     );
   });
 
+  it('rejects a default account that is not an active posting account of the company', async () => {
+    prisma.creditDebitType.findFirst.mockResolvedValue(null);
+    prisma.chartAccount.findFirst.mockResolvedValue(null);
+    await expect(service.create(user, dto)).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.chartAccount.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ id: 41n, companyId: 12, status: 'ACTIVE', isPostingAccount: true }) }),
+    );
+    expect(prisma.creditDebitType.create).not.toHaveBeenCalled();
+  });
+
   it('changes only status and audit metadata', async () => {
-    await service.updateStatus(user, '1', { status: MemoTypeStatus.Inactive });
-    expect(prisma.creditDebitMaintenance.update).toHaveBeenCalledWith({
-      where: { id: 1n, companyId: 12 },
-      data: { status: 'Inactive', updatedByUserId: 7 },
-    });
+    await service.updateStatus(user, '1', { status: MemoTypeStatus.INACTIVE });
+    expect(prisma.creditDebitType.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 1n, companyId: 12 }, data: { status: 'INACTIVE', updatedByUserId: 7 } }),
+    );
+  });
+
+  it('does not activate a type without a default account', async () => {
+    prisma.creditDebitType.findFirst.mockResolvedValue({ ...record, defaultCoaId: null, defaultCoa: null });
+    await expect(service.updateStatus(user, '1', { status: MemoTypeStatus.ACTIVE })).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.creditDebitType.update).not.toHaveBeenCalled();
   });
 
   it('seeds all 8 credit and 12 debit defaults without overwriting records', async () => {
-    expect(MemoKind.Debit).toBe('Debit');
-    expect(CreditDebitTypesDefaults.filter((row) => row.memoKind === 'Credit')).toHaveLength(8);
-    expect(CreditDebitTypesDefaults.filter((row) => row.memoKind === 'Debit')).toHaveLength(12);
-    expect(new Set(CreditDebitTypesDefaults.map((row) => `${row.memoKind}:${row.normalizedName}`)).size).toBe(20);
-    await seedCompanyCreditDebitTypesDefaults(prisma as any, 12);
-    expect(prisma.creditDebitMaintenance.createMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.arrayContaining([
-          expect.objectContaining({
-            companyId: 12,
-            seedKey: 'credit-sales-return',
-          }),
-        ]),
-        skipDuplicates: true,
-      }),
-    );
+    expect(CreditDebitTypesDefaults.filter((row) => row.memoKind === 'CREDIT')).toHaveLength(8);
+    expect(CreditDebitTypesDefaults.filter((row) => row.memoKind === 'DEBIT')).toHaveLength(12);
+    expect(new Set(CreditDebitTypesDefaults.map((row) => creditDebitTypeNameKey(row))).size).toBe(20);
+    // A company that renamed the case of a default keeps it; only the other 19 are added.
+    prisma.creditDebitType.findMany.mockResolvedValue([{ memoKind: 'CREDIT', name: 'SALES RETURN' }]);
+    await seedCompanyCreditDebitTypesDefaults({ ...prisma, chartAccount: { findMany: jest.fn().mockResolvedValue([]) } } as any, 12);
+    const { data } = prisma.creditDebitType.createMany.mock.calls[0][0];
+    expect(data).toHaveLength(19);
+    expect(data).not.toContainEqual(expect.objectContaining({ memoKind: 'CREDIT', name: 'Sales Return' }));
+    expect(data[0]).toMatchObject({ companyId: 12, defaultCoaId: null, status: 'INACTIVE' });
   });
 });

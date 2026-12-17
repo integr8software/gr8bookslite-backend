@@ -42,10 +42,6 @@ export class CreateFundsDto {
 
 export class UpdateFundsDto extends PartialType(CreateFundsDto) {}
 
-/**
- * ACTIVE <-> SUSPENDED; ACTIVE/SUSPENDED -> FOR_CLOSURE (initiate closure); FOR_CLOSURE -> ACTIVE (cancel closure,
- * only while no closure return is live). CLOSED is set by POST :id/close once the closure is complete.
- */
 export class UpdateFundsStatusDto {
   @ApiProperty({ enum: [FundStatus.ACTIVE, FundStatus.SUSPENDED, FundStatus.FOR_CLOSURE] })
   @IsIn([FundStatus.ACTIVE, FundStatus.SUSPENDED, FundStatus.FOR_CLOSURE])
@@ -54,7 +50,6 @@ export class UpdateFundsStatusDto {
   @ApiPropertyOptional({ maxLength: 500, description: 'Reason, kept in the audit trail' }) @IsOptional() @IsString() @MaxLength(500) remarks?: string;
 }
 
-/** Custodian turnover (decision 2026-11-28, round 2): completed from an approved, settled TURNOVER count sheet. */
 export class FundTurnoverDto {
   @ApiProperty({ description: 'The approved TURNOVER count sheet that names the incoming custodian', example: '9' })
   @IsString()
@@ -74,7 +69,6 @@ export class GetFundHistoryQueryDto {
   @ApiPropertyOptional({ default: 50, maximum: 500 }) @IsOptional() @Transform(({ value }) => toOptionalInt(value)) @IsInt() @Min(1) @Max(500) limit?: number;
 }
 
-/** Organizational reassignment of an existing fund. Historical documents keep their responsibility center snapshot. */
 export class FundResponsibilityCenterReassignDto {
   @ApiProperty({ example: '4' }) @IsString() @IsNotEmpty() responsibilityCenterId!: string;
   @ApiProperty({ maxLength: 500 }) @IsString() @IsNotEmpty() @MaxLength(500) reason!: string;

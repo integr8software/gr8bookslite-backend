@@ -18,6 +18,9 @@ export class CashVoucherDetailResponseDto extends PaymentVoucherLineSourceRespon
   @ApiProperty({ description: 'Account Title', example: 'Office Supplies Expense' })
   accountTitle: string;
 
+  @ApiPropertyOptional({ description: 'Kind of generated line (input-vat, ewt, credit, payment-credit); null for user rows', example: null })
+  generatedKind?: string | null;
+
   @ApiPropertyOptional({ description: 'Particulars', example: 'Office supplies for HQ' })
   particulars?: string | null;
 

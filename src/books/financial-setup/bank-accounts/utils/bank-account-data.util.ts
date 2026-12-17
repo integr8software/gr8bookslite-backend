@@ -38,6 +38,9 @@ export function buildBankAccountOrderBy(query: GetBankAccountListQueryDto): Pris
   return [{ [sortBy]: sortDirection }, { id: 'asc' }];
 }
 
+/** Longest check number a series may print. */
+export const MaxSeriesDigits = 20;
+
 export function validateBankInput(dto: BankAccountInput, options: { allowBlankSeries?: boolean } = {}) {
   const bankName = dto.bankName?.trim();
 
@@ -63,6 +66,11 @@ export function validateBankInput(dto: BankAccountInput, options: { allowBlankSe
 
   if (!Number.isInteger(dto.seriesDigits) || dto.seriesDigits < 1) {
     throw new BadRequestException('Series digits must be a positive whole number.');
+  }
+
+  const startLength = (dto.seriesStart ?? '').trim().length;
+  if (dto.seriesDigits < startLength || dto.seriesDigits > MaxSeriesDigits) {
+    throw new BadRequestException(`Series digits must be from ${Math.max(startLength, 1)} to ${MaxSeriesDigits}.`);
   }
 
   if (dto.seriesStart?.trim() && dto.seriesEnd?.trim() && Number(dto.seriesStart) > Number(dto.seriesEnd)) {

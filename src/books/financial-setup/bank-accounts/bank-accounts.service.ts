@@ -222,9 +222,11 @@ export class BankAccountsService {
         const createdBankAccountIds: bigint[] = [];
 
         for (const [index, bank] of dto.banks.entries()) {
-          const chartAccount = await this.support.findLinkableChartAccountOrThrow(companyId, bank, tx);
-          const accountName = resolveBankAccountName(bank);
           const requestedStatus = bank.status ?? ChartAccountStatus.ACTIVE;
+          const chartAccount = await this.support.findLinkableChartAccountOrThrow(companyId, bank, tx, {
+            allowInactive: requestedStatus === ChartAccountStatus.INACTIVE,
+          });
+          const accountName = resolveBankAccountName(bank);
           const bankAccount = await tx.bankAccount.create({
             data: {
               companyId,
@@ -280,7 +282,6 @@ export class BankAccountsService {
     const nextDto = { ...toBankAccountDtoLike(currentBankAccount), ...dto };
     const nextAccountName = resolveBankAccountName(nextDto);
     validateBankInput(nextDto);
-    // Check the merged values: a branch-only change can still collide with another bank.
     await this.support.ensureBankAccountAvailable(companyId, nextDto, bankAccountId);
     const [currencyExchangeRate] = await this.support.resolveExchangeRates(companyId, [nextDto]);
 
@@ -391,8 +392,6 @@ export async function assertBankCheckNumbersAvailable(
   }
   if (!requested.size) return;
 
-  // Serialize check-number validation for this bank until the surrounding transaction commits.
-  // Adding zero locks the bank row without changing its series or audit fields.
   const locked = await tx.bankAccount.updateMany({
     where: { id: input.bankId, companyId: input.companyId },
     data: { seriesDigits: { increment: 0 } },
@@ -405,8 +404,6 @@ export async function assertBankCheckNumbersAvailable(
   if (!bank) throw new BadRequestException('Selected bank account was not found.');
 
   const exclude = (document: BankCheckDocument) => (document === input.document && input.documentId ? { id: { not: input.documentId } } : {});
-  // Receipts hold the payer's checks deposited to this bank; CV/DV hold checks this bank issues.
-  // They are different check series, so each side is compared only with its own documents.
   const isIssuedCheck = input.document === 'CV' || input.document === 'DV';
   const receiptSelect = { transactionNo: true, details: { select: { checkNo: true } } } as const;
   const [collection, acknowledgement, official, provisional, cashVouchers, disbursementVouchers] = await Promise.all([
@@ -495,11 +492,6 @@ export async function assertVoucherBankCheckNumbersAvailable(
 
 export type BankCheckSide = 'ISSUED' | 'RECEIVED';
 
-/**
- * Check numbers already used per bank, read from the same documents assertBankCheckNumbersAvailable checks:
- * issued checks come from Cash and Disbursement Vouchers, received checks from the four receipt types.
- * Forms use it to suggest the next free number in a bank's series, so the suggestion matches the save rule.
- */
 export async function findUsedBankCheckNumbers(db: Prisma.TransactionClient, input: { companyId: number; side: BankCheckSide }) {
   const banks = await db.bankAccount.findMany({
     where: { companyId: input.companyId },

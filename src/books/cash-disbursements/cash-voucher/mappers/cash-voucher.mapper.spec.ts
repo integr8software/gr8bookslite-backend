@@ -73,6 +73,7 @@ describe('mapCashVoucher', () => {
           accountId: null,
           accountCodeSnapshot: null,
           accountTitleSnapshot: 'Input VAT',
+          generatedKind: 'input-vat',
           particulars: null,
           remarks: null,
           debit: 13.64,

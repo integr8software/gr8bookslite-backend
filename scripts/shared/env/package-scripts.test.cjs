@@ -54,6 +54,18 @@ test('database verification checks migrations and permission architecture', () =
   }
 });
 
+test('full staging rebuild resets Core and Books, then restores defaults in order and verifies', () => {
+  assert.match(scripts['db:reset:core:staging'], /run-with-process-env\.cjs staging ts-node scripts\/shared\/run-domain-prisma\.ts core reset/);
+  assert.deepEqual(scripts['db:rebuild:all:staging'].split(' && '), [
+    'pnpm run db:reset:core:staging',
+    'pnpm run db:reset:books:staging',
+    'pnpm run db:provision:staging',
+    'pnpm run db:seed:reference:staging',
+    'pnpm run db:bootstrap-admin:staging',
+    'pnpm run db:verify:staging',
+  ]);
+});
+
 test('staging rebuild resets only the Books database, then repairs and verifies', () => {
   const reset = scripts['db:reset:books:staging'];
   assert.match(reset, /run-with-process-env\.cjs staging ts-node scripts\/shared\/run-domain-prisma\.ts books reset/);

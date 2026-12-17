@@ -1,4 +1,4 @@
-import { AccountNature, ChartAccountStatus, ChartAccountType, DefaultAccountTemplateType } from '#gr8neo/prisma/books';
+import { AccountNature, ChartAccountStatus, ChartAccountType } from '#gr8neo/prisma/books';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
 import { mapDisbursementType } from './disbursement-type.mapper';
 
@@ -7,7 +7,6 @@ describe('mapDisbursementType', () => {
     const result = mapDisbursementType({
       id: 2n,
       companyId: 11,
-      type: DefaultAccountTemplateType.EXPENSE,
       name: 'Office Supplies',
       description: 'Consumables',
       status: ChartAccountStatus.ACTIVE,

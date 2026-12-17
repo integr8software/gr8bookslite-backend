@@ -290,7 +290,6 @@ model BillingRefund {
   @@map("billing_refunds")
 }
 
-// A company admin's request to return an add-on or the subscription; INTEGR8 approves (refund + removal) or rejects it.
 model BillingReturnRequest {
   id                      Int                        @id @default(autoincrement())
   companyId               Int                        @map("company_id")
@@ -314,7 +313,6 @@ model BillingReturnRequest {
   paymentAttempt          BillingPaymentAttempt      @relation(fields: [billingPaymentAttemptId], references: [id], onDelete: Restrict)
   billingRefund           BillingRefund?             @relation(fields: [billingRefundId], references: [id], onDelete: SetNull)
 
-  // One open request per target is enforced by the partial unique index billing_return_requests_open_target_key (migration SQL).
   @@index([companyId])
   @@index([status])
   @@index([billingPaymentAttemptId])

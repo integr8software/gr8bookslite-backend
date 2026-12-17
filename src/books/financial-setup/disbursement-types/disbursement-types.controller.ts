@@ -1,17 +1,13 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { DefaultAccountTemplateType } from '#gr8neo/prisma/books';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
-import { CreateChartAccountDto } from '../chart-of-accounts/dto/create-chart-account.dto';
 import {
   DisbursementTypeAccountOptionsResponseDto,
   DisbursementTypeContainerResponseDto,
-  DisbursementTypeExpenseParentOptionsResponseDto,
   DisbursementTypeListResponseDto,
   DisbursementTypeOptionsResponseDto,
-  SaveDisbursementTypeExpenseSubAccountResponseDto,
   SaveDisbursementTypeResponseDto,
 } from './dto/disbursement-type-response.dto';
 import { CreateDisbursementTypeDto } from './dto/create-disbursement-type.dto';
@@ -24,7 +20,6 @@ import { DisbursementTypesModuleCode, DisbursementTypesService } from './disburs
 
 const DisbursementTypeContext = {
   moduleCode: DisbursementTypesModuleCode,
-  type: DefaultAccountTemplateType.EXPENSE,
   label: 'disbursement types',
 };
 
@@ -55,25 +50,11 @@ export class DisbursementTypesController {
     return this.disbursementTypeLookupService.findExpenseOptionsForCompanyUser(user, query);
   }
 
-  @Get('expense-parent-options')
-  @ApiOperation({ summary: 'Get disbursement type expense parent account options' })
-  @ApiOkResponse({ type: DisbursementTypeExpenseParentOptionsResponseDto })
-  findExpenseParentOptions(@CurrentUser() user: AuthUser) {
-    return this.disbursementTypeLookupService.findExpenseParentOptionsForCompanyUser(user, DisbursementTypeContext);
-  }
-
   @Get('account-options')
   @ApiOperation({ summary: 'Get disbursement type expense account options' })
   @ApiOkResponse({ type: DisbursementTypeAccountOptionsResponseDto })
   findAccountOptions(@CurrentUser() user: AuthUser) {
     return this.disbursementTypeLookupService.findAccountOptionsForCompanyUser(user, DisbursementTypeContext);
-  }
-
-  @Post('expense-sub-accounts')
-  @ApiOperation({ summary: 'Create a disbursement type expense sub-account' })
-  @ApiCreatedResponse({ type: SaveDisbursementTypeExpenseSubAccountResponseDto })
-  createExpenseSubAccount(@CurrentUser() user: AuthUser, @Body() dto: CreateChartAccountDto) {
-    return this.disbursementTypesService.createExpenseSubAccount(user, dto, DisbursementTypeContext);
   }
 
   @Get(':id')

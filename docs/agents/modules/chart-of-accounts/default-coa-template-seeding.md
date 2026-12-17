@@ -103,7 +103,7 @@ Example default account mappings:
 | `BM` Bank Accounts | `CASH_ON_HAND_PARENT` | Cash on Hand | Cash account parent/group reference |
 | `BM` Bank Accounts | `CASH_IN_BANK_PARENT` | Cash in Banks | Parent for generated bank COA accounts |
 | `CD` Cash Disbursement | `PETTY_CASH_FUND` | Petty Cash Fund | Posting account or selection default |
-| `CD` Cash Disbursement | `ACCOUNTS_PAYABLE_PARENT` | Accounts Payables | Debit account group for supplier payments |
+| `CD` Cash Disbursement | `ACCOUNTS_PAYABLE_PARENT` | Accounts Payable | Debit account group for supplier payments |
 
 ### Optional: `default_chart_account_versions`
 
@@ -127,7 +127,7 @@ Recommended initial anchors:
 | `CASH_ON_HAND_PARENT` | Cash on Hand | `SUB3` | Cash disbursement credit account grouping |
 | `PETTY_CASH_FUND` | Petty Cash Fund | `SPECIFIC` | Petty cash disbursement credit account |
 | `CASH_IN_BANK_PARENT` | Cash in Banks | `SUB3` | Bank Accounts parent for generated bank accounts |
-| `ACCOUNTS_PAYABLE_PARENT` | Accounts Payables | `SUB3` | Supplier payment debit account grouping |
+| `ACCOUNTS_PAYABLE_PARENT` | Accounts Payable | `SUB3` | Supplier payment debit account grouping |
 
 The platform seed must validate that every active `default_accounts.default_chart_account_id` points to an active `default_chart_accounts` row with the expected level.
 

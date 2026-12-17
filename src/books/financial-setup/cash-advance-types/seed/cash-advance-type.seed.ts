@@ -18,14 +18,12 @@ export const CashAdvanceTypeSeedNames = [
   'Miscellaneous',
 ] as const;
 
-export async function seedCompanyCashAdvanceTypeDefaults(tx: BooksSeedTransaction, companyId: number) {
-  const defaults = await tx.defaultAccount.findMany({
+export async function seedCompanyCashAdvanceTypeDefaults(tx: BooksSeedTransaction, companyId: number, skip: ReadonlySet<string> = new Set()) {
+  const defaults = await tx.disbursementType.findMany({
     where: {
       companyId,
-      type: 'EXPENSE',
       name: { equals: 'Advances To Employees', mode: 'insensitive' },
       status: 'ACTIVE',
-      deletedAt: null,
       expenseCoa: { companyId, status: 'ACTIVE', deletedAt: null, isPostingAccount: true, accountType: 'ASSET' },
     },
     select: { expenseCoaId: true },
@@ -39,12 +37,12 @@ export async function seedCompanyCashAdvanceTypeDefaults(tx: BooksSeedTransactio
 
   for (const name of CashAdvanceTypeSeedNames) {
     if (names.has(name.toLowerCase())) continue;
+    if (skip.has(name)) continue;
     let code = formatTransactionNumber({ prefix: 'CATM', padding: 6, suffix: '' }, nextNumber);
     while (codes.has(code.toUpperCase())) {
       nextNumber += 1;
       code = formatTransactionNumber({ prefix: 'CATM', padding: 6, suffix: '' }, nextNumber);
     }
-    // Saves and activation require an Advance Account, so a type seeded without one starts inactive.
     await tx.cashAdvanceType.create({ data: { companyId, code, name, status: advanceAccountId ? 'ACTIVE' : 'INACTIVE', advanceAccountId } });
     names.add(name.toLowerCase());
     codes.add(code.toUpperCase());

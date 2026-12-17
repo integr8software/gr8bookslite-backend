@@ -1,5 +1,6 @@
 import { resolveCashAdvanceReleaseAccount } from '../cash-advance/copy-from/cash-advance-release-account';
 import {
+  getGeneratedLineKind,
   parsePaymentVoucherLineSource,
   pickPaymentVoucherLineSource,
   resolvePaymentVoucherSourceLinks,
@@ -23,7 +24,7 @@ import {
   PartyStatus,
   Prisma,
   ProjectMaintenance,
-  DefaultAccount,
+  DisbursementType,
   ResponsibilityCenter,
   ResponsibilityCenterStatus,
 } from '#gr8neo/prisma/books';
@@ -65,7 +66,6 @@ import { UpdateCashVoucherDto } from './dto/update-cash-voucher.dto';
 import { UpdateCashVoucherStatusDto } from './dto/update-cash-voucher-status.dto';
 import { mapCashVoucher } from './mappers/cash-voucher.mapper';
 import { CashVoucherInclude } from './prisma/cash-voucher.include';
-import { CashVoucherSettingsService } from './settings/cash-voucher-settings.service';
 import { CashVoucherAccountingService, CashVoucherReferenceType, isSourceDetailRow } from './services/cash-voucher-accounting.service';
 import { ClearedCashRelease } from './utils/cash-voucher-cash-release.util';
 export const CashVoucherModuleCode = 'CV';
@@ -89,7 +89,7 @@ type ResolvedDetailLine = {
   input: CashVoucherDetailDto;
   party: PartyWithAddresses | null;
   responsibilityCenter: ResponsibilityCenter | null;
-  disbursementType: DefaultAccount | null;
+  disbursementType: DisbursementType | null;
 };
 
 type ResolvedJournalEntry = {
@@ -120,7 +120,6 @@ export class CashVoucherService {
     private readonly requestForPaymentCopySourceService: RequestForPaymentCopySourceService,
     private readonly fundLifecycle: FundLifecycleSyncService,
     private readonly realtime: RealtimeService,
-    private readonly settingsService: CashVoucherSettingsService,
   ) {}
 
   async findAll(user: AuthUser, query: GetCashVoucherListQueryDto) {
@@ -235,12 +234,7 @@ export class CashVoucherService {
     await this.ensureCompanyAccess(user, companyId);
     this.ensureCan(user, companyId, PermissionAction.VIEW);
 
-    // Order (decision 2026-12-10): Cash Voucher Settings, CV account mapping, then the Cash on Hand title. No fixed codes.
-    const settingsAccount = await this.settingsService.findDefaultCashAccount(companyId);
-    if (settingsAccount) {
-      return { defaultCashAccount: settingsAccount, creditAccount: settingsAccount };
-    }
-
+    // Decision 2026-12-12: only the Cash on Hand mapping set in Cash Voucher Settings. No fixed codes or titles.
     const activePostingAccount = { deletedAt: null, status: ChartAccountStatus.ACTIVE, isPostingAccount: true };
     const mappedAccount = await this.prisma.companyAccountMapping.findFirst({
       where: {
@@ -251,16 +245,7 @@ export class CashVoucherService {
       },
       include: { chartAccount: true },
     });
-    const account =
-      mappedAccount?.chartAccount ??
-      (await this.prisma.chartAccount.findFirst({
-        where: {
-          companyId,
-          ...activePostingAccount,
-          OR: [{ accountTitle: { equals: 'Cash on Hand', mode: 'insensitive' } }, { accountTitle: { equals: 'Cash in Hand', mode: 'insensitive' } }],
-        },
-        orderBy: [{ accountCode: 'asc' }, { id: 'asc' }],
-      }));
+    const account = mappedAccount?.chartAccount;
 
     if (!account) {
       throw new NotFoundException('Set the Default Cash Account in Cash Voucher Settings.');
@@ -1251,6 +1236,7 @@ export class CashVoucherService {
           accountId: line.account?.id ?? parseOptionalPositiveBigIntId(line.input.accountId) ?? null,
           accountCodeSnapshot: (line.account?.accountCode || line.input.accountCode || '').trim(),
           accountTitleSnapshot: (line.account?.accountTitle || line.input.accountTitle || '').trim(),
+          generatedKind: getGeneratedLineKind(line.input.id),
           particulars: cleanOptional(line.input.particulars),
           debit: new Prisma.Decimal(String(line.input.debit || 0)),
           credit: new Prisma.Decimal(String(line.input.credit || 0)),
@@ -1494,26 +1480,34 @@ export class CashVoucherService {
         const disbursementType = keepsSavedType
           ? savedAdvance!.disbursementType
           : disbursementTypeId || disbursementTypeName
-            ? await tx.defaultAccount.findFirst({
+            ? await tx.disbursementType.findFirst({
                 where: {
                   companyId,
-                  type: { in: ['EXPENSE', 'COLLECTION'] },
-                  deletedAt: null,
                   status: 'ACTIVE',
                   ...(disbursementTypeId ? { id: disbursementTypeId } : { name: disbursementTypeName! }),
-                  ...(isCashAdvanceLine
-                    ? {}
-                    : { OR: [{ expenseCoa: { accountCode: account?.accountCode } }, { revenueCoa: { accountCode: account?.accountCode } }] }),
+                  ...(isCashAdvanceLine ? {} : { expenseCoa: { accountCode: account?.accountCode } }),
                 },
               })
             : null;
-        const serviceType =
+        const collectionType =
           !isCashAdvanceLine && !disbursementType && !disbursementTypeId && disbursementTypeName
-            ? await tx.serviceMaintenance.findFirst({
-                where: { companyId, serviceName: disbursementTypeName, deletedAt: null, status: 'ACTIVE', revenueCoa: { accountCode: account?.accountCode } },
+            ? await tx.collectionType.findFirst({
+                where: { companyId, name: disbursementTypeName, status: 'ACTIVE', revenueCoa: { accountCode: account?.accountCode } },
               })
             : null;
-        if ((line.disbursementTypeId || disbursementTypeName) && !disbursementType && !serviceType)
+        const serviceType =
+          !isCashAdvanceLine && !disbursementType && !collectionType && !disbursementTypeId && disbursementTypeName
+            ? await tx.serviceMaintenance.findFirst({
+                where: {
+                  companyId,
+                  serviceName: disbursementTypeName,
+                  deletedAt: null,
+                  status: 'ACTIVE',
+                  OR: [{ revenueCoa: { accountCode: account?.accountCode } }, { expenseCoa: { accountCode: account?.accountCode } }],
+                },
+              })
+            : null;
+        if ((line.disbursementTypeId || disbursementTypeName) && !disbursementType && !collectionType && !serviceType)
           throw new BadRequestException(`Detail line ${line.lineNumber} maintenance type was not found.`);
 
         details.push({

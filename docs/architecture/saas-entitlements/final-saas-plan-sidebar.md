@@ -187,3 +187,9 @@ npm run db:provision:current
 ```
 
 Do not insert `module_system_sidebar` rows manually and do not restore company-specific module or sidebar materialization. If the section is still absent after provisioning, verify that the company subscription resolves to an active plan system and that the `AM` module is active.
+
+## Phase 2 accounting-only release (2026-12-15)
+
+- The `ACCOUNTING` system is the Accounting & Inventory sidebar minus `InventoryOnlyModuleCodes` (`prisma/core/seeds/moduleSystemCatalog.ts`): 78 modules, now including Parties, Projects, Items, UOM, Sales, Purchasing, and Sales/Purchasing reports.
+- `ACCOUNT_AND_INVENTORY_TRIAL` and `REGULAR_PLAN_ACCOUNTING_AND_INVENTORY` are `INACTIVE` (hidden from onboarding/billing lists) and temporarily map to the `ACCOUNTING` system, so existing subscribers see no inventory modules. Inventory data is untouched. Revert both plan entries in `seedSubscriptionPlans.ts` to restore inventory.
+- The 17 accounting roles (`prisma/core/seeds/accountingDefaultRoles.ts`, from `Gr8Neo_Accounting_User_Roles_Full_Access.xlsx`) are seeded as master default roles with applicability `ALL` during provisioning. The `default-roles` company-bootstrap handler applies them to every unit of every active company. Any granted action also grants view.

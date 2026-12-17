@@ -4,7 +4,6 @@ import { seedCompanyWarehouseMaintenanceDefaults } from '../../warehouse-managem
 import * as numbering from './party-code.seed';
 import * as accountingOptions from '../utils/party-accounting-account.util';
 
-// These are native-client-shaped mocks, with no Core delegates or database access.
 describe('Books seed inputs across the Core boundary', () => {
   afterEach(() => jest.restoreAllMocks());
 
@@ -33,14 +32,13 @@ describe('Books seed inputs across the Core boundary', () => {
     expect(tx.party.create).not.toHaveBeenCalled();
   });
 
-  it('does not create an Employee party when required defaults are unavailable', async () => {
-    const tx = { party: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn() } };
+  it('creates the Employee party without an employee payable before Accounting Setup', async () => {
+    const tx = { party: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({}) } };
+    jest.spyOn(numbering, 'resolveSeedPartyCode').mockResolvedValue('PTY-1');
     jest.spyOn(accountingOptions, 'findPartyAccountingAccountOptions').mockResolvedValue({ defaultAccounts: { employeePayableAccount: '' } } as never);
 
-    await expect(ensureUserParty(tx as never, 11, 7, 22, { name: 'Jane Smith', email: 'jane@example.test', contactNumber: null })).rejects.toThrow(
-      'Configure the default Employee payable account',
-    );
-    expect(tx.party.create).not.toHaveBeenCalled();
+    await ensureUserParty(tx as never, 11, 7, 22, { name: 'Jane Smith', email: 'jane@example.test', contactNumber: null });
+    expect(tx.party.create).toHaveBeenCalledWith({ data: expect.objectContaining({ userId: 7, employeePayableDisbursementTypeId: null }) });
   });
 
   it('requires a Core profile when an independent Books client cannot find an existing user party', async () => {

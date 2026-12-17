@@ -237,7 +237,6 @@ describe('FundsService', () => {
     prisma.fund.create.mockResolvedValue(fundRow({ id: 2n, fundName: 'IT Petty Cash' }));
 
     await expect(service.create(admin, { ...createDto, fundName: 'IT Petty Cash' })).resolves.toBeDefined();
-    // The only uniqueness check is on the fund name, never on the custodian.
     expect(prisma.fund.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({ where: expect.not.objectContaining({ custodianPartyId: expect.anything() }) }),
     );
@@ -359,7 +358,6 @@ describe('FundsService', () => {
     });
   });
 
-  // Round 2 (decision 2026-11-28): closure, turnover and closing gates.
   it('initiates a closure and cancels it only while no closure return is live', async () => {
     const { prisma, service } = createService();
     prisma.fund.findFirst.mockResolvedValueOnce(fundRow({ status: FundStatus.SUSPENDED }));
@@ -554,6 +552,36 @@ describe('FundsService', () => {
     it('rejects an unexplained allocation remainder even when expected cash is zero', async () => {
       const { service } = closeService({ authorizedAmount: 500, settlementAdjustmentAmount: 0 });
       await expect(service.close(admin, '1', {})).rejects.toThrow('Post the closure return');
+    });
+  });
+});
+
+// Decision 2026-12-15: a new fund starts from the Petty Cash Fund or Revolving Fund default account.
+describe('default fund accounts', () => {
+  const account = (id: bigint, overrides: Record<string, unknown> = {}) => ({
+    id,
+    accountCode: `C${id}`,
+    accountTitle: `Account ${id}`,
+    status: ChartAccountStatus.ACTIVE,
+    deletedAt: null,
+    accountType: ChartAccountType.ASSET,
+    isPostingAccount: true,
+    ...overrides,
+  });
+
+  it('reads both roles from Default Accounts and drops an account that no longer fits', async () => {
+    const { service, prisma } = createService();
+    prisma.companyAccountMapping = {
+      findUnique: jest.fn(({ where }: { where: { companyId_moduleCode_accountRole: { accountRole: string } } }) =>
+        where.companyId_moduleCode_accountRole.accountRole === 'PETTY_CASH_FUND'
+          ? { chartAccount: account(51n) }
+          : { chartAccount: account(52n, { isPostingAccount: false }) },
+      ),
+    };
+
+    await expect(service.findDefaultAccounts(admin)).resolves.toEqual({
+      PETTY_CASH: { accountId: '51', accountCode: 'C51', accountTitle: 'Account 51' },
+      REVOLVING_FUND: null,
     });
   });
 });

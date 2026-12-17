@@ -176,16 +176,10 @@ export class DisbursementVoucherAccountingService {
 
 export function isSourceDetailRow(detail: DisbursementVoucherDetailDto): boolean {
   const generatedId = detail.id?.toLowerCase() ?? '';
-  const accountTitle = detail.accountTitle?.trim().toLowerCase() ?? '';
   const debit = Number(detail.debit ?? 0);
   const credit = Number(detail.credit ?? 0);
 
   if (generatedId.startsWith('auto-')) {
-    return false;
-  }
-
-  // Keep compatibility with older clients that did not send the generated row ID.
-  if (isGeneratedAccountTitle(accountTitle)) {
     return false;
   }
 
@@ -198,11 +192,10 @@ export function isSourceDetailRow(detail: DisbursementVoucherDetailDto): boolean
 }
 
 function isPersistedSourceDetailRow(detail: DisbursementVoucherDetail): boolean {
-  const accountTitle = detail.accountTitleSnapshot.trim().toLowerCase();
   const debit = Number(detail.debit);
   const credit = Number(detail.credit);
 
-  if (isGeneratedAccountTitle(accountTitle)) {
+  if (detail.generatedKind) {
     return false;
   }
 
@@ -211,16 +204,4 @@ function isPersistedSourceDetailRow(detail: DisbursementVoucherDetail): boolean 
   }
 
   return true;
-}
-
-function isGeneratedAccountTitle(accountTitle: string): boolean {
-  return (
-    accountTitle === 'input vat' ||
-    accountTitle === 'expanded withholding tax' ||
-    accountTitle === 'cash on hand' ||
-    accountTitle === 'cash in bank' ||
-    accountTitle.startsWith('cash in bank - ') ||
-    accountTitle === 'check cashvoucher clearing' ||
-    accountTitle === 'online payment clearing'
-  );
 }

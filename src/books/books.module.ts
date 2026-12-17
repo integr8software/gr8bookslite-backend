@@ -9,6 +9,8 @@ import { BankAccountsModule } from './financial-setup/bank-accounts/bank-account
 import { CashAdvanceTypesModule } from './financial-setup/cash-advance-types/cash-advance-types.module';
 import { FundsModule } from './financial-setup/funds/funds.module';
 import { ChartOfAccountsModule } from './financial-setup/chart-of-accounts/chart-of-accounts.module';
+import { AccountDefaultsModule } from './financial-setup/account-defaults/account-defaults.module';
+import { AccountingSetupModule } from './accounting-setup/accounting-setup.module';
 import { CollectionTypesModule } from './financial-setup/collection-types/collection-types.module';
 import { CreditDebitTypesModule } from './financial-setup/credit-debit-types/credit-debit-types.module';
 import { DisbursementTypesModule } from './financial-setup/disbursement-types/disbursement-types.module';
@@ -53,6 +55,8 @@ import { QueryGeneratorModule } from './others/query-generator/query-generator.m
     ItemsModule,
     FormSignatoriesModule,
     ChartOfAccountsModule,
+    AccountDefaultsModule,
+    AccountingSetupModule,
     PaymentTermsModule,
     CurrencyDenominationModule,
     VehicleTypeModule,

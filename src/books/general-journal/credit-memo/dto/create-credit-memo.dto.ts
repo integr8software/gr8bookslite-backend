@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsDateString, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMinSize, IsArray, IsDateString, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, IsNotEmpty, ValidateNested } from 'class-validator';
 import { CreditMemoLineDto } from './credit-memo-line.dto';
 
 export class CreateCreditMemoDto {
@@ -48,10 +48,10 @@ export class CreateCreditMemoDto {
   @IsString()
   projectId?: string | null;
 
-  @ApiProperty({ example: 'Returns & Allowances', description: 'Credit memo type' })
+  @ApiProperty({ example: '3', description: 'Credit & Debit Types ID of the memo type (Credit); its name is kept on the memo.' })
   @IsString()
-  @MaxLength(150)
-  creditMemoType!: string;
+  @IsNotEmpty()
+  creditDebitTypeId!: string;
 
   @ApiProperty({ example: 'PHP', description: 'Currency code' })
   @IsString()

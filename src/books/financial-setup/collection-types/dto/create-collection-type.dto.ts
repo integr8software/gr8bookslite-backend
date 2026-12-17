@@ -1,11 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsOptional, IsString, MaxLength, ValidateIf } from 'class-validator';
-import { ChartAccountStatus, DefaultAccountTemplateType, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
+import { IsEnum, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import { ChartAccountStatus } from '#gr8neo/prisma/books';
 
 export class CreateCollectionTypeDto {
-  @ApiProperty({ enum: DefaultAccountTemplateType })
-  @IsEnum(DefaultAccountTemplateType)
-  type!: DefaultAccountTemplateType;
+  @ApiPropertyOptional({ enum: ['COLLECTION'] })
+  @IsOptional()
+  @IsIn(['COLLECTION'], { message: 'Collection type must be Collection.' })
+  type?: 'COLLECTION';
 
   @ApiProperty({ maxLength: 250 })
   @IsString()
@@ -23,17 +24,7 @@ export class CreateCollectionTypeDto {
   @IsEnum(ChartAccountStatus)
   status?: ChartAccountStatus;
 
-  @ApiProperty({ enum: ServiceAccountSetupMode })
-  @IsEnum(ServiceAccountSetupMode)
-  accountSetupMode!: ServiceAccountSetupMode;
-
-  @ApiPropertyOptional({ nullable: true })
-  @ValidateIf((dto: CreateCollectionTypeDto) => dto.accountSetupMode === ServiceAccountSetupMode.EXISTING)
+  @ApiProperty()
   @IsString()
-  revenueCoaId?: string | null;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  expenseParentCoaId?: string;
+  revenueCoaId!: string;
 }

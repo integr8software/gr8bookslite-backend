@@ -58,6 +58,12 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
     type: Maintenance,
   },
   {
+    code: 'DFA',
+    name: 'Default Accounts',
+    icon: 'fileCog',
+    type: Maintenance,
+  },
+  {
     code: 'DTM',
     name: 'Disbursement Types',
     icon: 'fileCog',

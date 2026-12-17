@@ -60,7 +60,7 @@ const ModuleDirectoryHints: Record<string, string[]> = {
   RF: ['cash-disbursements/revolving-fund'],
   RFR: ['cash-disbursements/revolving-fund-replenishment'],
   ATS: ['cash-disbursements/advances-to-suppliers'],
-  RT: ['cash-disbursements/recurring-transactions'],
+  RT: ['financial-setup/recurring-transactions'],
   APV: ['accounts-payable/accounts-payable-voucher'],
   JV: ['general-journal/journal-voucher'],
   SQ: ['sales/sales-quotation'],

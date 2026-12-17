@@ -6,7 +6,6 @@ import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 export class EmployeePartyLookupService {
   constructor(private readonly prisma: BooksPrismaService) {}
 
-  /** Internal Core caller supplies its authenticated user and selected company IDs. */
   async findActiveEmployeeParty(companyId: number, userId: number) {
     return this.prisma.persistence.party.findFirst({
       where: { companyId, userId, status: PartyStatus.ACTIVE, deletedAt: null, pendingUserVerification: false },

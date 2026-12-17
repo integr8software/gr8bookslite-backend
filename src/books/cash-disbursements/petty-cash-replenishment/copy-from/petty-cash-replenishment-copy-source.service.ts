@@ -99,7 +99,11 @@ export class PettyCashReplenishmentCopySourceService {
     const [records, total] = await Promise.all([
       this.prisma.pettyCashReplenishment.findMany({
         where,
-        include: { project: true, details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, atcTax: true } } },
+        include: {
+          project: true,
+          fund: { select: { fundAccount: { select: { id: true, accountCode: true, accountTitle: true } } } },
+          details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, atcTax: true } },
+        },
         orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
         skip,
         take: limit,
@@ -166,6 +170,10 @@ export class PettyCashReplenishmentCopySourceService {
           })),
           documentDate: record.documentDate.toISOString().slice(0, 10),
           exchangeRate: Number(record.exchangeRate),
+          // A PCR without detail lines is copied as one line to its fund's account.
+          fundAccountId: record.fund?.fundAccount?.id.toString() ?? null,
+          fundAccountCode: record.fund?.fundAccount?.accountCode ?? null,
+          fundAccountTitle: record.fund?.fundAccount?.accountTitle ?? null,
           id: sourceId,
           partyCode: record.partyCodeSnapshot,
           partyId: record.partyId?.toString() ?? null,

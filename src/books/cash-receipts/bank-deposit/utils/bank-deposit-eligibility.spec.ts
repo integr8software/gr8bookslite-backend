@@ -19,12 +19,11 @@ describe('bank deposit receipt eligibility', () => {
     expect(selectCashReceiptDebit([line(10n, 500, 100)], cash)).toBeNull();
   });
 
-  it('uses the standard company Cash on Hand group when no BM mapping row exists', async () => {
+  it('uses the Cash on Hand Group mapped in Default Accounts', async () => {
     const service = new BankDepositService({} as never, {} as never);
     const db = {
-      companyAccountMapping: { findUnique: jest.fn().mockResolvedValue(null) },
+      companyAccountMapping: { findUnique: jest.fn().mockResolvedValue({ chartAccountId: 10n }) },
       chartAccount: {
-        findUnique: jest.fn().mockResolvedValue({ id: 10n }),
         findMany: jest.fn().mockResolvedValue([
           { id: 10n, parentAccountId: null, isPostingAccount: false, status: ChartAccountStatus.ACTIVE },
           { id: 11n, parentAccountId: 10n, isPostingAccount: true, status: ChartAccountStatus.ACTIVE },
@@ -33,9 +32,14 @@ describe('bank deposit receipt eligibility', () => {
     };
     const ids = await (service as unknown as { cashAccountIds(db: unknown, companyId: number): Promise<Set<string>> }).cashAccountIds(db, 1);
     expect(ids).toEqual(new Set(['11']));
-    expect(db.chartAccount.findUnique).toHaveBeenCalledWith({
-      where: { companyId_accountCode: { companyId: 1, accountCode: '1010101000' } },
-      select: { id: true },
-    });
+  });
+
+  it('asks for the Cash on Hand Group in Default Accounts instead of using a fixed account code', async () => {
+    const service = new BankDepositService({} as never, {} as never);
+    const db = { companyAccountMapping: { findUnique: jest.fn().mockResolvedValue(null) }, chartAccount: { findUnique: jest.fn(), findMany: jest.fn() } };
+    await expect((service as unknown as { cashAccountIds(db: unknown, companyId: number): Promise<Set<string>> }).cashAccountIds(db, 1)).rejects.toThrow(
+      'Set the Cash on Hand Group account in Default Accounts.',
+    );
+    expect(db.chartAccount.findUnique).not.toHaveBeenCalled();
   });
 });

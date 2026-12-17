@@ -3,12 +3,12 @@ import { Transform } from 'class-transformer';
 import { IsEnum, IsNotEmpty, IsString, MaxLength } from 'class-validator';
 
 export enum MemoKind {
-  Credit = 'Credit',
-  Debit = 'Debit',
+  CREDIT = 'CREDIT',
+  DEBIT = 'DEBIT',
 }
 export enum MemoTypeStatus {
-  Active = 'Active',
-  Inactive = 'Inactive',
+  ACTIVE = 'ACTIVE',
+  INACTIVE = 'INACTIVE',
 }
 
 export class CreditDebitTypesStatusDto {
@@ -22,26 +22,24 @@ export class SaveCreditDebitTypesDto extends CreditDebitTypesStatusDto {
   @IsEnum(MemoKind)
   memoKind!: MemoKind;
 
-  @ApiProperty({ maxLength: 150 })
+  @ApiProperty({ maxLength: 250 })
   @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @IsNotEmpty()
-  @MaxLength(150)
-  memoType!: string;
+  @MaxLength(250)
+  name!: string;
 
   @ApiProperty({ maxLength: 500 })
   @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @IsNotEmpty()
   @MaxLength(500)
-  purpose!: string;
+  description!: string;
 
-  @ApiProperty({ maxLength: 250, description: 'Default account title or suggested account alternatives.' })
-  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
+  @ApiProperty({ example: '12', description: 'Chart of Accounts ID of the default account: an active posting account of the company.' })
   @IsString()
   @IsNotEmpty()
-  @MaxLength(250)
-  defaultAccount!: string;
+  defaultCoaId!: string;
 }
 
 export class CreditDebitTypesRecordResponseDto {
@@ -52,13 +50,19 @@ export class CreditDebitTypesRecordResponseDto {
   memoKind!: MemoKind;
 
   @ApiProperty()
-  memoType!: string;
+  name!: string;
 
   @ApiProperty()
-  purpose!: string;
+  description!: string;
 
-  @ApiProperty()
-  defaultAccount!: string;
+  @ApiProperty({ type: String, nullable: true })
+  defaultCoaId!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  defaultCoaCode!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  defaultCoaTitle!: string | null;
 
   @ApiProperty({ enum: MemoTypeStatus })
   status!: MemoTypeStatus;

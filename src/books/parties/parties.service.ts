@@ -1,14 +1,6 @@
 import { CoreLookupService } from '../../core/access/core-lookup.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import {
-  ChartAccountStatus,
-  DefaultAccountTemplateType,
-  PartyClassification,
-  PartyStatus,
-  PartyType,
-  TransactionNumberInputMode,
-  Prisma,
-} from '#gr8neo/prisma/books';
+import { ChartAccountStatus, PartyClassification, PartyStatus, PartyType, TransactionNumberInputMode, Prisma } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../common/constants/pagination.constant';
 import { PermissionAction } from '../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../common/interfaces/auth-user.interface';
@@ -22,6 +14,7 @@ import {
 } from '../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { PartyTransactionModuleCode } from './constants/parties.constants';
 import { CreatePartyAddressDto } from './dto/create-party-address.dto';
+import { findPartyAccountingAccountOptions } from './utils/party-accounting-account.util';
 import { CreatePartyDto } from './dto/create-party.dto';
 import { GetPartyListQueryDto } from './dto/get-party-list-query.dto';
 import { ImportPartiesDto } from './dto/import-parties.dto';
@@ -218,12 +211,15 @@ export class PartiesService {
       this.core.numberingReferences(),
     );
     const isManual = sequence?.inputMode === TransactionNumberInputMode.MANUAL;
+    // Only while no default exists: once Finish has made one, every employee gets it as usual.
+    const deferEmployeePayable =
+      Boolean(dto.deferEmployeePayable) && !(await findPartyAccountingAccountOptions(this.prisma, companyId)).defaultAccounts.employeePayableAccount;
     const parties = await Promise.all(
       dto.parties.map((party) =>
         this.normalizeCreateDto(companyId, party, {
-          forceActiveStatus: true,
           requirePartyCode: isManual,
           resolveAddressNames: true,
+          deferEmployeePayable,
         }),
       ),
     );
@@ -412,9 +408,9 @@ export class PartiesService {
     companyId: number,
     dto: CreatePartyDto,
     options: {
-      forceActiveStatus?: boolean;
       requirePartyCode?: boolean;
       resolveAddressNames?: boolean;
+      deferEmployeePayable?: boolean;
     } = {},
   ): Promise<NormalizedPartyDto> {
     const partyTypes = this.normalizePartyTypes(dto.partyTypes);
@@ -448,7 +444,7 @@ export class PartiesService {
       partyEntityTypeId: partyEntityType?.id ?? null,
       partyEntityTypeIsGovernment,
       partyTypes,
-      status: options.forceActiveStatus ? PartyStatus.ACTIVE : (dto.status ?? PartyStatus.ACTIVE),
+      status: dto.status ?? PartyStatus.ACTIVE,
       partyName: this.normalizeOptionalString(dto.partyName),
       tradeName: this.normalizeOptionalString(dto.tradeName),
       firstName: this.normalizeOptionalString(dto.firstName),
@@ -494,7 +490,7 @@ export class PartiesService {
       normalized.addresses = await Promise.all(normalized.addresses.map((address) => this.resolveImportAddressNames(address)));
     }
 
-    this.validateParty(normalized);
+    this.validateParty(normalized, options.deferEmployeePayable);
     await this.ensurePartyChartAccounts(companyId, normalized);
     await this.ensurePartyTaxDefaults(normalized);
 
@@ -578,7 +574,7 @@ export class PartiesService {
     };
   }
 
-  private validateParty(dto: NormalizedPartyDto) {
+  private validateParty(dto: NormalizedPartyDto, deferEmployeePayable = false) {
     if (dto.partyCodeNo && !dto.partyCodeNo.trim()) {
       throw new BadRequestException('Party code is required.');
     }
@@ -612,7 +608,7 @@ export class PartiesService {
       throw new BadRequestException('Select a party entity type.');
     }
 
-    if (dto.partyTypes.includes(PartyType.EMPLOYEE)) {
+    if (dto.partyTypes.includes(PartyType.EMPLOYEE) && !deferEmployeePayable) {
       if (!dto.employeePayableAccount) {
         throw new BadRequestException('Default Employee Payable Account is required.');
       }
@@ -834,13 +830,11 @@ export class PartiesService {
       ? [dto.employeePayableAccount].filter((id): id is string => Boolean(id))
       : [];
     for (const id of new Set(employeeDisbursementTypeIds)) {
-      const disbursementType = await this.prisma.defaultAccount.findFirst({
+      const disbursementType = await this.prisma.disbursementType.findFirst({
         where: {
           id: parsePositiveBigIntId(id),
           companyId,
-          type: DefaultAccountTemplateType.EXPENSE,
           status: ChartAccountStatus.ACTIVE,
-          deletedAt: null,
           expenseCoa: { companyId, status: ChartAccountStatus.ACTIVE, deletedAt: null, isPostingAccount: true },
         },
         select: { id: true },
@@ -1154,7 +1148,6 @@ function getTodayDateValue() {
   return new Date().toISOString().slice(0, 10);
 }
 
-/** Update rule: an omitted field keeps the saved value; an explicit null clears it. */
 function keepUnlessSent<T>(next: T | undefined, current: T): T {
   return next !== undefined ? next : current;
 }

@@ -3,7 +3,6 @@ import { getFundSpendAt, listFundMovements, summarizeFundBalance } from './fund-
 const at = (iso: string) => new Date(iso);
 
 describe('summarizeFundBalance', () => {
-  // Requirement §17.1: 10,000 fund, three released PCVs (4,000), replenished by a received DV.
   const funding = [{ amount: 10000, receivedAt: at('2026-11-01T01:00:00Z') }];
   const spend = [
     { amount: 1500, releasedAt: at('2026-11-02T01:00:00Z'), isApproved: false },
@@ -52,7 +51,6 @@ describe('summarizeFundBalance', () => {
     expect(result).toMatchObject({ authorizedAmount: 0, pendingFundingAmount: 10000, expectedCashAmount: 0 });
   });
 
-  // Round 2 (decision 2026-11-28): returns lower the allocation and the cash; settlements move cash only.
   it('lowers the allocation and the cash by a posted return, and keeps an unposted return pending', () => {
     const input = { funding, spend: [], replenishmentReceipts: [], replenishments: [], asOf: at('2026-11-10T00:00:00Z') };
     expect(summarizeFundBalance({ ...input, returns: [{ amount: 2000, receivedAt: at('2026-11-05T01:00:00Z') }] })).toMatchObject({
@@ -69,7 +67,6 @@ describe('summarizeFundBalance', () => {
 
   it('applies a settlement write-off and a later restoration to the cash but never to the allocation', () => {
     const base = { funding, spend, replenishmentReceipts: [], replenishments, asOf: at('2026-11-20T00:00:00Z') };
-    // Shortage 500 written off (credit fund account), then restored by the custodian (debit fund account).
     const writtenOff = summarizeFundBalance({ ...base, adjustments: [{ amount: -500, receivedAt: at('2026-11-15T01:00:00Z') }] });
     expect(writtenOff).toMatchObject({ authorizedAmount: 10000, expectedCashAmount: 5500, outstandingPaidAmount: 4000 });
     const restored = summarizeFundBalance({
@@ -90,7 +87,6 @@ describe('summarizeFundBalance', () => {
       expectedCashAmount: 6500,
       availableAmount: 6000,
     });
-    // Partial return of 200: 300 excess remains restricted.
     const partial = summarizeFundBalance({ ...base, adjustments: [recognized, { amount: -200, receivedAt: at('2026-11-16T01:00:00Z') }] });
     expect(partial).toMatchObject({ authorizedAmount: 10000, expectedCashAmount: 6300, availableAmount: 6000 });
     const returned = summarizeFundBalance({ ...base, adjustments: [recognized, { amount: -500, receivedAt: at('2026-11-16T01:00:00Z') }] });
@@ -108,11 +104,9 @@ describe('summarizeFundBalance', () => {
 
   it('treats a check as cleared for the whole Manila day it cleared, even before the recorded clearing time', () => {
     const base = { funding, spend: [], replenishmentReceipts: [], replenishments: [] };
-    // Cleared 04 Dec 2026 11:59 PM Manila; checked at 9:00 AM Manila the same day.
     const check = { amount: 10000, receivedAt: at('2026-12-04T01:00:00Z'), encashedAt: at('2026-12-04T15:59:00Z') };
     const sameDay = summarizeFundBalance({ ...base, funding: [check], asOf: at('2026-12-04T01:00:00Z') });
     expect(sameDay).toMatchObject({ unencashedCheckAmount: 0, availableAmount: 10000 });
-    // Cleared 05 Dec 2026 12:30 AM Manila is the next Manila day, so the check is still held on the 4th.
     const nextDay = summarizeFundBalance({ ...base, funding: [{ ...check, encashedAt: at('2026-12-04T16:30:00Z') }], asOf: at('2026-12-04T15:00:00Z') });
     expect(nextDay).toMatchObject({ unencashedCheckAmount: 10000, availableAmount: 0 });
   });
@@ -169,7 +163,6 @@ describe('summarizeFundBalance', () => {
 
 describe('Existing Fund opening balance (decision 2026-12-01)', () => {
   const cutoff = at('2026-12-01T00:00:00Z');
-  // ₱10,000 allocation = ₱8,000 cash + ₱2,000 historical vouchers (one adopted app voucher released before the cutoff, one external).
   const adopted = { releasedAt: at('2026-11-20T01:00:00Z'), openingSource: 'APP_VOUCHER', fundOpening: { openingCutoffAt: cutoff } };
   const external = { releasedAt: cutoff, openingSource: 'EXTERNAL', fundOpening: { openingCutoffAt: cutoff } };
   const input = {

@@ -1,8 +1,6 @@
 import type { BooksSeedTransaction } from '../../../prisma/books-seed-client';
-import { ChartAccount, ChartAccountStatus, DefaultAccountTemplateType, Prisma } from '#gr8neo/prisma/books';
+import { ChartAccount, ChartAccountStatus, Prisma } from '#gr8neo/prisma/books';
 import { EmployeeReimbursementPayableDisbursementTypeName } from '../../financial-setup/disbursement-types/seed/disbursement-type-defaults.seed';
-import { StandardDefaultAccountMappings } from '../../financial-setup/chart-of-accounts/seed/chart-of-accounts-system-groups.seed';
-import { accountGroupHasTag, SystemAccountGroupTags } from '../../financial-setup/chart-of-accounts/utils/system-account-groups.util';
 import type {
   PartyAccountingAccountField,
   PartyAccountingAccountIds,
@@ -55,34 +53,38 @@ export const PartyAccountingAccountConfig = {
   }
 >;
 
-const PartyAccountingAccountRoleTags = {
-  ACCOUNTS_PAYABLE_GROUP: SystemAccountGroupTags.partyAccountsPayableGroup,
-  ACCOUNTS_RECEIVABLE_GROUP: SystemAccountGroupTags.partyAccountsReceivableGroup,
-  CUSTOMER_ADVANCE_ACCOUNT: SystemAccountGroupTags.partyCustomerAdvanceAccount,
-  DEFAULT_PAYABLE_ACCOUNT: SystemAccountGroupTags.partyDefaultPayableAccount,
-  DEFAULT_RECEIVABLE_ACCOUNT: SystemAccountGroupTags.partyDefaultReceivableAccount,
-  EMPLOYEE_PAYABLE_ACCOUNT: SystemAccountGroupTags.partyEmployeePayableAccount,
-  OTHER_CURRENT_LIABILITIES_GROUP: SystemAccountGroupTags.partyOtherCurrentLiabilitiesGroup,
-  VENDOR_ADVANCE_ACCOUNT: SystemAccountGroupTags.partyVendorAdvanceAccount,
-} as const satisfies Record<PartyAccountingAccountRole, string>;
+const PartyAccountModuleCode = 'PM';
+
+/** Mapped chart account id per Parties role, from Default Accounts. */
+export type PartyAccountRoleIds = ReadonlyMap<string, bigint>;
+
+export async function findPartyAccountRoleIds(client: BooksSeedTransaction, companyId: number): Promise<PartyAccountRoleIds> {
+  const mappings = await client.companyAccountMapping.findMany({
+    where: { companyId, moduleCode: PartyAccountModuleCode },
+    select: { accountRole: true, chartAccountId: true },
+  });
+
+  return new Map(mappings.map((mapping) => [mapping.accountRole, mapping.chartAccountId]));
+}
 
 export function buildPartyAccountingAccountOptions(
   accounts: ChartAccount[],
   employeeDisbursementTypes: EmployeeDisbursementType[] = [],
+  mappedAccountIds: PartyAccountRoleIds = new Map(),
 ): {
   defaultAccounts: PartyAccountingAccountIds;
   accountOptions: PartyAccountingAccountOptions;
 } {
   const defaultAccounts = Object.fromEntries(
     PartyAccountingAccountFields.map((field) => {
-      const account = findPartyMappedAccount(accounts, PartyAccountingAccountConfig[field].defaultRole);
+      const account = findPartyMappedAccount(accounts, mappedAccountIds, PartyAccountingAccountConfig[field].defaultRole);
 
       return [field, account?.id.toString() ?? ''];
     }),
   ) as PartyAccountingAccountIds;
   const accountOptions = Object.fromEntries(
     PartyAccountingAccountFields.map((field) => {
-      const parentAccount = findPartyMappedAccount(accounts, PartyAccountingAccountConfig[field].selectionGroupRole);
+      const parentAccount = findPartyMappedAccount(accounts, mappedAccountIds, PartyAccountingAccountConfig[field].selectionGroupRole);
       const options = parentAccount ? findPostingDescendants(accounts, parentAccount.id) : [];
 
       return [field, options.map(mapPartyAccountingAccountOption)];
@@ -123,31 +125,27 @@ export async function findPartyAccountingAccountOptions(client: BooksSeedTransac
   const defaultAccountFindManyArgs2 = {
     where: {
       companyId,
-      type: DefaultAccountTemplateType.EXPENSE,
       status: ChartAccountStatus.ACTIVE,
-      deletedAt: null,
       expenseCoaId: { not: null },
       expenseCoa: { companyId, status: ChartAccountStatus.ACTIVE, deletedAt: null, isPostingAccount: true },
     },
     select: { id: true, name: true, description: true, expenseCoa: true },
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
-  } satisfies Prisma.DefaultAccountFindManyArgs;
-  const findManyDefaultAccount2 = client.defaultAccount.findMany<typeof defaultAccountFindManyArgs2>;
-  const [accounts, employeeDisbursementTypes] = await Promise.all([
+  } satisfies Prisma.DisbursementTypeFindManyArgs;
+  const findManyDefaultAccount2 = client.disbursementType.findMany<typeof defaultAccountFindManyArgs2>;
+  const [accounts, employeeDisbursementTypes, mappedAccountIds] = await Promise.all([
     findManyChartAccount1(chartAccountFindManyArgs1),
     findManyDefaultAccount2(defaultAccountFindManyArgs2),
+    findPartyAccountRoleIds(client, companyId),
   ]);
 
-  return buildPartyAccountingAccountOptions(accounts, employeeDisbursementTypes);
+  return buildPartyAccountingAccountOptions(accounts, employeeDisbursementTypes, mappedAccountIds);
 }
 
-function findPartyMappedAccount(accounts: ChartAccount[], role: PartyAccountingAccountRole) {
-  const roleTag = PartyAccountingAccountRoleTags[role];
-  const mappedCode = StandardDefaultAccountMappings.find((mapping) => mapping.moduleCode === 'PM' && mapping.accountRole === role)?.accountCode;
+function findPartyMappedAccount(accounts: ChartAccount[], mappedAccountIds: PartyAccountRoleIds, role: PartyAccountingAccountRole) {
+  const accountId = mappedAccountIds.get(role);
 
-  return (
-    accounts.find((account) => accountGroupHasTag(account.accountGroup, roleTag)) ?? accounts.find((account) => account.accountCode === mappedCode) ?? null
-  );
+  return accountId === undefined ? null : (accounts.find((account) => account.id === accountId) ?? null);
 }
 
 function findPostingDescendants(accounts: ChartAccount[], parentId: bigint) {

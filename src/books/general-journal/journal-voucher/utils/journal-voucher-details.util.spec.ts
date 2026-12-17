@@ -31,7 +31,8 @@ function setup() {
     chartAccount: { findFirst: jest.fn().mockResolvedValue({ id: 4n, accountCode: '4001', accountTitle: 'Revenue' }) },
     party: { findFirst: jest.fn().mockResolvedValue({ id: 9n, partyCodeNo: 'EMP9', partyName: 'Ana' }) },
     serviceMaintenance: { findFirst: jest.fn().mockResolvedValue({ id: 12n, serviceName: 'Service', revenueCoaId: 4n }) },
-    defaultAccount: { findFirst: jest.fn().mockResolvedValue({ id: 12n, name: 'Expense', expenseCoaId: 4n }) },
+    disbursementType: { findFirst: jest.fn().mockResolvedValue({ id: 12n, name: 'Expense', expenseCoaId: 4n }) },
+    collectionType: { findFirst: jest.fn().mockResolvedValue({ id: 12n, name: 'Collection', revenueCoaId: 4n }) },
     tax: { findFirst: jest.fn().mockImplementation(({ where }) => Promise.resolve({ id: where.sourceKey === 'VAT12' ? 1 : 2 })) },
   };
 }
@@ -43,7 +44,8 @@ describe('Journal Voucher relational details', () => {
       companyId: 7,
       branchUnitId: 4,
       serviceId: 12n,
-      defaultAccountId: null,
+      disbursementTypeId: null,
+      collectionTypeId: null,
       accountId: 4n,
       partyId: 9n,
       vatTypeId: 1,
@@ -67,9 +69,29 @@ describe('Journal Voucher relational details', () => {
   it('separates the service and disbursement maintenance namespaces', async () => {
     const tx = setup();
     const [stored] = await buildJournalVoucherDetails(tx as never, 7, 4, [{ ...row, maintenanceTypeSource: 'DISBURSEMENT' }]);
-    expect(stored).toMatchObject({ serviceId: null, defaultAccountId: 12n });
+    expect(stored).toMatchObject({ serviceId: null, disbursementTypeId: 12n, collectionTypeId: null, maintenanceTypeSnapshot: 'Expense' });
     expect(tx.serviceMaintenance.findFirst).not.toHaveBeenCalled();
-    expect(tx.defaultAccount.findFirst).toHaveBeenCalledWith({ where: { id: 12n, companyId: 7, deletedAt: null, type: { in: ['EXPENSE', 'FIXED_ASSET'] } } });
+    expect(tx.collectionType.findFirst).not.toHaveBeenCalled();
+    expect(tx.disbursementType.findFirst).toHaveBeenCalledWith({ where: { id: 12n, companyId: 7 } });
+  });
+  it('keeps disbursement and collection lines in one voucher, each linked to its own table', async () => {
+    const tx = setup();
+    const [disbursement, collection] = await buildJournalVoucherDetails(tx as never, 7, 4, [
+      { ...row, id: 'row-d', maintenanceTypeSource: 'DISBURSEMENT' },
+      { ...row, id: 'row-c', maintenanceTypeSource: 'COLLECTION' },
+    ]);
+    expect(disbursement).toMatchObject({ disbursementTypeId: 12n, collectionTypeId: null });
+    expect(collection).toMatchObject({ disbursementTypeId: null, collectionTypeId: 12n, maintenanceTypeSnapshot: 'Collection' });
+    expect(tx.collectionType.findFirst).toHaveBeenCalledWith({ where: { id: 12n, companyId: 7 } });
+    expect(journalVoucherSourceDetails({ details: [{ ...collection, id: 5n, lineNumber: 2 }] as never })[0]).toMatchObject({
+      maintenanceTypeId: '12',
+      maintenanceTypeSource: 'COLLECTION',
+    });
+  });
+  it('rejects a collection line whose type is not in the collection table', async () => {
+    const tx = setup();
+    tx.collectionType.findFirst.mockResolvedValueOnce(null);
+    await expect(buildJournalVoucherDetails(tx as never, 7, 4, [{ ...row, maintenanceTypeSource: 'COLLECTION' }])).rejects.toThrow('active company');
   });
   it('rejects foreign-company references and mismatched accounts', async () => {
     const tx = setup();

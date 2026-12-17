@@ -61,6 +61,7 @@ export function mapCashVoucher(voucher: CashVoucherWithDetails, userNames: Map<n
       accountId: detail.accountId?.toString() ?? null,
       accountCode: detail.accountCodeSnapshot || detail.account?.accountCode || '',
       accountTitle: detail.accountTitleSnapshot || detail.account?.accountTitle || '',
+      generatedKind: detail.generatedKind ?? null,
       accountName: detail.accountTitleSnapshot || detail.account?.accountTitle || '',
       disbursementTypeId: detail.disbursementTypeId?.toString() ?? null,
       disbursementTypeSnapshot: detail.disbursementTypeSnapshot ?? null,
@@ -188,17 +189,7 @@ function getCashVoucherDetailDisburseAmount(detail: CashVoucherWithDetails['deta
 }
 
 function isGeneratedCashVoucherDetail(detail: CashVoucherWithDetails['details'][number]) {
-  const accountTitle = (detail.accountTitleSnapshot || detail.account?.accountTitle || '').trim().toLowerCase();
-
-  return (
-    accountTitle === 'input vat' ||
-    accountTitle === 'expanded withholding tax' ||
-    accountTitle === 'cash on hand' ||
-    accountTitle === 'cash in bank' ||
-    accountTitle.startsWith('cash in bank - ') ||
-    accountTitle === 'check cashvoucher clearing' ||
-    accountTitle === 'online payment clearing'
-  );
+  return Boolean(detail.generatedKind);
 }
 
 function roundCashVoucherAmount(value: number) {

@@ -22,20 +22,15 @@ import { FundBalanceService, FundReceiptModules, LiveJournalVoucherStatuses, Liv
 
 export type FundPaymentTarget = 'CV' | 'DV';
 
-/** Settlement state of a count sheet variance, derived from its linked documents (never stored). */
 export type CountSheetSettlementStatus = 'NOT_REQUIRED' | 'UNSETTLED' | 'PARTIAL' | 'SETTLED';
 export type CountSheetSettlementDocument = { type: FundLinkedDocumentType; module: string; id: string; documentNo: string; status: string; amount: number };
 export type CountSheetSettlement = {
   documents: CountSheetSettlementDocument[];
-  /** Posted write-off (shortage) or recognition (overage) on the fund account: the accounting settlement. */
   settledAmount: number;
   varianceAmount: number;
   status: CountSheetSettlementStatus;
-  /** Posted documents in the opposite direction: shortage cash recovered into the fund, or overage excess returned. */
   restoredAmount: number;
-  /** Recognized overage kept in the fund by an authorized funding adjustment. */
   retainedAmount: number;
-  /** Recognized overage neither returned nor retained (excess pending disposition); 0 for a shortage. */
   remainingExcessAmount: number;
 };
 type SettlementSheet = {
@@ -65,10 +60,8 @@ const LinkedReceiptSelect = {
   fundReturnPurpose: true,
   pcfRfCountSheetId: true,
 } as const;
-/** Fund statuses whose replenishment can still be requested and paid (a closing fund replenishes before returning cash). */
 const ReplenishableFundStatuses: FundStatus[] = [FundStatus.ACTIVE, FundStatus.FOR_CLOSURE];
 
-/** Funding vouchers that still hold the fund's establishment (a cancelled or disapproved one frees it). */
 const LiveCashVoucherStatuses = [CashVoucherStatus.DRAFT, CashVoucherStatus.FOR_APPROVAL, CashVoucherStatus.POSTED, CashVoucherStatus.CLOSED];
 const LiveDisbursementVoucherStatuses = [
   DisbursementVoucherStatus.DRAFT,
@@ -85,11 +78,9 @@ export type SpendingFundInput = {
   classification: FundClassification;
   branchUnitId: number | null;
   currencyCode: string;
-  /** Replenishment (PCR/RFR): a fund being closed can still be replenished. */
   isReplenishment?: boolean;
 };
 
-/** Fund and custodian snapshot a PCV or RF stores when it is paid from a fund. */
 export type SpendingFundSnapshot = {
   fundId: bigint;
   fundCodeSnapshot: string;
@@ -102,23 +93,15 @@ export type SpendingFundSnapshot = {
 export type FundSourceInput = {
   companyId: number;
   target: FundPaymentTarget;
-  /** The voucher being saved (excluded from the duplicate establishment check). */
   voucherId?: bigint | null;
   fundId: bigint;
   purpose: FundSourcePurpose | null | undefined;
   partyId: bigint | null;
   currencyCode: string;
-  /** Resolved lines. Checked only on submission, when the lines must be complete. */
   lines: Array<{ accountId: bigint | null; debit: number }>;
   isSubmission: boolean;
 };
 
-/**
- * Fund establishment and increase through a Cash or Disbursement Voucher (Copy From Fund, decision 2026-11-28).
- * The voucher's approval is the authorization; the fund becomes ACTIVE once the custodian receives the money
- * (CV posted, or every DV check released).
- */
-/** Money in messages, as the screens show it (e.g. 20,000.00). */
 const formatMoney = (value: number) => value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 @Injectable()
@@ -128,8 +111,6 @@ export class FundLifecycleSyncService {
     private readonly core: CoreLookupService,
   ) {}
 
-  /** Rejects a fund payment that does not match the fund. Runs inside the voucher save transaction. */
-  /** True while an opening or establishment payment is live: the fund's accounting method is then fixed (decision 2026-12-01). */
   async hasLiveFundSetup(tx: Prisma.TransactionClient, companyId: number, fundId: bigint) {
     const where = { companyId, fundId, fundSourcePurpose: FundSourcePurpose.ESTABLISHMENT, deletedAt: null };
     const [openingCount, cashCount, disbursementCount] = await Promise.all([
@@ -144,14 +125,12 @@ export class FundLifecycleSyncService {
 
   async validateFundSource(tx: Prisma.TransactionClient, input: FundSourceInput) {
     if (!input.purpose) throw new BadRequestException('Select whether the payment establishes or increases the fund.');
-    // Serializes parallel fund payments so two vouchers cannot both pass the single-establishment check.
     await this.fundBalance.lockFund(tx, input.fundId);
     const fund = await tx.fund.findFirst({ where: { id: input.fundId, companyId: input.companyId, deletedAt: null } });
     if (!fund) throw new BadRequestException('Select a valid fund.');
 
     if (input.purpose === FundSourcePurpose.ESTABLISHMENT) {
       if (fund.status !== FundStatus.PENDING) throw new BadRequestException(`Fund ${fund.fundCode} is already established. Use a fund increase instead.`);
-      // The Existing Fund path (approved opening) and the New Fund path (establishment payment) exclude each other.
       const opening = await tx.fundOpening.findFirst({
         where: {
           companyId: input.companyId,
@@ -186,10 +165,6 @@ export class FundLifecycleSyncService {
     }
   }
 
-  /**
-   * Re-derives the fund status from its received funding after a funding voucher changes (save, post, cancel,
-   * check release or undo). Idempotent: it recomputes from the rows, so a retry never double counts.
-   */
   async syncForVoucher(tx: Prisma.TransactionClient, user: AuthUser, target: FundPaymentTarget, voucherId: bigint) {
     const select = {
       companyId: true,
@@ -204,7 +179,6 @@ export class FundLifecycleSyncService {
     if (!voucher) return;
     const label = `${target} ${voucher.transactionNo}`;
     if (voucher.fundId) await this.syncFund(tx, user, voucher.companyId, voucher.fundId, label);
-    // A CV/DV that pays a replenishment closes it once the custodian receives the full amount (and reopens it on undo).
     const unique = (ids: Array<bigint | null>) => [...new Map(ids.filter((id): id is bigint => id !== null).map((id) => [id.toString(), id])).values()];
     const pcrIds = unique(voucher.details.map((line) => line.pettyCashReplenishmentId));
     const rfrIds = unique(voucher.details.map((line) => line.revolvingFundReplenishmentId));
@@ -212,10 +186,6 @@ export class FundLifecycleSyncService {
     if (rfrIds.length) await this.syncReplenishments(tx, user, voucher.companyId, 'RFR', rfrIds, label);
   }
 
-  /**
-   * Closes a replenishment when its received payment covers its amount (closedAt = the last receipt time), and
-   * closes the source vouchers it fully covers; reopens both when the payment is undone (decision 2026-11-28).
-   */
   private async syncReplenishments(tx: Prisma.TransactionClient, user: AuthUser, companyId: number, kind: 'PCR' | 'RFR', ids: bigint[], label: string) {
     const isPcr = kind === 'PCR';
     const receipts = await this.fundBalance.findReplenishmentReceipts(tx, companyId, isPcr ? 'pettyCashReplenishmentId' : 'revolvingFundReplenishmentId', ids);
@@ -262,7 +232,6 @@ export class FundLifecycleSyncService {
     for (const fundId of fundIds.values()) await this.syncFund(tx, user, companyId, fundId, label);
   }
 
-  /** A PCV/RF is closed once closed replenishments cover its amount; closedAt is the latest of those closings. */
   private async syncSourceVouchers(tx: Prisma.TransactionClient, isPcr: boolean, replenishmentId: bigint) {
     const sourceIds = isPcr
       ? (await tx.pettyCashReplenishmentDetail.findMany({ where: { replenishmentId }, select: { pettyCashVoucherId: true } })).map(
@@ -301,16 +270,10 @@ export class FundLifecycleSyncService {
     }
   }
 
-  /**
-   * Refreshes the fund's balance snapshot and re-derives its status from received funding. Every document that
-   * moves the fund's cash (funding CV/DV, PCV/RF release, replenishment) calls this inside its transaction.
-   */
   async syncFund(tx: Prisma.TransactionClient, user: AuthUser, companyId: number, fundId: bigint, sourceLabel: string) {
-    // The snapshot refresh takes the fund lock first, so the status read below is not stale.
     const balance = await this.fundBalance.refreshSnapshot(tx, companyId, fundId);
     const fund = await tx.fund.findUniqueOrThrow({ where: { id: fundId } });
     const isFunded = balance.authorizedAmount > 0;
-    // A closed fund is final: nothing may put cash back into it or take its closure return away.
     if (fund.status === FundStatus.CLOSED && (balance.authorizedAmount !== 0 || balance.expectedCashAmount !== 0)) {
       throw new BadRequestException(`Fund ${fund.fundCode} is closed: its documents can no longer change its cash.`);
     }
@@ -347,10 +310,6 @@ export class FundLifecycleSyncService {
     }
   }
 
-  /**
-   * Validates the fund a PCV or RF is paid from and returns its fund and custodian snapshot.
-   * Only an ACTIVE fund of the matching classification, branch and currency can pay new vouchers.
-   */
   async resolveSpendingFund(tx: Prisma.TransactionClient, input: SpendingFundInput): Promise<SpendingFundSnapshot> {
     const fund = await tx.fund.findFirst({
       where: { id: input.fundId, companyId: input.companyId, deletedAt: null },
@@ -375,11 +334,6 @@ export class FundLifecycleSyncService {
     };
   }
 
-  /**
-   * Final approval re-checks the fund, which may have changed since the document was submitted:
-   * a PCV/RF needs an ACTIVE fund; a CLOSURE count needs FOR_CLOSURE; a TURNOVER count needs ACTIVE or
-   * SUSPENDED and an incoming custodian who is still not the current one; a REGULAR count needs an open fund.
-   */
   async assertFundAllowsApproval(tx: Prisma.TransactionClient, type: 'PCV' | 'RF' | 'PRCS', documentId: bigint) {
     if (type === 'PRCS') {
       const sheet = await tx.pcfRfCountSheet.findUnique({
@@ -417,15 +371,10 @@ export class FundLifecycleSyncService {
     }
   }
 
-  /**
-   * Rejects approving a PCV/RF its fund cannot cover: an approved voucher reserves the fund's available cash.
-   * Call before the voucher becomes APPROVED, so the balance does not count it yet.
-   */
   async assertReservationAvailable(tx: Prisma.TransactionClient, companyId: number, fundId: bigint, amount: number, label: string) {
     await this.fundBalance.lockFund(tx, fundId);
     const balance = await this.fundBalance.getBalance(companyId, fundId, { client: tx });
     if (roundMoney(amount) > balance.availableAmount) {
-      // Decision 2026-12-02: a released fund check is spendable only once it is Cleared, so say what is held there.
       const held =
         balance.unencashedCheckAmount > 0
           ? ` ${formatMoney(balance.unencashedCheckAmount)} is still in checks not yet encashed; mark them Cleared in Cash and Check Release to make it available.`
@@ -436,7 +385,6 @@ export class FundLifecycleSyncService {
     }
   }
 
-  /** Locks the fund and rejects a cash release larger than the cash the custodian should hold. */
   async assertCashAvailable(tx: Prisma.TransactionClient, companyId: number, fundId: bigint, amount: number, releasedAt?: Date) {
     await this.fundBalance.lockFund(tx, fundId);
     const fund = await tx.fund.findFirst({ where: { id: fundId, companyId, deletedAt: null }, select: { fundCode: true, status: true } });
@@ -444,7 +392,6 @@ export class FundLifecycleSyncService {
     if (fund.status !== FundStatus.ACTIVE) {
       throw new BadRequestException(`Fund ${fund.fundCode} is ${this.statusLabel(fund.status)}: no new cash can be released from it.`);
     }
-    // A fund set up from an approved opening holds no cash before its opening cutoff (decision 2026-12-01).
     const opening = releasedAt
       ? await tx.fundOpening.findFirst({
           where: { companyId, fundId, status: FundOpeningStatus.APPROVED },
@@ -455,7 +402,6 @@ export class FundLifecycleSyncService {
       throw new BadRequestException(`The release time cannot be before the fund opening cutoff of ${opening.transactionNo}.`);
     }
     const balance = await this.fundBalance.getBalance(companyId, fundId, { client: tx });
-    // A check the custodian holds is not cash until it is encashed (decision 2026-12-02).
     const cashOnHand = roundMoney(balance.expectedCashAmount - balance.unencashedCheckAmount);
     if (amount > cashOnHand) {
       const held = balance.unencashedCheckAmount > 0 ? ` (${formatMoney(balance.unencashedCheckAmount)} is still in checks not yet encashed)` : '';
@@ -463,11 +409,6 @@ export class FundLifecycleSyncService {
     }
   }
 
-  /**
-   * Validates the fund link of a saved OR/CR/AR (fund return) or OR/CR/AR/JV (count sheet settlement), reading
-   * the persisted document and its journal lines. Call after every save, and with `isSubmission` before the
-   * document is submitted or posted (decision 2026-11-28, round 2).
-   */
   async checkFundDocumentLink(tx: Prisma.TransactionClient, type: FundLinkedDocumentType, documentId: bigint, options: { isSubmission: boolean }) {
     const document = await this.loadLinkedDocument(tx, type, documentId);
     if (!document) return;
@@ -476,7 +417,6 @@ export class FundLifecycleSyncService {
     else if (document.pcfRfCountSheetId) await this.checkSettlement(tx, type, documentId, document, document.pcfRfCountSheetId, options.isSubmission);
   }
 
-  /** Refreshes the fund a return or settlement document belongs to after the document changes status. Idempotent. */
   async syncForFundDocument(tx: Prisma.TransactionClient, user: AuthUser, type: FundLinkedDocumentType, documentId: bigint) {
     const document = await this.loadLinkedDocument(tx, type, documentId);
     if (!document) return;
@@ -488,11 +428,6 @@ export class FundLifecycleSyncService {
     if (fundId) await this.syncFund(tx, user, document.companyId, fundId, `${type} ${document.transactionNo}`);
   }
 
-  /**
-   * Settlement of a count sheet's shortage or overage from its live linked documents. A shortage is settled by
-   * crediting the fund account (receivable or expense); an overage by debiting it (other income). Documents in
-   * the opposite direction restore cash to (shortage) or return excess from (overage) the fund.
-   */
   async getCountSheetSettlement(
     client:
       | Prisma.TransactionClient
@@ -555,7 +490,6 @@ export class FundLifecycleSyncService {
     return tx.acknowledgementReceipt.findUnique({ where: { id }, select: LinkedReceiptSelect });
   }
 
-  /** Fund decrease (ACTIVE/SUSPENDED fund, less than the allocation) or closure (FOR_CLOSURE fund, all expected cash). */
   private async checkFundReturn(
     tx: Prisma.TransactionClient,
     type: FundLinkedDocumentType,
@@ -594,7 +528,6 @@ export class FundLifecycleSyncService {
     const amount = roundMoney(-(effects.get(`${type}:${documentId.toString()}`) ?? 0));
     if (amount <= 0) throw new BadRequestException('A fund return must credit the fund account.');
     const balance = await this.fundBalance.getBalance(document.companyId, fundId, { client: tx });
-    // Judge the return against the balance before it: a posted receipt is already deducted, an unposted one is pending.
     const isPostedReturn = document.status === 'POSTED';
     const before = (value: number) => roundMoney(value + (isPostedReturn ? amount : 0));
     const otherPending = Math.max(0, roundMoney(balance.pendingReturnAmount - (isPostedReturn ? 0 : amount)));
@@ -615,7 +548,6 @@ export class FundLifecycleSyncService {
     }
   }
 
-  /** Settlement of an approved count sheet's shortage or overage, never more than the variance. */
   private async checkSettlement(
     tx: Prisma.TransactionClient,
     type: FundLinkedDocumentType,
@@ -659,7 +591,6 @@ export class FundLifecycleSyncService {
       settlement.documents.filter((doc) => doc.status === 'POSTED').reduce((total, doc) => total + Math.max(0, direction * doc.amount), 0),
     );
     const label = sheet.countResult === 'SHORTAGE' ? 'shortage' : 'overage';
-    // Decision 2026-12-02: a genuine overage is recognized as Dr Fund / Cr the fund's configured Cash Over account.
     if (direction > 0 && self.amount > 0) {
       const accountId = sheet.fund.cashOverAccountId;
       if (!accountId) throw new BadRequestException(`Set the Cash Over account of fund ${sheet.fund.fundCode} before recognizing an overage.`);
@@ -668,14 +599,12 @@ export class FundLifecycleSyncService {
         throw new BadRequestException(`An overage of count sheet ${sheet.sheetNo} must credit the fund's Cash Over account.`);
       }
     }
-    // Existing funds without a Cash Short setting retain manual write-off account selection.
     if (direction < 0 && self.amount < 0 && sheet.fund.cashShortAccountId) {
       const effects = await this.fundBalance.documentAccountEffects(tx, document.companyId, sheet.fund.cashShortAccountId, [{ type, id: documentId }]);
       if (roundMoney(effects.get(`${type}:${documentId.toString()}`) ?? 0) < -self.amount) {
         throw new BadRequestException(`A shortage of count sheet ${sheet.sheetNo} must debit the fund's Cash Short account.`);
       }
     }
-    // A later approved count already carries this sheet's unsettled variance: writing it off here as well would adjust the fund twice.
     if (direction * self.amount > 0) {
       const newer = await tx.pcfRfCountSheet.findFirst({
         where: {
@@ -693,11 +622,9 @@ export class FundLifecycleSyncService {
     if (resolving > settlement.varianceAmount) {
       throw new BadRequestException(`The settlements of count sheet ${sheet.sheetNo} exceed its ${formatMoney(settlement.varianceAmount)} ${label}.`);
     }
-    // Retained excess became part of the allocation, so it can no longer be returned as excess.
     const retained = direction > 0 ? roundMoney(Number(sheet.retainedExcessAmount ?? 0)) : 0;
     const restorationLimit = roundMoney((direction * self.amount < 0 ? postedResolving : resolving) - retained);
     if (reversing > restorationLimit) {
-      // What other live documents left for this one, so the message says what can still be entered.
       const remaining = Math.max(0, roundMoney(restorationLimit - (reversing - Math.max(0, -direction * self.amount))));
       throw new BadRequestException(
         sheet.countResult === 'SHORTAGE'

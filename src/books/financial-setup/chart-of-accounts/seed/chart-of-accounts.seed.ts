@@ -1,5 +1,5 @@
 import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
-import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, DefaultAccountUsageType, Prisma } from '#gr8neo/prisma/books';
+import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, Prisma } from '#gr8neo/prisma/books';
 
 import { StandardDefaultChartAccounts } from './chart-of-accounts-defaults.seed';
 import { StandardDefaultAccountMappings } from './chart-of-accounts-system-groups.seed';
@@ -25,7 +25,33 @@ const ItemCategoryParentAccountCodeCorrections = new Map<
   ['6000001000', { accountCode: '6040000000', parentAccountCode: '6000000000' }],
 ]);
 const LegacyItemCategoryParentAccountCodes = [...ItemCategoryParentAccountCodeCorrections.keys()];
-const TaxModuleCode = 'TXM';
+
+/** System account group tags each Default Accounts role puts on its standard chart account. */
+const SystemTagsByAccountRole: Record<string, string[]> = {
+  'BM:CASH_IN_BANK_PARENT': [SystemAccountGroupTags.cashInBank],
+  'DSM:SALES_DISCOUNT_PARENT': [SystemAccountGroupTags.salesDiscount, SystemAccountGroupTags.discountManagementSalesParent],
+  'DSM:PURCHASE_DISCOUNT_PARENT': [SystemAccountGroupTags.purchaseDiscount, SystemAccountGroupTags.discountManagementPurchaseParent],
+  'IC:INVENTORY_PARENT': [SystemAccountGroupTags.itemCategoryInventoryParent],
+  'IC:SALES_PARENT': [SystemAccountGroupTags.revenue, SystemAccountGroupTags.itemCategorySalesParent],
+  'IC:COST_OF_SALES_PARENT': [SystemAccountGroupTags.itemCategoryCostOfSalesParent],
+  'IC:EXPENSE_PARENT': [SystemAccountGroupTags.expenses, SystemAccountGroupTags.itemCategoryExpenseParent],
+  'PM:ACCOUNTS_RECEIVABLE_GROUP': [SystemAccountGroupTags.partyAccountsReceivableGroup],
+  'PM:ACCOUNTS_PAYABLE_GROUP': [SystemAccountGroupTags.partyAccountsPayableGroup],
+  'PM:OTHER_CURRENT_LIABILITIES_GROUP': [SystemAccountGroupTags.partyOtherCurrentLiabilitiesGroup],
+  'PM:DEFAULT_RECEIVABLE_ACCOUNT': [SystemAccountGroupTags.partyDefaultReceivableAccount],
+  'PM:CUSTOMER_ADVANCE_ACCOUNT': [SystemAccountGroupTags.partyCustomerAdvanceAccount],
+  'PM:DEFAULT_PAYABLE_ACCOUNT': [SystemAccountGroupTags.partyDefaultPayableAccount],
+  'PM:VENDOR_ADVANCE_ACCOUNT': [SystemAccountGroupTags.partyVendorAdvanceAccount],
+  'PM:EMPLOYEE_ADVANCE_ACCOUNT': [SystemAccountGroupTags.partyEmployeeAdvanceAccount],
+  'PM:EMPLOYEE_PAYABLE_ACCOUNT': [SystemAccountGroupTags.partyEmployeePayableAccount],
+  'TXM:INPUT_TAX_ACCOUNT': [SystemAccountGroupTags.taxMaintenanceInputTaxAccount],
+  'TXM:OUTPUT_VAT_ACCOUNT': [SystemAccountGroupTags.taxMaintenanceOutputVatAccount],
+  'TXM:DEFERRED_VAT_ACCOUNT': [SystemAccountGroupTags.taxMaintenanceDeferredVatAccount],
+  'TXM:EXPANDED_WITHHOLDING_TAX_ACCOUNT': [SystemAccountGroupTags.taxMaintenanceExpandedWithholdingTaxAccount],
+  'TXM:CREDITABLE_WITHHOLDING_TAX_ACCOUNT': [SystemAccountGroupTags.taxMaintenanceCreditableWithholdingTaxAccount],
+  'TXM:WITHHOLDING_VATABLE_TAX_ACCOUNT': [SystemAccountGroupTags.taxMaintenanceWithholdingVatableTaxAccount],
+  'TXM:FINAL_WITHHOLDING_TAX_ACCOUNT': [SystemAccountGroupTags.taxMaintenanceFinalWithholdingTaxAccount],
+};
 
 type StandardDefaultChartAccountSeed = {
   parentAccountCode?: string | null;
@@ -34,7 +60,7 @@ type StandardDefaultChartAccountSeed = {
   accountLevel: ChartAccountLevel;
   accountType: ChartAccountType;
   accountNature: AccountNature;
-  accountGroup?: string | null;
+  accountGroup?: string | readonly string[] | null;
   statementSection?: string | null;
   reportAlias?: string | null;
   description?: string | null;
@@ -49,10 +75,6 @@ type StandardDefaultChartAccountSeed = {
 
 const AccountGroupTagsByAccountCode = buildAccountGroupTagsByAccountCode();
 
-/**
- * Seeds or synchronizes standard default Chart of Accounts for the given company.
- * Used during company onboarding, tenant provisioning, and maintenance seed tasks.
- */
 export async function seedCompanyChartAccountDefaults(tx: BooksSeedTransaction, companyId: number) {
   const chartAccountIdByCode = new Map<string, bigint>();
 
@@ -65,7 +87,6 @@ export async function seedCompanyChartAccountDefaults(tx: BooksSeedTransaction, 
     }
 
     const seededStatus = seededAccount.status ?? ChartAccountStatus.ACTIVE;
-    const seededDeletedAt = seededStatus === ChartAccountStatus.INACTIVE ? new Date() : null;
     const chartAccountUpsertArgs1 = {
       where: {
         companyId_accountCode: {
@@ -90,7 +111,7 @@ export async function seedCompanyChartAccountDefaults(tx: BooksSeedTransaction, 
         orderNo: seededAccount.orderNo,
         status: seededStatus,
         currencyCode: seededAccount.currencyCode ?? null,
-        deletedAt: seededDeletedAt,
+        deletedAt: null,
       },
       create: {
         companyId,
@@ -111,7 +132,7 @@ export async function seedCompanyChartAccountDefaults(tx: BooksSeedTransaction, 
         orderNo: seededAccount.orderNo,
         status: seededStatus,
         currencyCode: seededAccount.currencyCode ?? null,
-        deletedAt: seededDeletedAt,
+        deletedAt: null,
       },
       select: { id: true },
     } satisfies Prisma.ChartAccountUpsertArgs;
@@ -130,20 +151,19 @@ export async function seedCompanyChartAccountDefaults(tx: BooksSeedTransaction, 
     }
   }
 
-  await seedCompanyTaxAccountMappings(tx, companyId, chartAccountIdByCode);
+  await seedCompanyAccountMappings(tx, companyId, chartAccountIdByCode);
   await clearLegacyItemCategoryParentAccountTags(tx, companyId);
 }
 
-async function seedCompanyTaxAccountMappings(tx: BooksSeedTransaction, companyId: number, chartAccountIdByCode: ReadonlyMap<string, bigint>) {
-  const mappings = StandardDefaultAccountMappings.filter(
-    (mapping) => mapping.moduleCode === TaxModuleCode && mapping.usageType === DefaultAccountUsageType.POSTING,
-  ).map((mapping) => ({
+async function seedCompanyAccountMappings(tx: BooksSeedTransaction, companyId: number, chartAccountIdByCode: ReadonlyMap<string, bigint>) {
+  const mappings = StandardDefaultAccountMappings.map((mapping) => ({
     companyId,
-    moduleCode: TaxModuleCode,
+    moduleCode: mapping.moduleCode,
     accountRole: mapping.accountRole,
     chartAccountId: chartAccountIdByCode.get(getCorrectedSeedAccountCode(mapping.accountCode))!,
   }));
 
+  // skipDuplicates keeps a company's own Default Accounts choices when the seed is re-run.
   const companyAccountMappingCreateManyArgs2 = {
     data: mappings,
     skipDuplicates: true,
@@ -166,7 +186,12 @@ function getCorrectedSeedAccount(account: StandardDefaultChartAccountSeed): Stan
   };
 }
 
-function getCorrectedSeedAccountCode(accountCode: string) {
+/** The standard chart rows as they are seeded (codes corrected). */
+export function getStandardChartSeedAccounts() {
+  return (StandardDefaultChartAccounts as readonly StandardDefaultChartAccountSeed[]).map(getCorrectedSeedAccount);
+}
+
+export function getCorrectedSeedAccountCode(accountCode: string) {
   return ItemCategoryParentAccountCodeCorrections.get(accountCode)?.accountCode ?? accountCode;
 }
 
@@ -187,7 +212,7 @@ function buildAccountGroupTagsByAccountCode() {
 function getSeededAccountGroupTags(account: StandardDefaultChartAccountSeed) {
   const mappingTags = AccountGroupTagsByAccountCode.get(account.accountCode);
 
-  return mergeAccountGroupTags(account.accountGroup, getStructuralAccountGroupTag(account.accountTitle), mappingTags);
+  return mergeAccountGroupTags(account.accountGroup as string[] | null | undefined, mappingTags);
 }
 
 async function clearLegacyItemCategoryParentAccountTags(tx: BooksSeedTransaction, companyId: number) {
@@ -222,144 +247,8 @@ async function clearLegacyItemCategoryParentAccountTags(tx: BooksSeedTransaction
   );
 }
 
-function getStructuralAccountGroupTag(accountTitle: string) {
-  if (/cash in banks?/i.test(accountTitle)) {
-    return SystemAccountGroupTags.cashInBank;
-  }
-
-  if (/sales discount/i.test(accountTitle)) {
-    return SystemAccountGroupTags.salesDiscount;
-  }
-
-  if (/purchase discount/i.test(accountTitle)) {
-    return SystemAccountGroupTags.purchaseDiscount;
-  }
-
-  if (/service revenues?/i.test(accountTitle)) {
-    return SystemAccountGroupTags.serviceRevenues;
-  }
-
-  if (/expenses?/i.test(accountTitle)) {
-    return SystemAccountGroupTags.expenses;
-  }
-
-  if (/revenue|sales/i.test(accountTitle)) {
-    return SystemAccountGroupTags.revenue;
-  }
-
-  return null;
-}
-
-function getSystemTagsForMapping(moduleCode: string, accountRole: string) {
-  if (moduleCode === 'BM' && accountRole === 'CASH_IN_BANK_PARENT') {
-    return [SystemAccountGroupTags.cashInBank];
-  }
-
-  if (moduleCode === 'DA' && accountRole === 'EXPENSE_PARENT') {
-    return [SystemAccountGroupTags.expenses, SystemAccountGroupTags.defaultAccountExpenseParent];
-  }
-
-  if (moduleCode === 'DA' && accountRole === 'REVENUE_PARENT') {
-    return [SystemAccountGroupTags.revenue, SystemAccountGroupTags.defaultAccountRevenueParent];
-  }
-
-  if (moduleCode === 'SM' && accountRole === 'SERVICE_REVENUE_PARENT') {
-    return [SystemAccountGroupTags.revenue, SystemAccountGroupTags.serviceRevenues, SystemAccountGroupTags.servicesRevenueParent];
-  }
-
-  if (moduleCode === 'DSM' && accountRole === 'SALES_DISCOUNT_PARENT') {
-    return [SystemAccountGroupTags.salesDiscount, SystemAccountGroupTags.discountManagementSalesParent];
-  }
-
-  if (moduleCode === 'DSM' && accountRole === 'PURCHASE_DISCOUNT_PARENT') {
-    return [SystemAccountGroupTags.purchaseDiscount, SystemAccountGroupTags.discountManagementPurchaseParent];
-  }
-
-  if (moduleCode === 'IC' && accountRole === 'INVENTORY_PARENT') {
-    return [SystemAccountGroupTags.itemCategoryInventoryParent];
-  }
-
-  if (moduleCode === 'IC' && accountRole === 'SALES_PARENT') {
-    return [SystemAccountGroupTags.revenue, SystemAccountGroupTags.itemCategorySalesParent];
-  }
-
-  if (moduleCode === 'IC' && accountRole === 'COST_OF_SALES_PARENT') {
-    return [SystemAccountGroupTags.itemCategoryCostOfSalesParent];
-  }
-
-  if (moduleCode === 'IC' && accountRole === 'EXPENSE_PARENT') {
-    return [SystemAccountGroupTags.expenses, SystemAccountGroupTags.itemCategoryExpenseParent];
-  }
-
-  if (moduleCode === 'PM' && accountRole === 'ACCOUNTS_RECEIVABLE_GROUP') {
-    return [SystemAccountGroupTags.partyAccountsReceivableGroup];
-  }
-
-  if (moduleCode === 'PM' && accountRole === 'ACCOUNTS_PAYABLE_GROUP') {
-    return [SystemAccountGroupTags.partyAccountsPayableGroup];
-  }
-
-  if (moduleCode === 'PM' && accountRole === 'OTHER_CURRENT_LIABILITIES_GROUP') {
-    return [SystemAccountGroupTags.partyOtherCurrentLiabilitiesGroup];
-  }
-
-  if (moduleCode === 'PM' && accountRole === 'DEFAULT_RECEIVABLE_ACCOUNT') {
-    return [SystemAccountGroupTags.partyDefaultReceivableAccount];
-  }
-
-  if (moduleCode === 'PM' && accountRole === 'CUSTOMER_ADVANCE_ACCOUNT') {
-    return [SystemAccountGroupTags.partyCustomerAdvanceAccount];
-  }
-
-  if (moduleCode === 'PM' && accountRole === 'DEFAULT_PAYABLE_ACCOUNT') {
-    return [SystemAccountGroupTags.partyDefaultPayableAccount];
-  }
-
-  if (moduleCode === 'PM' && accountRole === 'VENDOR_ADVANCE_ACCOUNT') {
-    return [SystemAccountGroupTags.partyVendorAdvanceAccount];
-  }
-
-  if (moduleCode === 'PM' && accountRole === 'EMPLOYEE_ADVANCE_ACCOUNT') {
-    return [SystemAccountGroupTags.partyEmployeeAdvanceAccount];
-  }
-
-  if (moduleCode === 'PM' && accountRole === 'EMPLOYEE_PAYABLE_ACCOUNT') {
-    return [SystemAccountGroupTags.partyEmployeePayableAccount];
-  }
-
-  if (moduleCode === 'TXM' && accountRole === 'TAXES_PAYABLES_GROUP') {
-    return [SystemAccountGroupTags.taxMaintenanceTaxesPayablesGroup];
-  }
-
-  if (moduleCode === 'TXM' && accountRole === 'INPUT_TAX_ACCOUNT') {
-    return [SystemAccountGroupTags.taxMaintenanceInputTaxAccount];
-  }
-
-  if (moduleCode === 'TXM' && accountRole === 'OUTPUT_VAT_ACCOUNT') {
-    return [SystemAccountGroupTags.taxMaintenanceOutputVatAccount];
-  }
-
-  if (moduleCode === 'TXM' && accountRole === 'DEFERRED_VAT_ACCOUNT') {
-    return [SystemAccountGroupTags.taxMaintenanceDeferredVatAccount];
-  }
-
-  if (moduleCode === 'TXM' && accountRole === 'EXPANDED_WITHHOLDING_TAX_ACCOUNT') {
-    return [SystemAccountGroupTags.taxMaintenanceExpandedWithholdingTaxAccount];
-  }
-
-  if (moduleCode === 'TXM' && accountRole === 'CREDITABLE_WITHHOLDING_TAX_ACCOUNT') {
-    return [SystemAccountGroupTags.taxMaintenanceCreditableWithholdingTaxAccount];
-  }
-
-  if (moduleCode === 'TXM' && accountRole === 'WITHHOLDING_VATABLE_TAX_ACCOUNT') {
-    return [SystemAccountGroupTags.taxMaintenanceWithholdingVatableTaxAccount];
-  }
-
-  if (moduleCode === 'TXM' && accountRole === 'FINAL_WITHHOLDING_TAX_ACCOUNT') {
-    return [SystemAccountGroupTags.taxMaintenanceFinalWithholdingTaxAccount];
-  }
-
-  return [];
+export function getSystemTagsForMapping(moduleCode: string, accountRole: string) {
+  return SystemTagsByAccountRole[`${moduleCode}:${accountRole}`] ?? [];
 }
 
 function getSeededIsPostingAccount(defaultAccount: StandardDefaultChartAccountSeed) {

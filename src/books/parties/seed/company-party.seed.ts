@@ -18,7 +18,6 @@ type CompanyPartyProfile = {
   contactNumber: string | null;
 };
 
-/** Keep the tenant's own party in sync with its company profile. */
 export async function syncCompanyParty(
   tx: BooksSeedTransaction,
   company: CompanyPartyProfile,

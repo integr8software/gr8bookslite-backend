@@ -5,7 +5,6 @@ import { seedPartyEntityTypes } from './seedPartyEntityTypes';
 import { seedTaxes } from './seedTaxes';
 import { seedTaxPostingRules } from '../../../src/books/tax/seed/tax.seed';
 import { seedModuleFields } from '../../seeds/seedModuleFields';
-import { seedCreditDebitTypes } from './seedCreditDebitTypes';
 import { seedAllCompanyMaintenanceDefaults } from '../../../scripts/books/seed-default-maintenance';
 
 export async function seedBooks() {
@@ -14,7 +13,6 @@ export async function seedBooks() {
   await seedTaxes();
   await seedTaxPostingRules(booksPrisma);
   await seedModuleFields();
-  await seedCreditDebitTypes();
   await seedAllCompanyMaintenanceDefaults();
   console.log('Books domain seed complete.');
 }

@@ -12,10 +12,11 @@ export const ServicesSeedRecords = [
   },
 ] as const;
 
-export async function seedCompanyServicesDefaults(tx: ServiceMaintenanceWriteClient, companyId: number) {
+export async function seedCompanyServicesDefaults(tx: ServiceMaintenanceWriteClient, companyId: number, skip: ReadonlySet<string> = new Set()) {
   let createdCount = 0;
 
   for (const service of ServicesSeedRecords) {
+    if (skip.has(service.serviceName)) continue;
     const chartAccountFindFirstArgs1 = {
       where: {
         companyId,
