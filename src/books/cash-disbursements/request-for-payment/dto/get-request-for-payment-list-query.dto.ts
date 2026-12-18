@@ -1,7 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { RequestForPaymentStatus } from '#gr8neo/prisma/books';
 import { Type } from 'class-transformer';
-import { IsDateString, IsEnum, IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import { IsDateString, IsEnum, IsNumber, IsOptional, IsString, Matches, Min } from 'class-validator';
 
 export class GetRequestForPaymentListQueryDto {
   @ApiPropertyOptional({ default: 1, example: 1 })
@@ -55,4 +55,14 @@ export class GetRequestForPaymentListQueryDto {
   @Type(() => Number)
   @IsNumber()
   branchUnitId?: number;
+
+  @ApiPropertyOptional({ description: 'Only requests with a line copied from this AP Voucher', example: '1' })
+  @IsOptional()
+  @Matches(/^\d{1,18}$/)
+  sourceApvId?: string;
+
+  @ApiPropertyOptional({ description: 'Only requests with a line copied from this Purchase Order', example: '1' })
+  @IsOptional()
+  @Matches(/^\d{1,18}$/)
+  sourcePurchaseOrderId?: string;
 }

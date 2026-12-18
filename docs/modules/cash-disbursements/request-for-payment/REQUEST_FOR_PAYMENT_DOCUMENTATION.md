@@ -7,7 +7,7 @@ A Request for Payment asks for a payment and goes through approval. It posts not
 ## Persistence and API
 
 - Prisma models `RequestForPayment` and `RequestForPaymentDetail` are in `prisma/books/models/accounting.prisma`.
-- Routes are under `/v1/cash-disbursements/request-for-payment`: list, copy-from candidates, get, approval history, audit trail, create, update, status, delete.
+- Routes are under `/v1/cash-disbursements/request-for-payment`: list, copy-from candidates, get, approval history, audit trail, create, update, status, delete. The list accepts `sourceApvId` and `sourcePurchaseOrderId` to return only requests with a line copied from that document (2026-12-15).
 - Detail lines keep the Copy From identity (`source_module`, `source_record_id`, `source_detail_id`) plus snapshots, protected by a check constraint and a unique source-line index (migration `20261027120000_request_for_payment_copy_sources`).
 
 ### 2026-11-25: line parity with Petty Cash Voucher
