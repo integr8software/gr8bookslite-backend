@@ -69,4 +69,17 @@ describe('mapWorkbookByHeaders', () => {
     expect(bank).toMatchObject({ kind: 'BANK_ACCOUNTS', columns: { bankName: 'Bank', accountCode: 'AccountCode', accountType: 'Type' } });
     expect(notes.kind).toBe('UNUSED');
   });
+
+  it('reads an "AccountType" column of statement names as Statement Section and takes the type from "Type"', () => {
+    const [chart] = mapWorkbookByHeaders([
+      {
+        name: 'COA',
+        headers: ['AccountCode', 'AccountType', 'AccountTitle', 'Type'],
+        sampleRows: [],
+        distinctValues: { AccountType: ['Balance Sheet', 'Income Statement'], Type: ['ASSETS', 'Expenses'] },
+      },
+    ]);
+
+    expect(chart.columns).toMatchObject({ statementSection: 'AccountType', accountType: 'Type' });
+  });
 });

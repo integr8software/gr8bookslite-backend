@@ -38,10 +38,10 @@ export function buildBankAccountOrderBy(query: GetBankAccountListQueryDto): Pris
   return [{ [sortBy]: sortDirection }, { id: 'asc' }];
 }
 
-/** Longest check number the series may print (decision 2026-12-16). */
+/** Longest check number a series may print. */
 export const MaxSeriesDigits = 20;
 
-export function validateBankInput(dto: BankAccountInput) {
+export function validateBankInput(dto: BankAccountInput, options: { allowBlankSeries?: boolean } = {}) {
   const bankName = dto.bankName?.trim();
 
   if (!bankName) {
@@ -52,11 +52,11 @@ export function validateBankInput(dto: BankAccountInput) {
     throw new BadRequestException('Account type is required.');
   }
 
-  if (!dto.seriesStart?.trim()) {
+  if (!options.allowBlankSeries && !dto.seriesStart?.trim()) {
     throw new BadRequestException('Series start is required.');
   }
 
-  if (!dto.seriesEnd?.trim()) {
+  if (!options.allowBlankSeries && !dto.seriesEnd?.trim()) {
     throw new BadRequestException('Series end is required.');
   }
 
@@ -68,21 +68,14 @@ export function validateBankInput(dto: BankAccountInput) {
     throw new BadRequestException('Series digits must be a positive whole number.');
   }
 
-  // Series Digits pads each check number; fewer digits than Series Start, or a booklet count such as 100, is a wrong value.
   const startLength = (dto.seriesStart ?? '').trim().length;
   if (dto.seriesDigits < startLength || dto.seriesDigits > MaxSeriesDigits) {
     throw new BadRequestException(
-      `Series digits must be from ${startLength} to ${MaxSeriesDigits} (Series Start has ${startLength} digit${startLength === 1 ? '' : 's'}).`,
+      `Series digits must be from ${Math.max(startLength, 1)} to ${MaxSeriesDigits}${startLength ? ` (Series Start has ${startLength} digits)` : ''}.`,
     );
   }
 
-  if (
-    dto.seriesStart !== undefined &&
-    dto.seriesEnd !== undefined &&
-    dto.seriesStart.trim() &&
-    dto.seriesEnd.trim() &&
-    Number(dto.seriesStart) > Number(dto.seriesEnd)
-  ) {
+  if (dto.seriesStart?.trim() && dto.seriesEnd?.trim() && Number(dto.seriesStart) > Number(dto.seriesEnd)) {
     throw new BadRequestException('Series start should not be greater than series end.');
   }
 }

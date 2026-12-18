@@ -13,8 +13,15 @@ const YesValues = ['yes', 'y', 'true', '1'];
  * Without a parent column, each account's parent is the deepest grouping account whose code, with trailing zeros removed,
  * starts the account's code (1110010 sits under 1110000, which sits under 1100000), and levels follow that tree.
  */
-export function transformChartWorkbookRows(rows: WorkbookRow[], mapping: ChartWorkbookMapping): ChartAccountImportRow[] {
+export function transformChartWorkbookRows(rows: WorkbookRow[], givenMapping: ChartWorkbookMapping): ChartAccountImportRow[] {
+  const titleColumns = findTitleColumns(rows, givenMapping);
+  // A level column inside the title columns (AccountType: only top rows fill it) is no level; the code tree gives levels instead.
+  const mapping =
+    titleColumns && titleColumns.includes(givenMapping.columns.accountLevel ?? '')
+      ? { ...givenMapping, columns: Object.fromEntries(Object.entries(givenMapping.columns).filter(([field]) => field !== 'accountLevel')) }
+      : givenMapping;
   const read = (row: WorkbookRow, field: string) => {
+    if (field === 'accountTitle' && titleColumns) return titleColumns.map((header) => (row.cells[header] ?? '').trim()).find(Boolean) ?? '';
     const header = mapping.columns[field];
     const raw = header ? (row.cells[header] ?? '').trim() : '';
     return mapping.values[field]?.[raw] ?? raw;
@@ -46,6 +53,7 @@ export function transformChartWorkbookRows(rows: WorkbookRow[], mapping: ChartWo
   const isPosting = (account: (typeof accounts)[number]) => YesValues.includes(account.isPostingAccount.toLowerCase());
   const stem = (code: string) => code.replace(/0+$/, '') || code;
   const groups = accounts.filter((account) => account.accountCode && !(postingKnown && isPosting(account)));
+  const rank = (account: (typeof accounts)[number]) => (mapping.columns.accountLevel ? LevelRank.indexOf(levelKey(account.accountLevel)) : -1);
 
   for (const account of parentGiven ? [] : accounts) {
     // A row the file marks as Major stays a top-level account even when its code starts with another major's.
@@ -54,9 +62,12 @@ export function transformChartWorkbookRows(rows: WorkbookRow[], mapping: ChartWo
       continue;
     }
     const own = stem(account.accountCode);
-    const parent = groups
+    const prefixes = groups
       .filter((group) => group !== account && stem(group.accountCode).length < own.length && account.accountCode.startsWith(stem(group.accountCode)))
-      .sort((a, b) => stem(b.accountCode).length - stem(a.accountCode).length)[0];
+      .sort((a, b) => stem(b.accountCode).length - stem(a.accountCode).length);
+    // With the file's levels, a group at a lower level cannot hold the row ("Account Sub Type" 1118000 is not under the Category
+    // 1110000). Same-level groups stay possible: old exports reuse one level name for nested groups. Else the deepest prefix is kept.
+    const parent = (rank(account) > 0 ? prefixes.find((group) => rank(group) >= 0 && rank(group) <= rank(account)) : undefined) ?? prefixes[0];
     account.parentAccountCode = parent?.accountCode ?? '';
   }
 
@@ -80,6 +91,32 @@ export function transformChartWorkbookRows(rows: WorkbookRow[], mapping: ChartWo
       accountType: normalizeType(account.accountType) || inheritedType(account, byCode),
     });
   });
+}
+
+/**
+ * Charts with one title column per level (AccountType, AccountSubType, Category, SubCategory, MainAccount, Description) fill exactly
+ * one of them per row. When the mapped title column is empty on some rows, the columns that never share a row with it or each other
+ * are those title columns, if together they fill every row once. Returns null for a chart with one title column.
+ */
+function findTitleColumns(rows: WorkbookRow[], mapping: ChartWorkbookMapping): string[] | null {
+  const titleHeader = mapping.columns.accountTitle;
+  const filled = (row: WorkbookRow, header: string) => Boolean((row.cells[header] ?? '').trim());
+  const codeOf = (row: WorkbookRow) => (mapping.columns.accountCode ? (row.cells[mapping.columns.accountCode] ?? '').trim() : '');
+  const accounts = rows.filter((row) => codeOf(row));
+  if (!titleHeader || accounts.length === 0 || accounts.every((row) => filled(row, titleHeader))) return null;
+
+  const other = new Set(
+    Object.entries(mapping.columns)
+      .filter(([field]) => field !== 'accountTitle' && field !== 'accountLevel')
+      .map(([, header]) => header),
+  );
+  const headers = [...new Set(accounts.flatMap((row) => Object.keys(row.cells)))].filter((header) => header !== titleHeader && !other.has(header));
+  const count = (header: string) => accounts.filter((row) => filled(row, header)).length;
+  const columns = [titleHeader];
+  for (const header of headers.sort((a, b) => count(b) - count(a))) {
+    if (count(header) > 0 && !accounts.some((row) => filled(row, header) && columns.some((column) => filled(row, column)))) columns.push(header);
+  }
+  return columns.length > 1 && accounts.every((row) => columns.filter((column) => filled(row, column)).length === 1) ? columns : null;
 }
 
 function withDefaults<T extends { accountType: string; accountNature: string; status: string }>(account: T): T {
@@ -117,6 +154,7 @@ export type ChartGroupOptions = { titleTemplate: string; codeMode: (typeof Chart
 export const DefaultChartGroupOptions: ChartGroupOptions = { titleTemplate: '{title} - General', codeMode: 'NEXT_FREE', codeSuffix: '-G' };
 
 const MaxCodeLength = 20;
+const LevelRank: string[] = [ChartAccountLevel.MAJOR, ChartAccountLevel.SUB1, ChartAccountLevel.SUB2, ChartAccountLevel.SUB3, ChartAccountLevel.SPECIFIC];
 const levelKey = (value?: string) =>
   value
     ?.trim()

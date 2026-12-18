@@ -82,7 +82,12 @@ describe('chart-account-code.util', () => {
   it('allows any lower sub level under a parent', () => {
     expect(() => assertCanCreateAccountLevel(ChartAccountLevel.SUB1, ChartAccountLevel.SUB3)).not.toThrow();
     expect(() => assertCanCreateAccountLevel(ChartAccountLevel.MAJOR, ChartAccountLevel.SUB2)).not.toThrow();
-    expect(getAllowedChildLevels(ChartAccountLevel.MAJOR)).toEqual([ChartAccountLevel.SUB1, ChartAccountLevel.SUB2, ChartAccountLevel.SUB3]);
+    expect(getAllowedChildLevels(ChartAccountLevel.MAJOR)).toEqual([
+      ChartAccountLevel.SUB1,
+      ChartAccountLevel.SUB2,
+      ChartAccountLevel.SUB3,
+      ChartAccountLevel.SPECIFIC,
+    ]);
   });
 
   it('rejects a higher or equal level under a parent', () => {
@@ -102,8 +107,8 @@ describe('chart-account-code.util', () => {
     ).toBeNull();
   });
 
-  it('rejects specific accounts directly under major accounts', () => {
-    expect(() => assertCanCreateAccountLevel(ChartAccountLevel.MAJOR, ChartAccountLevel.SPECIFIC)).toThrow(BadRequestException);
+  it('allows specific accounts directly under major accounts when there is no sub account', () => {
+    expect(() => assertCanCreateAccountLevel(ChartAccountLevel.MAJOR, ChartAccountLevel.SPECIFIC)).not.toThrow();
   });
 
   it('allows specific accounts under sub account 1, 2, or 3', () => {

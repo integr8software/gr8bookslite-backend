@@ -45129,6 +45129,10 @@
       "ChartAccountImportFailureDto": {
         "type": "object",
         "properties": {
+          "codeFormat": {
+            "type": "boolean",
+            "description": "True when the code does not fit the structured code format in Module Settings."
+          },
           "row": {
             "type": "number"
           },

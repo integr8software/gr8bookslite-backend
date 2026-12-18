@@ -94,6 +94,67 @@ describe('transformChartWorkbookRows', () => {
     expect(validateChartAccountImport(rows).failures).toEqual([]);
   });
 
+  it('does not nest a row under a prefix group at a lower file level', () => {
+    const level = (rowNumber: number, code: string, kind: 'Grouping' | 'Posting', group: string): WorkbookRow => ({
+      rowNumber,
+      cells: { ...legacyRow(rowNumber, code, code, kind, 'Assets').cells, AccountGroup: group },
+    });
+    const rows = transformChartWorkbookRows(
+      [
+        level(2, '1000000', 'Grouping', 'Account Type'),
+        level(3, '1100000', 'Grouping', 'Account Sub Type'),
+        level(4, '1110000', 'Grouping', 'Category'),
+        level(5, '1110010', 'Posting', 'Sub Account'),
+        level(6, '1118000', 'Grouping', 'Account Sub Type'),
+        level(7, '1130000', 'Grouping', 'Category'),
+        level(8, '1131000', 'Grouping', 'Category'),
+      ],
+      {
+        columns: { ...legacyMapping.columns, accountLevel: 'AccountGroup' },
+        values: {
+          ...legacyMapping.values,
+          accountLevel: { 'Account Type': 'MAJOR', 'Account Sub Type': 'SUB1', Category: 'SUB2', 'Sub Account': 'SPECIFIC' },
+        },
+      },
+    );
+
+    expect(rows.map((row) => [row.accountCode, row.parentAccountCode, row.accountLevel])).toEqual([
+      ['1000000', '', 'MAJOR'],
+      ['1100000', '1000000', 'SUB1'],
+      ['1110000', '1100000', 'SUB2'],
+      ['1110010', '1110000', 'SPECIFIC'],
+      ['1118000', '1100000', 'SUB2'],
+      ['1130000', '1100000', 'SUB2'],
+      ['1131000', '1130000', 'SUB3'],
+    ]);
+  });
+
+  it('reads titles from one column per level and ignores a level column that only top rows fill', () => {
+    const row = (rowNumber: number, code: string, cells: Record<string, string>): WorkbookRow => ({
+      rowNumber,
+      cells: { Code: code, Type: 'Assets', Nature: 'Debit', ...cells },
+    });
+    const rows = transformChartWorkbookRows(
+      [
+        row(2, '10000000', { AccountType: 'Assets' }),
+        row(3, '11000000', { AccountSubType: 'Current Assets' }),
+        row(4, '11100000', { Category: 'Cash and Cash Equivalents' }),
+        row(5, '11100100', { Description: 'Petty Cash Fund', DefaultAccount: 'Petty Cash Fund' }),
+      ],
+      {
+        columns: { accountCode: 'Code', accountTitle: 'Description', accountLevel: 'AccountType', accountType: 'Type', accountNature: 'Nature' },
+        values: { accountLevel: { Assets: 'MAJOR' }, accountNature: { Debit: 'DEBIT' } },
+      },
+    );
+
+    expect(rows.map((item) => [item.accountCode, item.accountTitle, item.parentAccountCode, item.accountLevel, item.isPostingAccount])).toEqual([
+      ['10000000', 'Assets', '', 'MAJOR', 'No'],
+      ['11000000', 'Current Assets', '10000000', 'SUB1', 'No'],
+      ['11100000', 'Cash and Cash Equivalents', '11000000', 'SUB2', 'No'],
+      ['11100100', 'Petty Cash Fund', '11100000', 'SPECIFIC', 'Yes'],
+    ]);
+  });
+
   it('keeps the parent column when the file has one', () => {
     const rows = transformChartWorkbookRows([{ rowNumber: 2, cells: { Code: 'A-1', Parent: 'A', Title: 'Cash', Level: 'Sub Account' } }], {
       columns: { accountCode: 'Code', accountTitle: 'Title', parentAccountCode: 'Parent', accountLevel: 'Level' },
@@ -120,7 +181,7 @@ describe('addMissingSubGroups', () => {
 
   it('adds one Sub Account 1 group under each major with Specific children, coded like its siblings', () => {
     const before = validateChartAccountImport(rows());
-    expect(before.failures.map((failure) => failure.message)).toContain('Specific Account cannot be created under Major Account.');
+    expect(before.failures).toEqual([]);
 
     const { rows: fixed, addedRowNumbers } = addMissingSubGroups(rows());
 

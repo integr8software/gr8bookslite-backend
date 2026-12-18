@@ -114,8 +114,13 @@ group and the "Accounts Payable" group (not Current Liabilities) for the Account
 group of its type, for example the revenue group for a sales group, the cost of sales or expense group for a cost of sales or expense group,
 and the current liabilities group for other current liabilities; skip it only when no group of that type exists. The user confirms every
 suggestion before it is saved. Use only ids from the input. Disbursement types are payments: expenses (for example Utilities, Rent),
-supplier payments to Accounts Payable and employee advances. Collection types are non-sales collections, for example rental income or
-customer payments to Accounts Receivable. Services are services the company sells. At most ${RecordLimit} of each record kind.
+supplier payments to Accounts Payable and employee advances. List "Supplier Payment" (on Accounts Payable) and "Employee Advance" (on
+employee advances) first when those accounts exist, then one for each expense account the company pays to an outside party (rent, utilities, supplies, fees, repairs, fuel,
+transportation, communication, insurance, taxes and licenses, and the like). Leave out payroll (salaries, wages, overtime, leave,
+13th month, bonuses, allowances, contributions, benefits), depreciation, amortization, doubtful accounts, provisions and accruals.
+Collection types are non-sales collections: "Customer Payment" (on Accounts Receivable) and income the chart has an account for (for
+example interest or rental income only when such an account exists). A name never claims more than its account: a general "Other
+Income" account is "Other Income", not a specific kind of income. Services are services the company sells. At most ${RecordLimit} of each record kind.
 Name each record for what it is, short, and not a copy of its account title (for example "Subscription" for the account
 "Service Revenues - Subscription", "Utilities - Electricity" for "Electricity").`;
 

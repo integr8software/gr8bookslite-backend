@@ -31,6 +31,7 @@ There is no delete endpoint.
 - **Kind can change.** Update may change `memoKind`; the uniqueness check then applies to the new category.
 - **Status.** Inactive records stay in `GET /` and are left out of `GET /options`.
 - **Seeding.** `seed/credit-debit-types.seed.ts` `seedCompanyCreditDebitTypesDefaults` inserts the 8 Credit and 12 Debit defaults that the company does not have yet, matched by category and name ignoring case (`creditDebitTypeNameKey`). It never overwrites a record. A default without its standard account is created `INACTIVE`. It runs during company provisioning and in the `credit-debit-types` company bootstrap step (`prisma/company-bootstrap/company-bootstrap.registry.ts`). Accepted trade-off (2026-12-14): a default the company renamed is created again by a bootstrap repair.
+- **Default accounts revised (decision 2026-12-17).** Credit Price Adjustment and Other Customer Credit post to Sales Allowances (`4010000005`); Overbilling Adjustment and Short Shipment to VAT Sales (`4010000001`, the original revenue account). Debit Freight / Delivery, Handling, Late Payment, Finance / Interest, Bank and Miscellaneous charges post to the new Other Revenues accounts `4040000001`–`4040000006` (Freight and Delivery Income, Handling Fee Income, Penalty Income, Interest Income, Bank Charge Recovery, Miscellaneous Income). The rest are unchanged. Only new companies get these defaults; there is no data migration, so existing companies keep their types' current accounts (the chart bootstrap repair still adds the new accounts).
 
 ## Consumers
 

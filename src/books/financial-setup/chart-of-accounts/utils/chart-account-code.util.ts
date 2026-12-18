@@ -52,13 +52,13 @@ export function buildChartAccountCode(parts: ParsedChartAccountCode, digits: Seg
 
 /**
  * Levels a parent can hold (decision 2026-12-15): any lower used sub level, so a level may be skipped as the standard chart does
- * (Sub Account 3 under Sub Account 1, its Sub Account 2 code part 0), and Specific under any sub level. A Major holds Specific only
- * when no sub level is used. A 0-digit level is never offered.
+ * (Sub Account 3 under Sub Account 1, its Sub Account 2 code part 0), and Specific under any grouping level.
+ * A 0-digit level is never offered.
  */
 export function getAllowedChildLevels(parentLevel: ChartAccountLevel, digits: SegmentDigits = DefaultSegmentDigits): ChartAccountLevel[] {
   if (parentLevel === ChartAccountLevel.SPECIFIC) return [];
   const lower = ChartAccountLevelOrder.slice(levelIndex(parentLevel) + 1, levelIndex(ChartAccountLevel.SPECIFIC)).filter((level) => digits[level] > 0);
-  return parentLevel === ChartAccountLevel.MAJOR && lower.length > 0 ? lower : [...lower, ChartAccountLevel.SPECIFIC];
+  return [...lower, ChartAccountLevel.SPECIFIC];
 }
 
 export function assertCanCreateAccountLevel(

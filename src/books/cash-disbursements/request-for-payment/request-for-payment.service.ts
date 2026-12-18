@@ -937,6 +937,13 @@ export class RequestForPaymentService {
       where.documentDate = { ...(query.startDate ? { gte: new Date(query.startDate) } : {}), ...(query.endDate ? { lte: new Date(query.endDate) } : {}) };
     if (query.amountFrom !== undefined || query.amountTo !== undefined)
       where.amount = { ...(query.amountFrom !== undefined ? { gte: query.amountFrom } : {}), ...(query.amountTo !== undefined ? { lte: query.amountTo } : {}) };
+    if (query.sourceApvId || query.sourcePurchaseOrderId)
+      where.details = {
+        some: {
+          ...(query.sourceApvId ? { accountsPayableVoucherId: BigInt(query.sourceApvId) } : {}),
+          ...(query.sourcePurchaseOrderId ? { purchaseOrderId: BigInt(query.sourcePurchaseOrderId) } : {}),
+        },
+      };
     if (query.search?.trim()) {
       const search = query.search.trim();
       where.OR = ['transactionNo', 'partyCodeSnapshot', 'partyNameSnapshot', 'paymentTypeNameSnapshot', 'responsibilityCenterSnapshot', 'remarks'].map(

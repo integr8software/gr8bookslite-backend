@@ -109,7 +109,8 @@ describe('AccountingSetupService code format', () => {
 
     expect(result.importedCount).toBe(0);
     expect(result.failures.map((failure) => failure.row)).toEqual([2, 3]);
-    expect(result.failures[0].message).toContain('set code mode to typed codes in Module Settings');
+    // Flagged so the wizard offers Keep my own codes.
+    expect(result.failures.every((failure) => 'codeFormat' in failure && failure.codeFormat === true)).toBe(true);
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 

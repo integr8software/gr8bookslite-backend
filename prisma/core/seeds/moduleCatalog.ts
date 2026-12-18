@@ -552,6 +552,8 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
     icon: 'journal',
     type: TransactionRegistry,
   },
+  { code: 'QG', name: 'Query Generator', icon: 'journal', type: ReportModule },
+  { code: 'TU', name: 'Transaction Uploader', icon: 'journal', type: TransactionRegistry },
   {
     code: 'U',
     name: 'Users',

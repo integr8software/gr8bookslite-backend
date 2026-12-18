@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { AccessControlModule } from '../../../common/access/access-control.module';
 import { PrismaModule } from '../../../prisma/prisma.module';
 import { AuthModule } from '../../../core/auth/auth.module';
@@ -6,12 +7,13 @@ import { EmployeePartyLookupModule } from '../../parties/lookups/employee-party-
 import { ModuleSettingsModule } from '../../system-administration/module-settings/module-settings.module';
 import { PurchaseRequestController } from './purchase-request.controller';
 import { PurchaseRequestService } from './purchase-request.service';
+import { PurchaseRequestImportAnalysisService } from './purchase-request-import-analysis.service';
 import { PurchaseRequestSettingsController } from './settings/purchase-request-settings.controller';
 import { PurchaseRequestSettingsService } from './settings/purchase-request-settings.service';
 
 @Module({
-  imports: [PrismaModule, AccessControlModule, AuthModule, EmployeePartyLookupModule, ModuleSettingsModule],
+  imports: [ConfigModule, PrismaModule, AccessControlModule, AuthModule, EmployeePartyLookupModule, ModuleSettingsModule],
   controllers: [PurchaseRequestController, PurchaseRequestSettingsController],
-  providers: [PurchaseRequestService, PurchaseRequestSettingsService],
+  providers: [PurchaseRequestService, PurchaseRequestImportAnalysisService, PurchaseRequestSettingsService],
 })
 export class PurchaseRequestModule {}

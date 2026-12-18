@@ -65,4 +65,14 @@ describe('buildNewAccountSuggestions', () => {
     });
     expect(suggestions).toEqual([{ role: inputVat, existingAccountId: '3', accountCode: '1150200', accountTitle: 'VAT Input Tax' }]);
   });
+
+  it('adds "<title> Group" for a group role when a posting account already has the title', () => {
+    const withPosting = [...chart, account(5, '4000700', 'Sales Discounts', ChartAccountType.REVENUE, ChartAccountLevel.SPECIFIC, 1)];
+    const suggestions = buildNewAccountSuggestions([salesDiscount], withPosting, {
+      accounts: [{ role: salesDiscount, parentId: '1', accountTitle: 'Sales Discounts' }],
+    });
+    expect(suggestions).toEqual([
+      expect.objectContaining({ role: salesDiscount, accountTitle: 'Sales Discounts Group', parentCode: '4000000', isPostingAccount: false }),
+    ]);
+  });
 });
