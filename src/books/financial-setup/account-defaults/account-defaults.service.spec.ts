@@ -62,6 +62,16 @@ describe('AccountDefaultsService', () => {
     expect(roles.find((role) => role.accountRole === 'INVENTORY_PARENT')).toMatchObject({ account: null, issue: 'is not set' });
   });
 
+  it('requires every Default Accounts role (decision 2026-12-18)', async () => {
+    const { service } = createPrisma();
+    const { roles } = await service.findAll(user, 'general');
+
+    expect(roles.filter((role) => !role.required)).toEqual([]);
+    expect(await service.findMissingRequiredRoles(11)).toEqual(
+      expect.arrayContaining(['Cash in Bank Group', 'Revolving Fund', 'Value Added Tax (VAT) Payable']),
+    );
+  });
+
   it('saves valid mappings in one transaction', async () => {
     const { prisma, service } = createPrisma([activeGroup(5n, ChartAccountType.REVENUE)]);
     const result = await service.update(user, 'general', {
