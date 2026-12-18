@@ -54,9 +54,19 @@ describe('account role catalog', () => {
         status: ChartAccountStatus.ACTIVE,
         deletedAt: null,
         accountType: seeded!.accountType,
+        accountLevel: seeded!.accountLevel,
         isPostingAccount: seeded!.accountLevel === ChartAccountLevel.SPECIFIC ? (('isPostingAccount' in seeded! && seeded.isPostingAccount) ?? true) : false,
       };
       expect(getAccountRoleIssue(entry, account)).toBeNull();
     },
   );
+});
+
+describe('getAccountRoleIssue for parent roles', () => {
+  it('rejects a Major account, since posting accounts are created right under the group', () => {
+    const salesParent = StandardDefaultAccountMappings.find((entry) => entry.moduleCode === 'IC' && entry.accountRole === 'SALES_PARENT')!;
+    const group = { status: ChartAccountStatus.ACTIVE, deletedAt: null, accountType: ChartAccountType.REVENUE, isPostingAccount: false };
+    expect(getAccountRoleIssue(salesParent, { ...group, accountLevel: ChartAccountLevel.MAJOR })).toBe('must be a group below a Major account');
+    expect(getAccountRoleIssue(salesParent, { ...group, accountLevel: ChartAccountLevel.SUB1 })).toBeNull();
+  });
 });
