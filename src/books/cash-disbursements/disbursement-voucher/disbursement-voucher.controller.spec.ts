@@ -1,6 +1,7 @@
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { DisbursementVoucherController } from './disbursement-voucher.controller';
 import { DisbursementVoucherService } from './disbursement-voucher.service';
+import { DisbursementVoucherImportAnalysisService } from './disbursement-voucher-import-analysis.service';
 import type { DisbursementVoucherCheckReleaseService } from './services/disbursement-voucher-check-release.service';
 import type { GetDisbursementVoucherListQueryDto } from './dto/get-disbursement-voucher-list-query.dto';
 
@@ -13,13 +14,22 @@ describe('DisbursementVoucherController', () => {
     updateStatus: jest.fn(),
     remove: jest.fn(),
   };
+  const importAnalysis = { analyze: jest.fn() };
   const controller = new DisbursementVoucherController(
     service as unknown as DisbursementVoucherService,
+    importAnalysis as unknown as DisbursementVoucherImportAnalysisService,
     {} as unknown as DisbursementVoucherCheckReleaseService,
   );
   const user = { id: 1, companyId: 2 } as AuthUser;
 
   beforeEach(() => jest.clearAllMocks());
+
+  it('delegates header mapping with the selected voucher permission scope', async () => {
+    const response = { assistance: 'rules' as const, mapping: ['disbursementType' as const] };
+    importAnalysis.analyze.mockResolvedValue(response);
+    await expect(controller.analyzeImport(user, { headers: ['Acct Title'], moduleCode: 'APV' })).resolves.toBe(response);
+    expect(importAnalysis.analyze).toHaveBeenCalledWith(user, ['Acct Title'], 'APV');
+  });
 
   it('delegates the complete disbursement-voucher workflow with realistic data', async () => {
     const id = '35b8399b-6857-4104-a940-daf7cd83512b';

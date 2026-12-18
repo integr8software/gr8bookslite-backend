@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -19,6 +19,15 @@ import { GetChartAccountListQueryDto } from './dto/get-chart-account-list-query.
 import { GetNextChartAccountCodeQueryDto } from './dto/get-next-chart-account-code-query.dto';
 import { UpdateChartAccountStatusDto } from './dto/update-chart-account-status.dto';
 import { UpdateChartAccountDto } from './dto/update-chart-account.dto';
+import { AnalyzeChartAccountImportDto, AnalyzeChartAccountImportResponseDto } from './dto/analyze-chart-account-import.dto';
+import { ChartAccountImportAnalysisService } from './chart-account-import-analysis.service';
+import { ChartAccountReplacementService } from './chart-account-replacement.service';
+import { ReplaceChartAccountsDto } from './dto/replace-chart-accounts.dto';
+import {
+  LatestChartReplacementResponseDto,
+  ReplaceChartAccountsResponseDto,
+  RestoreChartReplacementResponseDto,
+} from './dto/chart-account-replacement-response.dto';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -31,7 +40,40 @@ export class ChartOfAccountsController {
   constructor(
     private readonly chartOfAccountsService: ChartOfAccountsService,
     private readonly chartOfAccountsLookupService: ChartOfAccountsLookupService,
+    private readonly chartAccountImportAnalysisService: ChartAccountImportAnalysisService,
+    private readonly chartAccountReplacementService: ChartAccountReplacementService,
   ) {}
+
+  @Post('import/analyze')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Suggest chart account import column mappings for review' })
+  @ApiOkResponse({ type: AnalyzeChartAccountImportResponseDto })
+  analyzeImport(@CurrentUser() user: AuthUser, @Body() dto: AnalyzeChartAccountImportDto) {
+    return this.chartAccountImportAnalysisService.analyze(user, dto.headers);
+  }
+
+  @Get('import/replacements/latest')
+  @ApiOperation({ summary: 'Get the latest restorable Chart of Accounts replacement' })
+  @ApiOkResponse({ type: LatestChartReplacementResponseDto })
+  latestReplacement(@CurrentUser() user: AuthUser) {
+    return this.chartAccountReplacementService.latest(user);
+  }
+
+  @Post('import/replace')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Atomically replace the company Chart of Accounts and back up linked setup records' })
+  @ApiOkResponse({ type: ReplaceChartAccountsResponseDto })
+  replaceImport(@CurrentUser() user: AuthUser, @Body() dto: ReplaceChartAccountsDto) {
+    return this.chartAccountReplacementService.replace(user, dto);
+  }
+
+  @Post('import/replacements/:id/restore')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Restore a previous Chart of Accounts and its linked setup records' })
+  @ApiOkResponse({ type: RestoreChartReplacementResponseDto })
+  restoreReplacement(@CurrentUser() user: AuthUser, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.chartAccountReplacementService.restore(user, id);
+  }
 
   @Get()
   @ApiOperation({ summary: 'Get list of chart of account records' })

@@ -204,7 +204,7 @@ export class BankAccountsService {
     await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'BM', PermissionAction.CREATE, 'You do not have permission to manage bank accounts records.');
 
-    dto.banks.forEach(validateBankInput);
+    dto.banks.forEach((bank) => validateBankInput(bank, { allowBlankSeries: true }));
     ensureNoDuplicateImportedBankAccounts(dto.banks);
     ensureAtMostOneDefaultImportedBank(dto.banks);
     await this.support.ensureImportedBankAccountsAvailable(companyId, dto.banks);

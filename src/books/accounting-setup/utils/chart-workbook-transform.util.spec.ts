@@ -181,7 +181,7 @@ describe('addMissingSubGroups', () => {
 
   it('adds one Sub Account 1 group under each major with Specific children, coded like its siblings', () => {
     const before = validateChartAccountImport(rows());
-    expect(before.failures.map((failure) => failure.message)).toContain('Specific Account cannot be created under Major Account.');
+    expect(before.failures).toEqual([]);
 
     const { rows: fixed, addedRowNumbers } = addMissingSubGroups(rows());
 

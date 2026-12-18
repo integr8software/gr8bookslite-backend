@@ -5,6 +5,8 @@ import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import { ApproverSetupsService } from './approver-setups.service';
+import { ApproverSetupImportAnalysisService } from './approver-setup-import-analysis.service';
+import { AnalyzeApproverSetupImportDto, AnalyzeApproverSetupImportResponseDto } from './dto/analyze-approver-setup-import.dto';
 import {
   ApproverSetupModulesResponse,
   ApproverSetupsPaginatedResponse,
@@ -30,7 +32,18 @@ import { UpdateApproverSetupStatusDto } from './dto/update-approver-setup-status
   version: '1',
 })
 export class ApproverSetupsController {
-  constructor(private readonly approverSetupsService: ApproverSetupsService) {}
+  constructor(
+    private readonly approverSetupsService: ApproverSetupsService,
+    private readonly importAnalysisService: ApproverSetupImportAnalysisService,
+  ) {}
+
+  @Post('import/analyze')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Suggest approver setup import column mappings' })
+  @ApiOkResponse({ type: AnalyzeApproverSetupImportResponseDto })
+  analyzeImport(@CurrentUser() user: AuthUser, @Body() dto: AnalyzeApproverSetupImportDto) {
+    return this.importAnalysisService.analyze(user, dto.headers);
+  }
 
   @Get('modules')
   @Throttle({

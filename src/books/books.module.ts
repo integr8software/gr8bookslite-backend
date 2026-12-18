@@ -44,10 +44,14 @@ import { TaxModule } from './tax/tax.module';
 import { OcrModule } from './ocr/ocr.module';
 import { AiAssistantModule } from './ai-assistant/ai-assistant.module';
 import { BooksCompanyProvisioningModule } from './company-provisioning/books-company-provisioning.module';
+import { ImportHistoryModule } from './import-history/import-history.module';
+import { QueryGeneratorModule } from './others/query-generator/query-generator.module';
 
 @Module({
   imports: [
     BooksCompanyProvisioningModule,
+    ImportHistoryModule,
+    QueryGeneratorModule,
     ItemsModule,
     FormSignatoriesModule,
     ChartOfAccountsModule,

@@ -33,13 +33,11 @@ export class CreateBankAccountDto {
 
   @ApiProperty({ maxLength: 50 })
   @IsString()
-  @IsNotEmpty()
   @MaxLength(50)
   seriesStart!: string;
 
   @ApiProperty({ maxLength: 50 })
   @IsString()
-  @IsNotEmpty()
   @MaxLength(50)
   seriesEnd!: string;
 

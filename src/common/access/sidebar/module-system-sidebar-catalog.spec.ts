@@ -70,13 +70,14 @@ describe('module system sidebar catalog', () => {
     expect(getLinkCodes(TradingInventoryReportLinks)).toContain('IREP');
   });
 
-  it('matches the phase 2 accounting-only module list plus Default Accounts (79 modules, no inventory modules)', () => {
+  it('includes Query Generator and Transaction Uploader in the accounting module list, without inventory modules', () => {
     const codes = collectModuleCodes(AccountingSidebarTemplate);
 
-    expect(codes).toHaveLength(79);
+    expect(codes).toHaveLength(81);
+    expect(codes).toEqual(expect.arrayContaining(['QG', 'TU']));
     expect(codes).toEqual(expect.arrayContaining(['PM', 'PJM', 'I', 'UOM', 'SI', 'SOA', 'PR', 'PO', 'PJ']));
     for (const code of InventoryOnlyModuleCodes) expect(codes).not.toContain(code);
-    expect(collectModuleCodes(AccountingAndInventorySidebarTemplate)).toHaveLength(101);
+    expect(collectModuleCodes(AccountingAndInventorySidebarTemplate)).toHaveLength(103);
   });
 
   it('seeds accounting default roles only against Accounting modules', () => {

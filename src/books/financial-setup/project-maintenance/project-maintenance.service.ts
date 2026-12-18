@@ -59,7 +59,7 @@ export class ProjectMaintenanceService {
         total,
         totalPages: Math.max(1, Math.ceil(total / limit)),
       },
-      permissions: getModulePermissions(user, companyId, ProjectMaintenanceModuleCode),
+      permissions: getModulePermissions(user, companyId, ProjectMaintenanceModuleCode, { includeImport: true }),
     };
   }
 
