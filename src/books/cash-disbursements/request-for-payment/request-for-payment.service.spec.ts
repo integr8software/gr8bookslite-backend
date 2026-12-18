@@ -155,6 +155,15 @@ describe('RequestForPaymentService', () => {
     ).toThrow(BadRequestException);
   });
 
+  it('lists only the requests copied from a given Purchase Order or AP Voucher', () => {
+    const { buildWhere } = service as unknown as {
+      buildWhere: (companyId: number, branchUnitId: number | null, query: object) => Prisma.RequestForPaymentWhereInput;
+    };
+    expect(buildWhere(12, null, { sourceApvId: '7' })).toMatchObject({ companyId: 12, details: { some: { accountsPayableVoucherId: 7n } } });
+    expect(buildWhere(12, null, { sourcePurchaseOrderId: '5' })).toMatchObject({ companyId: 12, details: { some: { purchaseOrderId: 5n } } });
+    expect(buildWhere(12, null, {}).details).toBeUndefined();
+  });
+
   it('keeps FOR_APPROVAL status only when an active approval workflow exists', async () => {
     const prismaWithWorkflow = {
       persistence: {
