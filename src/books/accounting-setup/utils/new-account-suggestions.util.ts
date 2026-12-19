@@ -34,6 +34,7 @@ Rules: first look for an existing account that already is the role, by meaning e
 from "groups" for a group role (postingAccount false), a posting account from "postings" for a posting role. Answer its existingAccountId.
 A tax role is its exact tax: Creditable Withholding VAT is not Creditable Withholding (income) Tax, and Final Withholding Tax Payable
 is not Expanded Withholding Tax Payable; when only the other tax's account exists, add an account instead.
+A posting account fills one role only: never give the same existingAccountId to two roles; when no free account is the role, add an account.
 Only when none exists, add an account: pick the most specific group whose title fits it best and whose type equals the role accountType (any type when null), for example
 Current Assets (not the top Assets group) for an inventory group,
 Tax Credit or Prepaid Taxes for Creditable Withholding VAT, Taxes Payable for Final Withholding Tax Payable, Revenues for a sales discount
@@ -61,6 +62,7 @@ export function buildNewAccountSuggestions(
   roleKeys: readonly string[],
   accounts: readonly NewAccountChartAccount[],
   answer: NewAccountAiAnswer,
+  usedAccountIds: readonly string[] = [],
 ): NewAccountSuggestion[] {
   const roles = new Map(StandardDefaultAccountMappings.map((role) => [`${role.moduleCode}:${role.accountRole}`, role]));
   const byId = new Map(accounts.map((account) => [account.id.toString(), account]));
@@ -68,31 +70,34 @@ export function buildNewAccountSuggestions(
   const taken = new Set(accounts.map((account) => account.accountCode));
   const usedTitles = new Set<string>();
   const done = new Set<string>();
+  const usedPosting = new Set(usedAccountIds);
+  const isFree = (posting: boolean, account: NewAccountChartAccount) => !posting || !usedPosting.has(account.id.toString());
+  const offer = (key: string, posting: boolean, account: NewAccountChartAccount) => {
+    if (posting) usedPosting.add(account.id.toString());
+    suggestions.push({ role: key, existingAccountId: account.id.toString(), accountCode: account.accountCode, accountTitle: account.accountTitle });
+    done.add(key);
+  };
   const suggestions: NewAccountSuggestion[] = [];
 
   for (const item of answer.accounts ?? []) {
     const key = typeof item.role === 'string' ? item.role : '';
     const role = roles.get(key);
     if (!role || !roleKeys.includes(key) || done.has(key)) continue;
+    const posting = role.usageType === 'POSTING';
     // AI found an account that already is the role: it is offered when it fits (active, type, posting or group).
     const picked = typeof item.existingAccountId === 'string' ? byId.get(item.existingAccountId) : undefined;
     if (picked) {
-      if (!getAccountRoleIssue(role, picked)) {
-        suggestions.push({ role: key, existingAccountId: picked.id.toString(), accountCode: picked.accountCode, accountTitle: picked.accountTitle });
-        done.add(key);
-      }
+      if (!getAccountRoleIssue(role, picked) && isFree(posting, picked)) offer(key, posting, picked);
       continue;
     }
     let title = typeof item.accountTitle === 'string' ? item.accountTitle.trim().slice(0, 250) : '';
     if (!title || usedTitles.has(normalize(title))) continue;
-    const posting = role.usageType === 'POSTING';
 
     const existing = byTitle.get(normalize(title));
     if (existing) {
       // A title is never used twice; an account that already has it is offered when it fits the role.
       if (!getAccountRoleIssue(role, existing)) {
-        suggestions.push({ role: key, existingAccountId: existing.id.toString(), accountCode: existing.accountCode, accountTitle: existing.accountTitle });
-        done.add(key);
+        if (isFree(posting, existing)) offer(key, posting, existing);
         continue;
       }
       // A group role whose title is held by a posting account ("Sales Discounts") gets the group next to it: "Sales Discounts Group".

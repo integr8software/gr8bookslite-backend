@@ -9,7 +9,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { ChartAccountLevel, ChartAccountStatus, Prisma } from '#gr8neo/prisma/books';
+import { ChartAccountLevel, Prisma } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import { getActiveCompanyId } from '../../../common/utils/module-access.util';
@@ -23,10 +23,9 @@ type SetupSource = { table: string; columns: string[]; remove: boolean };
 export const setupSources: SetupSource[] = [
   { table: 'company_account_mappings', columns: ['chart_account_id'], remove: true },
   { table: 'bank_accounts', columns: ['coa_id'], remove: true },
-  { table: 'services_maintenance', columns: ['revenue_coa_id'], remove: true },
+  { table: 'services_maintenance', columns: ['revenue_coa_id', 'expense_coa_id'], remove: true },
   { table: 'discounts', columns: ['chart_account_id'], remove: true },
   { table: 'funds', columns: ['fund_account_id', 'cash_short_account_id', 'cash_over_short_account_id'], remove: true },
-  { table: 'default_accounts', columns: ['expense_coa_id', 'revenue_coa_id', 'asset_coa_id', 'accumulated_depreciation_coa_id'], remove: false },
   {
     table: 'parties',
     columns: [
@@ -39,6 +38,10 @@ export const setupSources: SetupSource[] = [
     remove: false,
   },
   { table: 'cash_advance_types', columns: ['advance_account_id'], remove: false },
+  // Accounting Setup Finish creates these types on the chart; they are kept and their account is cleared (user decision 2026-12-18).
+  { table: 'disbursement_types', columns: ['expense_coa_id'], remove: false },
+  { table: 'collection_types', columns: ['revenue_coa_id'], remove: false },
+  { table: 'credit_debit_types', columns: ['default_coa_id'], remove: false },
   { table: 'item_categories', columns: ['inventory_account_id', 'sales_account_id', 'cost_of_sales_account_id', 'expense_account_id'], remove: false },
 ];
 const replacementSources = setupSources.filter((source) => source.remove);
@@ -150,8 +153,8 @@ export class ChartAccountReplacementService {
                 description: row.description?.trim() || null,
                 isPostingAccount: row.isPostingAccount,
                 showTotal: row.showTotal,
+                // Inactive is a status, never a soft delete: deletedAt hid inactive uploaded rows from every list (QA 2026-12-18).
                 status: row.status,
-                deletedAt: row.status === ChartAccountStatus.INACTIVE ? new Date() : null,
                 whoCreated: String(user.id),
               },
             });

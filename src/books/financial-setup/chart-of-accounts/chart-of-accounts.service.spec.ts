@@ -268,7 +268,7 @@ describe('ChartOfAccountsService update and status', () => {
   it('allows deactivating an account mapped only to an optional role', async () => {
     const { prisma, service } = createService({ '300': account() });
     prisma.companyAccountMapping.findMany.mockResolvedValue([
-      { moduleCode: 'CD', accountRole: 'PETTY_CASH_FUND', chartAccount: mappedAccount({ accountType: 'ASSET', accountTitle: 'Petty Cash Fund' }) },
+      { moduleCode: 'CD', accountRole: 'ACCOUNTS_PAYABLE_PARENT', chartAccount: mappedAccount({ accountTitle: 'Accounts Payable' }) },
     ]);
 
     await service.updateStatus(user, '300', { status: 'INACTIVE' } as never);
