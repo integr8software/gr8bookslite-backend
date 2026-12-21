@@ -895,7 +895,8 @@ export class AuthService {
         : null,
       activeAccess,
       onboarding,
-      companies: memberships.map((membership) => this.mapProfileCompany(membership)),
+      // Onboarding above still counts invitations, but their company details stay hidden until accepted.
+      companies: memberships.filter(({ status }) => status !== MembershipStatus.INVITED).map((membership) => this.mapProfileCompany(membership)),
     };
   }
 
