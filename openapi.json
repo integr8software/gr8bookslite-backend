@@ -2043,6 +2043,108 @@
         ]
       }
     },
+    "/api/v1/workspace/invitations": {
+      "get": {
+        "operationId": "WorkspaceInvitationsController_findMine_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkspaceInvitationResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List my pending company invitations",
+        "tags": [
+          "Workspace Users"
+        ]
+      }
+    },
+    "/api/v1/workspace/invitations/{companyId}/accept": {
+      "post": {
+        "operationId": "WorkspaceInvitationsController_accept_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceUserMessageResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Accept a company invitation",
+        "tags": [
+          "Workspace Users"
+        ]
+      }
+    },
+    "/api/v1/workspace/invitations/{companyId}/decline": {
+      "post": {
+        "operationId": "WorkspaceInvitationsController_decline_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceUserMessageResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Decline a company invitation",
+        "tags": [
+          "Workspace Users"
+        ]
+      }
+    },
     "/api/v1/workspace/audit-logs": {
       "get": {
         "operationId": "WorkspaceAuditLogsController_findAll_v1",
@@ -19873,6 +19975,42 @@
           }
         ],
         "summary": "List posted cash receipts available for deposit",
+        "tags": [
+          "Bank Deposit"
+        ]
+      }
+    },
+    "/api/v1/cash-receipts/bank-deposit/transaction-number": {
+      "get": {
+        "operationId": "BankDepositController_transactionNumber_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current BD input mode and non-reserving number preview.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankDepositNumberSuggestionResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Preview the next Bank Deposit number and input mode",
         "tags": [
           "Bank Deposit"
         ]
@@ -38100,6 +38238,11 @@
               "$ref": "#/components/schemas/WorkspaceUserAddOnPaymentDto"
             }
           },
+          "requireAcceptance": {
+            "type": "boolean",
+            "default": false,
+            "description": "Invite the person instead; they join a company only after accepting."
+          },
           "email": {
             "type": "string",
             "format": "email"
@@ -38182,6 +38325,31 @@
           "name",
           "email",
           "companyAssignments"
+        ]
+      },
+      "WorkspaceInvitationResponseDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "number"
+          },
+          "companyName": {
+            "type": "string"
+          },
+          "invitedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "invitedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "companyId",
+          "companyName",
+          "invitedByName",
+          "invitedAt"
         ]
       },
       "WorkspaceAuditLogResponseDto": {
@@ -51626,6 +51794,283 @@
           "party"
         ]
       },
+      "ImportPartyRowDto": {
+        "type": "object",
+        "properties": {
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "partyCodeNo": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "classification": {
+            "enum": [
+              "INDIVIDUAL",
+              "NON_INDIVIDUAL"
+            ],
+            "type": "string"
+          },
+          "partyEntityType": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "Individual / Sole Proprietor",
+              "Professional / Freelancer",
+              "Partnership",
+              "Corporation",
+              "Non Stock",
+              "Association",
+              "Cooperative",
+              "Non Profit Organization",
+              "NGO / Non-Government Organization",
+              "Foundation",
+              "Government Agency",
+              "Local Government Unit",
+              "Government-Owned or Controlled Corporation",
+              "Educational Institution",
+              "Religious Organization",
+              "Healthcare Institution",
+              "Foreign Company",
+              "International Organization",
+              "Other"
+            ],
+            "maxLength": 120
+          },
+          "partyTypes": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "enum": [
+                "VENDOR",
+                "CUSTOMER",
+                "EMPLOYEE",
+                "MEMBER"
+              ]
+            }
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "type": "string"
+          },
+          "partyName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "tradeName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "firstName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          },
+          "middleName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          },
+          "lastName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          },
+          "suffixName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "honorific": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "gender": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "civilStatus": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "nationality": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "memberRegistrationDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreatePartyAddressDto"
+            }
+          },
+          "defaultReceivableAccount": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "customerAdvanceAccount": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "defaultPayableAccount": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "vendorAdvanceAccount": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "purchaseType": {
+            "type": "array",
+            "nullable": true,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "Goods",
+                "Services",
+                "Assets"
+              ]
+            }
+          },
+          "employeePayableAccount": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "Employee payable Disbursement Type ID, linked to a posting account."
+          },
+          "cashAdvanceLimit": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0
+          },
+          "termId": {
+            "type": "string",
+            "nullable": true
+          },
+          "defaultResponsibilityCenterId": {
+            "type": "string",
+            "nullable": true
+          },
+          "defaultPaymentTypeId": {
+            "type": "string",
+            "nullable": true
+          },
+          "defaultBankAccountId": {
+            "type": "string",
+            "nullable": true
+          },
+          "defaultBank": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "defaultBankAccountNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          },
+          "tin": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^\\d{3}-\\d{3}-\\d{3}(?:-\\d{3}(?:\\d{2})?)?$"
+          },
+          "defaultTaxTreatment": {
+            "type": "string",
+            "enum": [
+              "Gross Up",
+              "Inclusive",
+              "None"
+            ],
+            "description": "EWT treatment. None means no EWT treatment."
+          },
+          "defaultPurchaseInputVatTaxSourceKey": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "defaultPurchaseEwtTaxSourceKey": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "defaultPurchaseFwtTaxSourceKey": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "defaultPurchaseWvatTaxSourceKey": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "defaultSalesOutputVatTaxSourceKey": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "defaultSalesCwtTaxSourceKey": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "defaultSalesWvatTaxSourceKey": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "contactPerson": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255,
+            "format": "email"
+          },
+          "contactNo": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^\\+63 \\d{3} \\d{3} \\d{4}$"
+          },
+          "landline": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "atcCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000,
+            "description": "ATC code, alias or income description for tax catalog matching."
+          }
+        },
+        "required": [
+          "partyCodeNo",
+          "classification",
+          "partyTypes"
+        ]
+      },
       "ImportPartiesDto": {
         "type": "object",
         "properties": {
@@ -51637,7 +52082,7 @@
             "minItems": 1,
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CreatePartyDto"
+              "$ref": "#/components/schemas/ImportPartyRowDto"
             }
           },
           "deferEmployeePayable": {
@@ -64314,6 +64759,10 @@
           "sourceNo": {
             "type": "string"
           },
+          "partyName": {
+            "type": "string",
+            "nullable": true
+          },
           "sourceAccountId": {
             "type": "string"
           },
@@ -64481,6 +64930,27 @@
           "sourceAccountId",
           "sourceAccountCode",
           "sourceAccountTitle"
+        ]
+      },
+      "BankDepositNumberSuggestionResponseDto": {
+        "type": "object",
+        "properties": {
+          "inputMode": {
+            "enum": [
+              "AUTO",
+              "MANUAL"
+            ],
+            "type": "string",
+            "description": "BD transaction number input mode."
+          },
+          "transactionNumber": {
+            "type": "string",
+            "description": "Next available BD number in AUTO mode; empty in MANUAL mode."
+          }
+        },
+        "required": [
+          "inputMode",
+          "transactionNumber"
         ]
       },
       "BankDepositBankResponseDto": {
@@ -64664,6 +65134,11 @@
           },
           "bankAccountId": {
             "type": "string"
+          },
+          "depositNo": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Required when BD numbering is Manual. Ignored in Auto mode."
           },
           "depositSlipNo": {
             "type": "string",

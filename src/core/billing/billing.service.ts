@@ -616,10 +616,11 @@ export class BillingService {
         },
         select: {
           role: true,
+          status: true,
         },
       });
 
-      if (membership?.role !== MembershipRole.ADMIN) {
+      if (membership?.role !== MembershipRole.ADMIN || membership.status === MembershipStatus.INVITED) {
         throw new ForbiddenException('This payment attempt is not available to this account.');
       }
     }
@@ -1520,10 +1521,11 @@ export class BillingService {
       },
       select: {
         role: true,
+        status: true,
       },
     });
 
-    if (membership?.role !== MembershipRole.ADMIN) {
+    if (membership?.role !== MembershipRole.ADMIN || membership.status === MembershipStatus.INVITED) {
       throw new ForbiddenException('Only company admins can manage billing.');
     }
   }

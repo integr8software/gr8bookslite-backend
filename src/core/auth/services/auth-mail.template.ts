@@ -170,6 +170,62 @@ export function buildWorkspaceUserInvitationMail({
   };
 }
 
+/** For an account that already exists: nothing to set up, only an invitation to accept or decline. */
+export function buildWorkspaceCompanyInvitationMail({
+  recipientName,
+  invitedByName,
+  companyNames,
+  reviewUrl,
+}: {
+  recipientName: string;
+  invitedByName: string;
+  companyNames: string[];
+  reviewUrl: string;
+}): MailContent {
+  const title = `${invitedByName} invited you to join ${getInvitationTarget(companyNames)}`;
+  const companyList = companyNames.length > 1 ? `: ${companyNames.join(', ')}` : '';
+  const intro = 'Sign in with your existing account, then open Notifications to accept or decline. You get access only after you accept.';
+
+  return {
+    subject: `${invitedByName} invited you to join a company in ${ProductName}`,
+    text: `Hi ${recipientName},\n\n${title}${companyList}\n\n${intro}\n\n${reviewUrl}`,
+    html: renderWorkspaceMessage({
+      title,
+      recipientName,
+      intro,
+      content: renderCompanyCard({ companyNames, actionLabel: 'Review invitation', actionUrl: reviewUrl }),
+    }),
+  };
+}
+
+export function buildWorkspaceInvitationDeclinedMail({
+  recipientName,
+  declinedUserName,
+  declinedUserEmail,
+  companyName,
+  usersUrl,
+}: {
+  recipientName: string;
+  declinedUserName: string;
+  declinedUserEmail: string;
+  companyName: string;
+  usersUrl: string;
+}): MailContent {
+  const title = `${declinedUserName} declined the invitation to join ${companyName}`;
+  const intro = `${declinedUserName} (${declinedUserEmail}) won't have access to the company. You can invite them again from Users Management.`;
+
+  return {
+    subject: title,
+    text: `Hi ${recipientName},\n\n${title}.\n\n${intro}\n\n${usersUrl}`,
+    html: renderWorkspaceMessage({
+      title,
+      recipientName,
+      intro,
+      content: renderCompanyCard({ companyNames: [companyName], actionLabel: 'Manage users', actionUrl: usersUrl }),
+    }),
+  };
+}
+
 export function buildWorkspaceUserActivatedMail({
   recipientName,
   activatedUserName,

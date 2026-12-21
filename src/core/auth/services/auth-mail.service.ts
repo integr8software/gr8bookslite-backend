@@ -11,6 +11,8 @@ import {
   buildOnboardingCongratulationsMail,
   buildPasswordResetCodeMail,
   buildVerificationCodeMail,
+  buildWorkspaceCompanyInvitationMail,
+  buildWorkspaceInvitationDeclinedMail,
   buildWorkspaceUserActivatedMail,
   buildWorkspaceUserInvitationMail,
   type MailContent,
@@ -23,7 +25,9 @@ type MailJobName =
   | 'company-created'
   | 'workspace-user-invitation'
   | 'workspace-user-activated'
-  | 'workspace-user-added';
+  | 'workspace-user-added'
+  | 'workspace-company-invitation'
+  | 'workspace-invitation-declined';
 
 type MailJobData =
   | {
@@ -71,6 +75,23 @@ type MailJobData =
       addedByName: string;
       companyNames: string[];
       signInUrl: string;
+    }
+  | {
+      type: 'workspace-company-invitation';
+      email: string;
+      recipientName: string;
+      invitedByName: string;
+      companyNames: string[];
+      reviewUrl: string;
+    }
+  | {
+      type: 'workspace-invitation-declined';
+      email: string;
+      recipientName: string;
+      declinedUserName: string;
+      declinedUserEmail: string;
+      companyName: string;
+      usersUrl: string;
     };
 
 type MailProvider = 'resend' | 'log';
@@ -272,6 +293,46 @@ export class AuthMailService implements OnModuleInit, OnModuleDestroy {
     await this.sendWorkspaceUserAddedToCompanyNow(email, recipientName, addedByName, companyNames, signInUrl);
   }
 
+  async sendWorkspaceCompanyInvitation(email: string, recipientName: string, invitedByName: string, companyNames: string[], reviewUrl: string): Promise<void> {
+    if (this.mailQueue) {
+      await this.enqueueMail('workspace-company-invitation', {
+        type: 'workspace-company-invitation',
+        email,
+        recipientName,
+        invitedByName,
+        companyNames,
+        reviewUrl,
+      });
+      return;
+    }
+
+    await this.sendWorkspaceCompanyInvitationNow(email, recipientName, invitedByName, companyNames, reviewUrl);
+  }
+
+  async sendWorkspaceInvitationDeclined(
+    email: string,
+    recipientName: string,
+    declinedUserName: string,
+    declinedUserEmail: string,
+    companyName: string,
+    usersUrl: string,
+  ): Promise<void> {
+    if (this.mailQueue) {
+      await this.enqueueMail('workspace-invitation-declined', {
+        type: 'workspace-invitation-declined',
+        email,
+        recipientName,
+        declinedUserName,
+        declinedUserEmail,
+        companyName,
+        usersUrl,
+      });
+      return;
+    }
+
+    await this.sendWorkspaceInvitationDeclinedNow(email, recipientName, declinedUserName, declinedUserEmail, companyName, usersUrl);
+  }
+
   private async enqueueMail(name: MailJobName, data: MailJobData) {
     await this.mailQueue?.add(name, data);
     this.logger.debug(`Mail job queued for ${data.email}: ${name}.`);
@@ -311,6 +372,19 @@ export class AuthMailService implements OnModuleInit, OnModuleDestroy {
         return;
       case 'workspace-user-added':
         await this.sendWorkspaceUserAddedToCompanyNow(job.data.email, job.data.recipientName, job.data.addedByName, job.data.companyNames, job.data.signInUrl);
+        return;
+      case 'workspace-invitation-declined':
+        await this.sendWorkspaceInvitationDeclinedNow(
+          job.data.email,
+          job.data.recipientName,
+          job.data.declinedUserName,
+          job.data.declinedUserEmail,
+          job.data.companyName,
+          job.data.usersUrl,
+        );
+        return;
+      case 'workspace-company-invitation':
+        await this.sendWorkspaceCompanyInvitationNow(job.data.email, job.data.recipientName, job.data.invitedByName, job.data.companyNames, job.data.reviewUrl);
         return;
     }
   }
@@ -388,6 +462,37 @@ export class AuthMailService implements OnModuleInit, OnModuleDestroy {
     });
 
     this.logger.debug(`Workspace user added email sent for ${email}.`);
+  }
+
+  private async sendWorkspaceCompanyInvitationNow(
+    email: string,
+    recipientName: string,
+    invitedByName: string,
+    companyNames: string[],
+    reviewUrl: string,
+  ): Promise<void> {
+    await this.sendMail({
+      to: email,
+      ...buildWorkspaceCompanyInvitationMail({ recipientName, invitedByName, companyNames, reviewUrl }),
+    });
+
+    this.logger.debug(`Workspace company invitation email sent for ${email}.`);
+  }
+
+  private async sendWorkspaceInvitationDeclinedNow(
+    email: string,
+    recipientName: string,
+    declinedUserName: string,
+    declinedUserEmail: string,
+    companyName: string,
+    usersUrl: string,
+  ): Promise<void> {
+    await this.sendMail({
+      to: email,
+      ...buildWorkspaceInvitationDeclinedMail({ recipientName, declinedUserName, declinedUserEmail, companyName, usersUrl }),
+    });
+
+    this.logger.debug(`Workspace invitation declined email sent for ${email}.`);
   }
 
   private async sendWorkspaceUserActivatedNow(
