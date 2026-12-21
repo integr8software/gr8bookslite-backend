@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { BankDepositStatus, ChartAccountStatus, Prisma } from '#gr8neo/prisma/books';
 import { AccessScopeLevel, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
@@ -11,10 +10,15 @@ import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CreateBankDepositDto } from './dto/bank-deposit.dto';
 import { selectCashReceiptDebit } from './utils/bank-deposit-eligibility';
 import { resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';
+import {
+  resolveTransactionNumberForCompanyBranch,
+  suggestTransactionNumberForCompanyBranch,
+} from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 
 type Db = BooksPrismaService['persistence'] | Prisma.TransactionClient;
 type SourceType = 'OR' | 'CR';
 const bankDepositInclude = { bankAccount: { include: { coa: true } }, items: { include: { sourceAccount: true } } } as const;
+type BankDepositRow = Prisma.BankDepositGetPayload<{ include: typeof bankDepositInclude }>;
 type Candidate = {
   sourceType: SourceType;
   sourceId: string;
@@ -57,7 +61,7 @@ export class BankDepositService {
       include: bankDepositInclude,
       orderBy: [{ depositDate: 'desc' }, { id: 'desc' }],
     });
-    return rows.map((row) => this.map(row));
+    return this.mapRows(rows);
   }
 
   async one(user: AuthUser, id: string) {
@@ -134,6 +138,28 @@ export class BankDepositService {
     return this.findCandidates(this.db, companyId, branchUnitId);
   }
 
+  async transactionNumber(user: AuthUser, branchUnitId: number) {
+    const companyId = await this.authorize(user, PermissionAction.VIEW);
+    await this.assertBranch(user, companyId, branchUnitId);
+    const suggestion = await suggestTransactionNumberForCompanyBranch(
+      this.db,
+      {
+        companyId,
+        branchUnitId,
+        moduleCode: 'BD',
+        isIssued: (number, context) =>
+          this.db.bankDeposit
+            .findFirst({
+              where: { companyId, ...(context.scope === 'branch' ? { branchUnitId } : {}), depositNo: { equals: number, mode: 'insensitive' } },
+              select: { id: true },
+            })
+            .then(Boolean),
+      },
+      this.core.numberingReferences(),
+    );
+    return { inputMode: suggestion.inputMode, transactionNumber: suggestion.transactionNumber };
+  }
+
   async create(user: AuthUser, dto: CreateBankDepositDto) {
     const companyId = await this.authorize(user, PermissionAction.CREATE);
     await this.assertBranch(user, companyId, dto.branchUnitId);
@@ -163,11 +189,32 @@ export class BankDepositService {
           throw new BadRequestException('The receipt is already recorded in the selected bank account.');
         const totalAmount = Math.round(items.reduce((sum, item) => sum + item.amount, 0) * 100) / 100;
         if (totalAmount <= 0) throw new BadRequestException('Deposit amount must be positive.');
-        const created = await tx.bankDeposit.create({
+        const depositNo = await resolveTransactionNumberForCompanyBranch(
+          tx,
+          {
+            companyId,
+            branchUnitId: dto.branchUnitId,
+            moduleCode: 'BD',
+            requestedTransactionNumber: dto.depositNo,
+            isIssued: (number, context) =>
+              tx.bankDeposit
+                .findFirst({
+                  where: {
+                    companyId,
+                    ...(context.scope === 'branch' ? { branchUnitId: dto.branchUnitId } : {}),
+                    depositNo: { equals: number, mode: 'insensitive' },
+                  },
+                  select: { id: true },
+                })
+                .then(Boolean),
+          },
+          this.core.numberingReferences(),
+        );
+        return tx.bankDeposit.create({
           data: {
             companyId,
             branchUnitId: dto.branchUnitId,
-            depositNo: `PENDING-${randomUUID()}`,
+            depositNo,
             depositDate: date,
             bankAccountId,
             depositSlipNo: dto.depositSlipNo?.trim() || null,
@@ -189,18 +236,19 @@ export class BankDepositService {
               })),
             },
           },
-        });
-        return tx.bankDeposit.update({
-          where: { id: created.id },
-          data: { depositNo: `BD-${created.id.toString().padStart(6, '0')}` },
           include: bankDepositInclude,
         });
       });
       await this.recordAudit(user, companyId, result.id, result.depositNo, 'CREATE', `Bank Deposit ${result.depositNo} was created as a draft.`);
       return this.map(result);
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        const target = error.meta?.target;
+        const fields = typeof target === 'string' ? [target] : Array.isArray(target) ? target : [];
+        if (fields.some((field) => typeof field === 'string' && (field.includes('deposit_no') || field.includes('depositNo'))))
+          throw new ConflictException('Deposit No. is already used. Refresh the preview or enter another number.');
         throw new ConflictException('One of the selected receipts is already reserved by another deposit.');
+      }
       throw error;
     }
   }
@@ -512,7 +560,34 @@ export class BankDepositService {
     this.assertBranchAccess(user, branchUnitId);
   }
 
-  private map(row: Prisma.BankDepositGetPayload<{ include: typeof bankDepositInclude }>) {
+  private async map(row: BankDepositRow) {
+    const [mapped] = await this.mapRows([row]);
+    return mapped;
+  }
+
+  private async mapRows(rows: BankDepositRow[]) {
+    if (!rows.length) return [];
+    const officialIds = rows.flatMap((row) => row.items.filter((item) => item.sourceType === 'OR').map((item) => item.sourceId));
+    const collectionIds = rows.flatMap((row) => row.items.filter((item) => item.sourceType === 'CR').map((item) => item.sourceId));
+    const [officialReceipts, collectionReceipts] = await Promise.all([
+      officialIds.length
+        ? this.db.officialReceipt.findMany({ where: { companyId: rows[0].companyId, id: { in: officialIds } }, select: { id: true, partyNameSnapshot: true } })
+        : Promise.resolve([]),
+      collectionIds.length
+        ? this.db.collectionReceipt.findMany({
+            where: { companyId: rows[0].companyId, id: { in: collectionIds } },
+            select: { id: true, partyNameSnapshot: true },
+          })
+        : Promise.resolve([]),
+    ]);
+    const partyNames = new Map<string, string>([
+      ...officialReceipts.map((receipt) => [`OR:${receipt.id}`, receipt.partyNameSnapshot] as const),
+      ...collectionReceipts.map((receipt) => [`CR:${receipt.id}`, receipt.partyNameSnapshot] as const),
+    ]);
+    return rows.map((row) => this.mapWithPartyNames(row, partyNames));
+  }
+
+  private mapWithPartyNames(row: BankDepositRow, partyNames: Map<string, string>) {
     return {
       id: row.id.toString(),
       depositNo: row.depositNo,
@@ -534,6 +609,7 @@ export class BankDepositService {
         sourceType: item.sourceType,
         sourceId: item.sourceId.toString(),
         sourceNo: item.sourceNo,
+        partyName: partyNames.get(`${item.sourceType}:${item.sourceId}`) ?? null,
         sourceAccountId: item.sourceAccountId.toString(),
         sourceAccountCode: item.sourceAccount.accountCode,
         sourceAccountTitle: item.sourceAccount.accountTitle,
