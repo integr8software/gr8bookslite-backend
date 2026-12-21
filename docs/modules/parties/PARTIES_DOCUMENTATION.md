@@ -38,7 +38,7 @@ What a `Party` row stores:
 | `GET /options/:partyType` | Same | Same, with the type taken from the path. |
 | `GET /:id` | `PartiesService.findOne` | `{ party, permissions }`. Returns 404 `Party record not found.` outside the company, for deleted parties, and for parties pending user verification. Needs `PM:view`. |
 | `POST /` | `PartiesService.create` | `CreatePartyDto`. Returns `{ message: 'Party created successfully.', party }`. Needs `PM:create`. |
-| `POST /import` | `PartiesService.importParties` | `{ branchUnitId?, parties: CreatePartyDto[] }` (at least 1). All rows are saved in one transaction, or none. Returns `N party record(s) imported successfully.` Needs `PM:create`. |
+| `POST /import` | `PartiesService.importParties` | `{ branchUnitId?, parties: ImportPartyRowDto[] }` (at least 1). Import rows accept ATC descriptions for catalog matching. All rows are saved in one transaction, or none. Returns `N party record(s) imported successfully.` Needs `PM:create`. |
 | `PATCH /:id` | `PartiesService.update` | `UpdatePartyDto` (every field optional). Returns `Party updated successfully.` Needs `PM:update`. There is no separate status route; the screens change status by sending the whole record through this route. |
 
 There is no delete route.
@@ -86,8 +86,8 @@ There is no delete route.
 - **Accounting accounts:** each one sent must be an active posting account of the company (`Select active posting accounts from this company.`). Nothing else is checked on the server; see Known gaps.
 - **Tax defaults:** each source key must name a tax with the right transaction type and tax type (`Select a valid <label> tax.`).
   - Purchase VAT Withholding also needs an official ATC code starting with `WV`.
-  - `tin` must match `TinPattern` (`src/common/constants/tin.constant.ts`).
-  - `atcCode` is free text on the server.
+  - Before DTO validation, blank or `NULL` TIN and mobile values become null. Zero-only TINs and values with fewer than seven digits also become null. TIN digits are formatted to the existing 9, 12 or 14 digit `TinPattern` (`src/common/constants/tin.constant.ts`). An explicitly separated branch code of one to four digits that fits in three digits is padded to three digits (for example `008-154-412-0` and `008-154-412-0000` become `008-154-412-000`). Existing five-digit branch codes remain supported. Philippine mobile values in local or international notation are formatted as `+63 000 000 0000`. Malformed values remain invalid.
+  - For imports, `atcCode` is resolved against active tax maintenance records using the official code, alias or a unique description match. Unmatched or ambiguous values are saved as null. Create and update retain the existing free-text contract.
 - **Linked records:**
   - `termId` must be a company term whose date mode is not `HOUR` (`Selected term does not exist.`).
   - The responsibility center and payment type must belong to the company.
