@@ -4,6 +4,7 @@ import { AccessScopeLevel, MembershipStatus } from '#gr8neo/prisma/core';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { BankDepositService } from './bank-deposit.service';
+import * as numbering from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 
 describe('BankDepositService state transitions', () => {
   const user = { id: 7, companyId: 3, role: AppRole.SUPER_ADMIN, permissions: [] } as unknown as AuthUser;
@@ -35,6 +36,48 @@ describe('BankDepositService state transitions', () => {
     ]);
   });
 
+  it('returns the source receipt party name for saved deposit accounting entries', async () => {
+    const row = {
+      id: 1n,
+      companyId: 3,
+      branchUnitId: 4,
+      depositNo: 'BD000001',
+      depositDate: new Date('2026-12-01'),
+      bankAccountId: 9n,
+      bankAccount: { bankName: 'Bank', accountNumber: '123', coa: { accountCode: '101', accountTitle: 'Cash in Bank' } },
+      depositSlipNo: null,
+      currencyCode: 'PHP',
+      totalAmount: 500,
+      remarks: null,
+      attachments: [],
+      status: BankDepositStatus.DRAFT,
+      createdAt: new Date('2026-12-01'),
+      items: [
+        {
+          sourceType: 'OR',
+          sourceId: 12n,
+          sourceNo: 'OR000012',
+          sourceAccountId: 11n,
+          sourceAccount: { accountCode: '102', accountTitle: 'Cash on Hand' },
+          amount: 500,
+        },
+      ],
+    };
+    const officialFindMany = jest.fn().mockResolvedValue([{ id: 12n, partyNameSnapshot: 'PC-Express' }]);
+    const service = new BankDepositService(
+      {
+        persistence: {
+          bankDeposit: { findFirst: jest.fn().mockResolvedValue(row) },
+          officialReceipt: { findMany: officialFindMany },
+        },
+      } as never,
+      core as never,
+    );
+
+    await expect(service.one(user, '1')).resolves.toMatchObject({ items: [{ partyName: 'PC-Express' }] });
+    expect(officialFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ companyId: 3, id: { in: [12n] } }) }));
+  });
+
   it('rejects the same source receipt twice before starting a transaction', async () => {
     const transaction = jest.fn();
     const service = new BankDepositService({ persistence: { $transaction: transaction } } as never, core as never);
@@ -51,6 +94,61 @@ describe('BankDepositService state transitions', () => {
       }),
     ).rejects.toThrow(new BadRequestException('A receipt can only appear once in a deposit.'));
     expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('saves the BD setup number with the draft in the same transaction', async () => {
+    const resolveNumber = jest.spyOn(numbering, 'resolveTransactionNumberForCompanyBranch').mockResolvedValue('BD000042');
+    const created = {
+      id: 42n,
+      companyId: 3,
+      branchUnitId: 4,
+      depositNo: 'BD000042',
+      depositDate: new Date('2026-12-01'),
+      bankAccountId: 9n,
+      bankAccount: { bankName: 'Bank', accountNumber: '123', coa: { accountCode: '101', accountTitle: 'Cash in Bank' } },
+      depositSlipNo: null,
+      currencyCode: 'PHP',
+      totalAmount: 500,
+      remarks: null,
+      attachments: [],
+      status: BankDepositStatus.DRAFT,
+      createdAt: new Date('2026-12-01'),
+      items: [],
+    };
+    const tx = {
+      bankAccount: { findFirst: jest.fn().mockResolvedValue({ id: 9n, coaId: 10n, currencyCode: 'PHP' }) },
+      bankDeposit: { create: jest.fn().mockResolvedValue(created) },
+    };
+    const transaction = jest.fn(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx));
+    const service = new BankDepositService({ persistence: { $transaction: transaction } } as never, { ...core, numberingReferences: jest.fn() } as never);
+    jest.spyOn(service as never, 'findCandidates').mockResolvedValue([
+      {
+        sourceType: 'OR',
+        sourceId: '12',
+        sourceNo: 'OR-12',
+        date: '2026-12-01',
+        party: 'Customer',
+        currencyCode: 'PHP',
+        exchangeRate: 1,
+        amount: 500,
+        sourceAccountId: '11',
+        sourceAccountCode: '102',
+        sourceAccountTitle: 'Cash on Hand',
+      },
+    ] as never);
+
+    await expect(
+      service.create(user, {
+        branchUnitId: 4,
+        depositDate: '2026-12-01',
+        bankAccountId: '9',
+        depositNo: '',
+        sources: [{ sourceType: 'OR', sourceId: '12' }],
+      }),
+    ).resolves.toMatchObject({ depositNo: 'BD000042' });
+    expect(resolveNumber).toHaveBeenCalledWith(tx, expect.objectContaining({ companyId: 3, branchUnitId: 4, moduleCode: 'BD' }), undefined);
+    expect(tx.bankDeposit.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ depositNo: 'BD000042' }) }));
+    resolveNumber.mockRestore();
   });
 
   it('rejects posting a non-draft deposit before creating a journal', async () => {

@@ -39,6 +39,12 @@ export class CreateBankDepositDto {
   @IsString()
   bankAccountId!: string;
 
+  @ApiPropertyOptional({ description: 'Required when BD numbering is Manual. Ignored in Auto mode.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  depositNo?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
@@ -138,6 +144,9 @@ export class BankDepositItemResponseDto {
 
   @ApiProperty()
   sourceNo!: string;
+
+  @ApiPropertyOptional({ nullable: true })
+  partyName!: string | null;
 
   @ApiProperty()
   sourceAccountId!: string;

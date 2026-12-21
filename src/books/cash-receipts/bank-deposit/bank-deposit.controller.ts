@@ -36,6 +36,13 @@ export class BankDepositController {
     return this.deposits.availableReceipts(user, Number(branchUnitId));
   }
 
+  @Get('transaction-number')
+  @ApiOperation({ summary: 'Preview the next Bank Deposit number and input mode' })
+  @ApiQuery({ name: 'branchUnitId', type: Number })
+  transactionNumber(@CurrentUser() user: AuthUser, @Query('branchUnitId') branchUnitId: string) {
+    return this.deposits.transactionNumber(user, Number(branchUnitId));
+  }
+
   @Get('banks')
   @ApiOperation({ summary: 'List active company bank accounts' })
   @ApiOkResponse({ description: 'Active company bank accounts.', type: BankDepositBankResponseDto, isArray: true })
