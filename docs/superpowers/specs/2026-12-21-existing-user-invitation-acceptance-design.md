@@ -34,7 +34,10 @@ option to invite instead, so the person joins only after accepting.
 
 - The option is off by default.
 - An account that has never been activated gets the existing activation email; activating it is its acceptance.
-- Invitations do not expire. Nobody is notified when one is accepted or declined, but it is in the audit log.
+- Invitations do not expire. Accepting notifies nobody, but it is in the audit log.
+- Declining notifies and emails the admin who sent the invitation, or the company's current admins when the inviter no
+  longer manages it. The notification uses the `WORKSPACE_USER` scope, which shows from any active company. A delivery
+  failure never undoes the decline.
 
 ## Approaches
 

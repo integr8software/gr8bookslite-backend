@@ -198,6 +198,34 @@ export function buildWorkspaceCompanyInvitationMail({
   };
 }
 
+export function buildWorkspaceInvitationDeclinedMail({
+  recipientName,
+  declinedUserName,
+  declinedUserEmail,
+  companyName,
+  usersUrl,
+}: {
+  recipientName: string;
+  declinedUserName: string;
+  declinedUserEmail: string;
+  companyName: string;
+  usersUrl: string;
+}): MailContent {
+  const title = `${declinedUserName} declined the invitation to join ${companyName}`;
+  const intro = `${declinedUserName} (${declinedUserEmail}) won't have access to the company. You can invite them again from Users Management.`;
+
+  return {
+    subject: title,
+    text: `Hi ${recipientName},\n\n${title}.\n\n${intro}\n\n${usersUrl}`,
+    html: renderWorkspaceMessage({
+      title,
+      recipientName,
+      intro,
+      content: renderCompanyCard({ companyNames: [companyName], actionLabel: 'Manage users', actionUrl: usersUrl }),
+    }),
+  };
+}
+
 export function buildWorkspaceUserActivatedMail({
   recipientName,
   activatedUserName,

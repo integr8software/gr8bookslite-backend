@@ -4,6 +4,7 @@ import {
   buildPasswordResetCodeMail,
   buildVerificationCodeMail,
   buildWorkspaceCompanyInvitationMail,
+  buildWorkspaceInvitationDeclinedMail,
   buildWorkspaceUserActivatedMail,
   buildWorkspaceUserInvitationMail,
 } from './auth-mail.template';
@@ -153,6 +154,24 @@ describe('auth mail templates', () => {
     expect(mail.html).toContain(`href="${frontendUrl}/account/profile"`);
 
     for (const content of ['Acme', 'Globex', 'Notifications', 'accept', `${frontendUrl}/account/profile`]) {
+      expect(mail.text).toContain(content);
+    }
+  });
+
+  it('renders the declined invitation email, escaping names', () => {
+    const mail = buildWorkspaceInvitationDeclinedMail({
+      recipientName: 'Ana',
+      declinedUserName: injectedName,
+      declinedUserEmail: 'shared@example.com',
+      companyName: 'Acme',
+      usersUrl: `${frontendUrl}/workspace/users-management`,
+    });
+
+    expect(mail.html).toContain(escapedName);
+    expect(mail.html).not.toContain(injectedName);
+    expect(mail.html).toContain(`href="${frontendUrl}/workspace/users-management"`);
+
+    for (const content of ['declined', 'Acme', 'shared@example.com', `${frontendUrl}/workspace/users-management`]) {
       expect(mail.text).toContain(content);
     }
   });

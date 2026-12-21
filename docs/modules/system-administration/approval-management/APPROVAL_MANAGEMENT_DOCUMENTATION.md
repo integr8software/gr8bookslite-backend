@@ -44,7 +44,7 @@ The backend is the authority for tenant context, valid transaction modules, vali
 | `PUT`   | `/workflows/:moduleCode`                  | Replaces the approval rules for one module scope with the posted workflow.  | 30/min     |
 | `PATCH` | `/workflows/:workflowId/inactivate`       | Sets every approval rule for the workflow module scope to `Inactive`.       | 30/min     |
 | `GET`   | `/transactions`                           | Returns pending approval transactions derived from journal-entry headers.   | 120/min    |
-| `GET`   | `/notifications`                          | Returns the current user's persisted approval outcome notifications.        | 120/min    |
+| `GET`   | `/notifications`                          | Returns the current user's persisted approval outcome notifications, plus their `WORKSPACE_USER` notifications from any company. | 120/min    |
 | `PATCH` | `/notifications/read-all`                | Marks all current-user approval outcome notifications as read.               | 30/min     |
 | `PATCH` | `/notifications/:notificationId/read`    | Marks one current-user approval outcome notification as read.                | 60/min     |
 | `POST`  | `/transactions/:transactionId/approve`    | Approves the pending transaction for the current user when they may act.    | 30/min     |

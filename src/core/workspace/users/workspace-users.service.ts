@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, HttpStatus, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
@@ -14,6 +15,7 @@ import {
 } from '#gr8neo/prisma/core';
 import { PartyClassification, PartyType } from '#gr8neo/prisma/books';
 
+import { WorkspaceUserNotificationScope } from '../../../common/constants/user-notification.constants';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { normalizeEmail } from '../../../common/utils/email.util';
@@ -579,7 +581,7 @@ export class WorkspaceUsersService {
   }
 
   async acceptInvitation(user: AuthUser, companyId: number) {
-    const companyName = await this.getInvitationCompanyName(user.id, companyId);
+    const { company } = await this.getInvitation(user.id, companyId);
 
     await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.membership.updateMany({
@@ -595,27 +597,67 @@ export class WorkspaceUsersService {
     await this.recordInvitationLog('UPDATE', user.id, user.id, [companyId], 'Company invitation was accepted.');
     this.signalInvitationChange(user.id);
 
-    return { message: `You joined ${companyName}.` };
+    return { message: `You joined ${company.name}.` };
   }
 
   async declineInvitation(user: AuthUser, companyId: number) {
-    const companyName = await this.getInvitationCompanyName(user.id, companyId);
+    const invitation = await this.getInvitation(user.id, companyId);
 
     await this.withdrawInvitations(user.id, [companyId]);
     await this.recordInvitationLog('DELETE', user.id, user.id, [companyId], 'Company invitation was declined.');
+    await this.notifyInvitationDeclined(companyId, invitation);
 
-    return { message: `You declined the invitation to ${companyName}.` };
+    return { message: `You declined the invitation to ${invitation.company.name}.` };
   }
 
-  private async getInvitationCompanyName(userId: number, companyId: number) {
+  private async getInvitation(userId: number, companyId: number) {
     const invitation = await this.prisma.membership.findFirst({
       where: { userId, companyId, status: MembershipStatus.INVITED },
-      select: { company: { select: { name: true } } },
+      select: { invitedByUserId: true, company: { select: { name: true } }, user: { select: { name: true, email: true } } },
     });
 
     if (!invitation) throw new NotFoundException(InvitationUnavailableMessage);
 
-    return invitation.company.name;
+    return invitation;
+  }
+
+  /** The decline is already saved, so a delivery failure is only logged. */
+  private async notifyInvitationDeclined(
+    companyId: number,
+    { company, invitedByUserId, user }: { invitedByUserId: number | null; company: { name: string }; user: { name: string; email: string } },
+  ) {
+    try {
+      const admins = (
+        await this.prisma.membership.findMany({
+          where: { companyId, role: MembershipRole.ADMIN, status: MembershipStatus.ACTIVE },
+          select: { user: { select: { id: true, name: true, email: true } } },
+        })
+      ).map((membership) => membership.user);
+      const inviter = admins.find(({ id }) => id === invitedByUserId);
+      const recipients = inviter ? [inviter] : admins;
+      const usersUrl = new URL('/workspace/users-management', this.resolveFrontendUrl()).toString();
+
+      for (const recipient of recipients) {
+        void this.authMailService
+          .sendWorkspaceInvitationDeclined(recipient.email, recipient.name, user.name, user.email, company.name, usersUrl)
+          .catch((error: unknown) => this.logger.warn(`Unable to queue declined invitation email for user ${recipient.id}: ${getErrorMessage(error)}`));
+      }
+
+      await this.booksPrisma.userNotification.createMany({
+        data: recipients.map(({ id }) => ({
+          id: randomUUID(),
+          companyId,
+          userId: id,
+          title: 'Invitation declined',
+          body: `${user.name} declined the invitation to join ${company.name}.`.slice(0, 500),
+          moduleScope: WorkspaceUserNotificationScope,
+          referenceId: user.email.slice(0, 100),
+        })),
+      });
+      recipients.forEach(({ id }) => this.signalInvitationChange(id));
+    } catch (error) {
+      this.logger.warn(`Unable to notify admins of a declined invitation to company ${companyId}: ${getErrorMessage(error)}`);
+    }
   }
 
   private async withdrawInvitations(userId: number, companyIds: number[]) {
@@ -1080,6 +1122,10 @@ export class WorkspaceUsersService {
       .map((origin) => origin.trim())
       .find((origin) => origin && origin !== '*');
   }
+}
+
+function getErrorMessage(error: unknown) {
+  return error instanceof Error ? error.message : 'Unknown error';
 }
 
 function getAccessScope(types: Array<CompanyUnitType | undefined>): AccessScopeLevel {

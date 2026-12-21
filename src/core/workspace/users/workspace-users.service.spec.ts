@@ -602,12 +602,86 @@ describe('WorkspaceUsersService', () => {
 
     it('declines: removes the membership and its pending party', async () => {
       const ctx = createService();
-      ctx.prisma.membership.findFirst.mockResolvedValue({ company: { name: 'Acme' } });
+      ctx.prisma.membership.findFirst.mockResolvedValue({ company: { name: 'Acme' }, user: { name: 'Shared Person', email: 'shared@example.com' } });
+      ctx.prisma.membership.findMany.mockResolvedValue([]);
 
       await ctx.service.declineInvitation(buildInvitee(), 20);
 
       expect(ctx.tx.membership.deleteMany).toHaveBeenCalledWith({ where: { userId: 60, companyId: { in: [20] }, status: MembershipStatus.INVITED } });
       expect(ctx.provisioning.deletePendingWorkspaceUserParties).toHaveBeenCalledWith(60, [20]);
+    });
+
+    describe('telling the admin about a decline', () => {
+      const inviter = { id: 7, name: 'Ana', email: 'ana@example.com' };
+      const otherAdmin = { id: 8, name: 'Ben', email: 'ben@example.com' };
+
+      function arrangeDecline(admins: (typeof inviter)[]) {
+        const ctx = createService();
+        ctx.prisma.membership.findFirst.mockResolvedValue({
+          invitedByUserId: 7,
+          company: { name: 'Acme' },
+          user: { name: 'Shared Person', email: 'shared@example.com' },
+        });
+        ctx.prisma.membership.findMany.mockResolvedValue(admins.map((user) => ({ user })));
+        return ctx;
+      }
+
+      it('notifies and emails only the admin who sent the invitation', async () => {
+        const ctx = arrangeDecline([inviter, otherAdmin]);
+
+        await ctx.service.declineInvitation(buildInvitee(), 20);
+
+        expect(ctx.prisma.membership.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({ where: { companyId: 20, role: MembershipRole.ADMIN, status: MembershipStatus.ACTIVE } }),
+        );
+        expect(ctx.booksPrisma.userNotification.createMany).toHaveBeenCalledWith({
+          data: [
+            expect.objectContaining({ companyId: 20, userId: 7, moduleScope: 'WORKSPACE_USER', body: 'Shared Person declined the invitation to join Acme.' }),
+          ],
+        });
+        expect(ctx.realtime.emit).toHaveBeenCalledWith('user:7', 'notifications.changed', { source: 'invitation' });
+        expect(ctx.authMailService.sendWorkspaceInvitationDeclined).toHaveBeenCalledTimes(1);
+        expect(ctx.authMailService.sendWorkspaceInvitationDeclined).toHaveBeenCalledWith(
+          'ana@example.com',
+          'Ana',
+          'Shared Person',
+          'shared@example.com',
+          'Acme',
+          expect.stringContaining('/workspace/users-management'),
+        );
+      });
+
+      it('tells the current admins when the inviter no longer manages the company', async () => {
+        const ctx = arrangeDecline([otherAdmin]);
+
+        await ctx.service.declineInvitation(buildInvitee(), 20);
+
+        expect(ctx.authMailService.sendWorkspaceInvitationDeclined).toHaveBeenCalledWith(
+          'ben@example.com',
+          'Ben',
+          expect.anything(),
+          expect.anything(),
+          expect.anything(),
+          expect.anything(),
+        );
+      });
+
+      it('still declines, and still emails, when the notification cannot be saved', async () => {
+        const ctx = arrangeDecline([inviter]);
+        ctx.booksPrisma.userNotification.createMany.mockRejectedValue(new Error('books down'));
+
+        await expect(ctx.service.declineInvitation(buildInvitee(), 20)).resolves.toEqual({ message: 'You declined the invitation to Acme.' });
+        expect(ctx.authMailService.sendWorkspaceInvitationDeclined).toHaveBeenCalled();
+      });
+
+      it('sends nothing when an admin cancels the invitation', async () => {
+        const ctx = arrange({ ...invitedTarget, memberships: [{ companyId: 20, status: MembershipStatus.INVITED }] });
+
+        await ctx.service.cancelInvitation(buildActor(), 60);
+
+        expect(ctx.booksPrisma.userNotification.createMany).not.toHaveBeenCalled();
+        expect(ctx.authMailService.sendWorkspaceInvitationDeclined).not.toHaveBeenCalled();
+      });
     });
 
     it.each(['acceptInvitation', 'declineInvitation'] as const)('%s rejects when there is no open invitation', async (method) => {
@@ -912,8 +986,10 @@ function createService() {
     sendWorkspaceUserInvitation: jest.fn().mockResolvedValue(undefined),
     sendWorkspaceUserAddedToCompany: jest.fn().mockResolvedValue(undefined),
     sendWorkspaceCompanyInvitation: jest.fn().mockResolvedValue(undefined),
+    sendWorkspaceInvitationDeclined: jest.fn().mockResolvedValue(undefined),
   };
   const realtime = { emit: jest.fn() };
+  const booksPrisma = { userNotification: { createMany: jest.fn().mockResolvedValue({ count: 1 }) } };
   const provisioning = new BooksCompanyProvisioningService();
   jest.spyOn(provisioning, 'activateWorkspaceUserParties').mockResolvedValue({ success: true });
   jest.spyOn(provisioning, 'deletePendingWorkspaceUserParties').mockResolvedValue({ success: true });
@@ -926,9 +1002,10 @@ function createService() {
     provisioning,
     billingService as never,
     realtime as never,
+    { persistence: booksPrisma } as never,
   );
 
-  return { auditLogsService, authMailService, billingService, prisma, provisioning, realtime, service, tx };
+  return { auditLogsService, authMailService, billingService, booksPrisma, prisma, provisioning, realtime, service, tx };
 }
 
 function buildInvitee() {
