@@ -70,12 +70,12 @@ describe('module system sidebar catalog', () => {
     expect(getLinkCodes(TradingInventoryReportLinks)).toContain('IREP');
   });
 
-  it('includes Query Generator and Transaction Uploader in the accounting module list, without inventory modules', () => {
+  it('includes Query Generator and Transaction Uploader in the accounting module list, without inventory-only modules', () => {
     const codes = collectModuleCodes(AccountingSidebarTemplate);
 
-    expect(codes).toHaveLength(81);
+    expect(codes).toHaveLength(82);
     expect(codes).toEqual(expect.arrayContaining(['QG', 'TU']));
-    expect(codes).toEqual(expect.arrayContaining(['PM', 'PJM', 'I', 'UOM', 'SI', 'SOA', 'PR', 'PO', 'PJ']));
+    expect(codes).toEqual(expect.arrayContaining(['PM', 'PJM', 'I', 'UOM', 'SI', 'SOA', 'DR', 'PR', 'PO', 'PJ']));
     for (const code of InventoryOnlyModuleCodes) expect(codes).not.toContain(code);
     expect(collectModuleCodes(AccountingAndInventorySidebarTemplate)).toHaveLength(103);
   });
@@ -92,7 +92,7 @@ describe('module system sidebar catalog', () => {
         expect(flags.startsWith('V')).toBe(true);
       }
     }
-    expect(Object.keys(AccountingDefaultRoles.find((role) => role.code === 'SUPERADMIN')!.access)).toHaveLength(78);
+    expect(Object.keys(AccountingDefaultRoles.find((role) => role.code === 'SUPERADMIN')!.access)).toHaveLength(79);
     expect(toRolePermissions({ BR: 'VCUE' })).toEqual([
       { moduleCode: 'BR', canView: true, canCreate: true, canUpdate: true, canCancel: false, canUncancel: false, canExport: true },
     ]);
