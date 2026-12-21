@@ -93,6 +93,11 @@ describe('module system sidebar catalog', () => {
       }
     }
     expect(Object.keys(AccountingDefaultRoles.find((role) => role.code === 'SUPERADMIN')!.access)).toHaveLength(79);
+    const deliveryReceiptAccess = AccountingDefaultRoles.filter((role) => role.access.DR).map((role) => [role.code, role.access.DR]);
+    expect(deliveryReceiptAccess).toEqual([
+      ['BILL', 'VCUE'],
+      ['SUPERADMIN', 'VCUXNE'],
+    ]);
     expect(toRolePermissions({ BR: 'VCUE' })).toEqual([
       { moduleCode: 'BR', canView: true, canCreate: true, canUpdate: true, canCancel: false, canUncancel: false, canExport: true },
     ]);
