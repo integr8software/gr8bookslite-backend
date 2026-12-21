@@ -1681,7 +1681,7 @@ export const StandardDefaultChartAccounts = [
     accountTitle: 'Sales Returns',
     accountLevel: ChartAccountLevel.SPECIFIC,
     accountType: ChartAccountType.REVENUE,
-    accountNature: AccountNature.CREDIT,
+    accountNature: AccountNature.DEBIT,
     accountGroup: [SystemAccountGroupTags.revenue],
     statementSection: 'Income Statement',
     reportAlias: null,
