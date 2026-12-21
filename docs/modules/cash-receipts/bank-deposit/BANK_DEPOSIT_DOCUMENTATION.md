@@ -10,6 +10,8 @@ Deposit slips and supporting documents are saved with the draft and may be updat
 
 Bank Deposit uses the `BD` Transaction Number Setup for its `depositNo`. The add form requests a non-reserving preview and the current Auto/Manual input mode. Draft creation is the existing Bank Deposit numbering point: Auto allocates the configured number in the same database transaction as the deposit, while Manual validates the entered number and checks for duplicates in the configured scope. Subsequent submission and approval preserve that number. `depositSlipNo` remains an independent bank-issued reference. Existing draft and posted numbers are not renumbered.
 
+`GET /v1/cash-receipts/bank-deposit/transaction-number?branchUnitId=<id>` returns `{ inputMode, transactionNumber }`. `inputMode` is `AUTO` or `MANUAL`; `transactionNumber` is the next available BD number in Auto mode and an empty string in Manual mode. The preview does not reserve a number.
+
 The Bank Deposit API accepts an 8 MB JSON request body so the attachment component's 5 MB total file allowance can be sent as data URLs. Other API routes retain the general JSON body limit.
 
 The bank-choice response includes the destination GL account code and title. Available receipts include their cash GL account code and title. These read-only fields support a proposed accounting entry preview before saving a draft; the service still derives and rechecks all amounts and accounts during create and post.

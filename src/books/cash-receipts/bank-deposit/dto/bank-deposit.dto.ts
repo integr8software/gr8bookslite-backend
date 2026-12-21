@@ -80,6 +80,14 @@ export class UpdateBankDepositAttachmentsDto {
   attachments!: Record<string, unknown>[];
 }
 
+export class BankDepositNumberSuggestionResponseDto {
+  @ApiProperty({ enum: ['AUTO', 'MANUAL'], description: 'BD transaction number input mode.' })
+  inputMode!: 'AUTO' | 'MANUAL';
+
+  @ApiProperty({ description: 'Next available BD number in AUTO mode; empty in MANUAL mode.' })
+  transactionNumber!: string;
+}
+
 export class BankDepositBankResponseDto {
   @ApiProperty({ description: 'Bank account ID as a decimal string.' })
   id!: string;
