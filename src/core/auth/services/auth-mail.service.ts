@@ -11,6 +11,7 @@ import {
   buildOnboardingCongratulationsMail,
   buildPasswordResetCodeMail,
   buildVerificationCodeMail,
+  buildWorkspaceCompanyInvitationMail,
   buildWorkspaceUserActivatedMail,
   buildWorkspaceUserInvitationMail,
   type MailContent,
@@ -23,7 +24,8 @@ type MailJobName =
   | 'company-created'
   | 'workspace-user-invitation'
   | 'workspace-user-activated'
-  | 'workspace-user-added';
+  | 'workspace-user-added'
+  | 'workspace-company-invitation';
 
 type MailJobData =
   | {
@@ -71,6 +73,14 @@ type MailJobData =
       addedByName: string;
       companyNames: string[];
       signInUrl: string;
+    }
+  | {
+      type: 'workspace-company-invitation';
+      email: string;
+      recipientName: string;
+      invitedByName: string;
+      companyNames: string[];
+      reviewUrl: string;
     };
 
 type MailProvider = 'resend' | 'log';
@@ -272,6 +282,22 @@ export class AuthMailService implements OnModuleInit, OnModuleDestroy {
     await this.sendWorkspaceUserAddedToCompanyNow(email, recipientName, addedByName, companyNames, signInUrl);
   }
 
+  async sendWorkspaceCompanyInvitation(email: string, recipientName: string, invitedByName: string, companyNames: string[], reviewUrl: string): Promise<void> {
+    if (this.mailQueue) {
+      await this.enqueueMail('workspace-company-invitation', {
+        type: 'workspace-company-invitation',
+        email,
+        recipientName,
+        invitedByName,
+        companyNames,
+        reviewUrl,
+      });
+      return;
+    }
+
+    await this.sendWorkspaceCompanyInvitationNow(email, recipientName, invitedByName, companyNames, reviewUrl);
+  }
+
   private async enqueueMail(name: MailJobName, data: MailJobData) {
     await this.mailQueue?.add(name, data);
     this.logger.debug(`Mail job queued for ${data.email}: ${name}.`);
@@ -311,6 +337,9 @@ export class AuthMailService implements OnModuleInit, OnModuleDestroy {
         return;
       case 'workspace-user-added':
         await this.sendWorkspaceUserAddedToCompanyNow(job.data.email, job.data.recipientName, job.data.addedByName, job.data.companyNames, job.data.signInUrl);
+        return;
+      case 'workspace-company-invitation':
+        await this.sendWorkspaceCompanyInvitationNow(job.data.email, job.data.recipientName, job.data.invitedByName, job.data.companyNames, job.data.reviewUrl);
         return;
     }
   }
@@ -388,6 +417,21 @@ export class AuthMailService implements OnModuleInit, OnModuleDestroy {
     });
 
     this.logger.debug(`Workspace user added email sent for ${email}.`);
+  }
+
+  private async sendWorkspaceCompanyInvitationNow(
+    email: string,
+    recipientName: string,
+    invitedByName: string,
+    companyNames: string[],
+    reviewUrl: string,
+  ): Promise<void> {
+    await this.sendMail({
+      to: email,
+      ...buildWorkspaceCompanyInvitationMail({ recipientName, invitedByName, companyNames, reviewUrl }),
+    });
+
+    this.logger.debug(`Workspace company invitation email sent for ${email}.`);
   }
 
   private async sendWorkspaceUserActivatedNow(

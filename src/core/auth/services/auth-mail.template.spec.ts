@@ -3,6 +3,7 @@ import {
   buildOnboardingCongratulationsMail,
   buildPasswordResetCodeMail,
   buildVerificationCodeMail,
+  buildWorkspaceCompanyInvitationMail,
   buildWorkspaceUserActivatedMail,
   buildWorkspaceUserInvitationMail,
 } from './auth-mail.template';
@@ -137,6 +138,23 @@ describe('auth mail templates', () => {
 
     expect(mail.html).toContain(`${title}</h1>`);
     expect(mail.text).toContain(title);
+  });
+
+  it('renders the company invitation email with where to accept, escaping names', () => {
+    const mail = buildWorkspaceCompanyInvitationMail({
+      recipientName: 'Maria',
+      invitedByName: injectedName,
+      companyNames: ['Acme', 'Globex'],
+      reviewUrl: `${frontendUrl}/account/profile`,
+    });
+
+    expect(mail.html).toContain(escapedName);
+    expect(mail.html).not.toContain(injectedName);
+    expect(mail.html).toContain(`href="${frontendUrl}/account/profile"`);
+
+    for (const content of ['Acme', 'Globex', 'Notifications', 'accept', `${frontendUrl}/account/profile`]) {
+      expect(mail.text).toContain(content);
+    }
   });
 
   it('renders the activated email with the user and their company access', () => {

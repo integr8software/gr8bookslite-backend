@@ -157,7 +157,7 @@ describe('WorkspaceBillingSubscriptionsService', () => {
     expect(response.paymentMethods[0]?.externalPaymentMethodId).toBe('pm_visa_4242');
   });
 
-  it('scopes company query to non-removed memberships for regular ADMIN users', async () => {
+  it('scopes company query to joined memberships for regular ADMIN users', async () => {
     const { service, companyFindMany } = createService();
 
     const adminUser: AuthUser = {
@@ -178,7 +178,7 @@ describe('WorkspaceBillingSubscriptionsService', () => {
         some: {
           userId: 25,
           status: {
-            not: MembershipStatus.REMOVED,
+            notIn: [MembershipStatus.REMOVED, MembershipStatus.INVITED],
           },
         },
       },
@@ -206,7 +206,7 @@ describe('WorkspaceBillingSubscriptionsService', () => {
       expect(JSON.stringify(response)).not.toContain('member@x.com');
       expect(membershipFindMany).toHaveBeenCalledTimes(1);
       expect(membershipFindMany.mock.calls[0]?.[0]?.where).toEqual(
-        expect.objectContaining({ userId: 30, role: MembershipRole.ADMIN, status: { not: MembershipStatus.REMOVED } }),
+        expect.objectContaining({ userId: 30, role: MembershipRole.ADMIN, status: { notIn: [MembershipStatus.REMOVED, MembershipStatus.INVITED] } }),
       );
     });
 

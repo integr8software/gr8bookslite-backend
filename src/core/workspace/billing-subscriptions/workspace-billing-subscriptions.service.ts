@@ -55,7 +55,7 @@ export class WorkspaceBillingSubscriptionsService {
                 some: {
                   userId: user.id,
                   status: {
-                    not: MembershipStatus.REMOVED,
+                    notIn: [MembershipStatus.REMOVED, MembershipStatus.INVITED],
                   },
                 },
               },
@@ -70,7 +70,7 @@ export class WorkspaceBillingSubscriptionsService {
         ? companies.map((company) => company.id)
         : (
             await this.prisma.membership.findMany({
-              where: { userId: user.id, role: MembershipRole.ADMIN, status: { not: MembershipStatus.REMOVED } },
+              where: { userId: user.id, role: MembershipRole.ADMIN, status: { notIn: [MembershipStatus.REMOVED, MembershipStatus.INVITED] } },
               select: { companyId: true },
             })
           ).map((membership) => membership.companyId);
@@ -428,7 +428,12 @@ export class WorkspaceBillingSubscriptionsService {
       },
     });
 
-    if (!membership || membership.status === MembershipStatus.REMOVED || membership.role !== MembershipRole.ADMIN) {
+    if (
+      !membership ||
+      membership.status === MembershipStatus.REMOVED ||
+      membership.status === MembershipStatus.INVITED ||
+      membership.role !== MembershipRole.ADMIN
+    ) {
       throw new ForbiddenException('Only company admins can manage billing.');
     }
   }

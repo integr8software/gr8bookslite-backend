@@ -67,7 +67,7 @@ export class WorkspaceCompaniesService {
                 some: {
                   userId: user.id,
                   status: {
-                    not: MembershipStatus.REMOVED,
+                    notIn: [MembershipStatus.REMOVED, MembershipStatus.INVITED],
                   },
                 },
               },
@@ -471,7 +471,7 @@ export class WorkspaceCompaniesService {
       },
     });
 
-    if (!membership || membership.status === MembershipStatus.REMOVED) {
+    if (!membership || membership.status === MembershipStatus.REMOVED || membership.status === MembershipStatus.INVITED) {
       throw new NotFoundException('Company not found.');
     }
 
@@ -701,7 +701,7 @@ export class WorkspaceCompaniesService {
       },
     });
 
-    if (!membership || membership.status === MembershipStatus.REMOVED) {
+    if (!membership || membership.status === MembershipStatus.REMOVED || membership.status === MembershipStatus.INVITED) {
       throw new NotFoundException('Company not found.');
     }
   }

@@ -23,6 +23,7 @@ import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { AuthService } from '../../auth/auth.service';
 import { AuthMailService } from '../../auth/services/auth-mail.service';
 import { BillingService } from '../../billing/billing.service';
+import { RealtimeRooms, RealtimeService } from '../../realtime/realtime.service';
 import { BooksCompanyProvisioningService } from '../../../books/company-provisioning/books-company-provisioning.service';
 import { WorkspaceAuditLogsService } from '../audit-logs/workspace-audit-logs.service';
 import { AddExistingWorkspaceUserDto } from './dto/add-existing-workspace-user.dto';
@@ -30,6 +31,8 @@ import { CreateWorkspaceUserDto } from './dto/create-workspace-user.dto';
 import { UpdateWorkspaceUserDto } from './dto/update-workspace-user.dto';
 import { mapWorkspaceUserMemberships } from './mappers/workspace-user.mapper';
 import { WorkspaceUserMembershipInclude } from './prisma/workspace-user.include';
+
+const InvitationUnavailableMessage = 'This invitation is no longer available.';
 
 @Injectable()
 export class WorkspaceUsersService {
@@ -51,6 +54,7 @@ export class WorkspaceUsersService {
     private readonly auditLogsService: WorkspaceAuditLogsService,
     private readonly booksCompanyProvisioningService: BooksCompanyProvisioningService,
     private readonly billingService: BillingService,
+    private readonly realtime: RealtimeService,
     @Optional() private readonly booksPrismaProvider?: BooksPrismaService,
   ) {}
 
@@ -236,6 +240,9 @@ export class WorkspaceUsersService {
     }
 
     const isPending = target.status === UserStatus.PENDING_VERIFICATION;
+    // A never-activated account accepts by activating, so only an active account gets an invitation to answer.
+    const isInvitation = Boolean(dto.requireAcceptance) && !isPending;
+    const memberAssignments = assignments.map((assignment) => ({ ...assignment, isInvitation }));
 
     await this.prisma.$transaction(async (tx) => {
       for (const paymentAttemptId of addOnPaymentAttemptIds) {
@@ -246,14 +253,14 @@ export class WorkspaceUsersService {
         actorUserId: user.id,
         manageableCompanyIds,
         targetUserId: target.id,
-        assignments,
+        assignments: memberAssignments,
       });
 
       await this.syncEmployeeParties(
         tx,
         target.id,
         { ...dto, email: target.email, name: target.name, contactNumber: target.contactNumber ?? undefined },
-        assignments,
+        memberAssignments,
         isPending,
       );
     });
@@ -263,12 +270,14 @@ export class WorkspaceUsersService {
       action: 'CREATE',
       actorUserId: user.id,
       assignments,
-      description: `Existing account ${target.email} was added.`,
+      description: `Existing account ${target.email} was ${isInvitation ? 'invited' : 'added'}.`,
       targetUserId: target.id,
     });
 
     if (isPending) {
       await this.sendUserInvitationEmail(actor, target, assignments);
+    } else if (isInvitation) {
+      await this.sendCompanyInvitation(actor, target, assignments);
     } else {
       await this.sendUserAddedEmail(actor, target, assignments);
     }
@@ -322,12 +331,11 @@ export class WorkspaceUsersService {
     }
 
     // Joining another company adds a seat, so it is blocked while the User add-on is inactive.
-    const currentCompanyIds = (
-      await this.prisma.membership.findMany({
-        where: { userId, status: { not: MembershipStatus.REMOVED } },
-        select: { companyId: true },
-      })
-    ).map(({ companyId }) => companyId);
+    const currentMemberships = await this.prisma.membership.findMany({
+      where: { userId, status: { not: MembershipStatus.REMOVED } },
+      select: { companyId: true, status: true },
+    });
+    const currentCompanyIds = currentMemberships.map(({ companyId }) => companyId);
 
     if (assignments.some(({ companyId }) => !currentCompanyIds.includes(companyId)) && !(await this.billingService.getUsageAddOnAvailability()).user) {
       throw new ForbiddenException({
@@ -336,6 +344,16 @@ export class WorkspaceUsersService {
         message: 'Additional users are not available for purchase right now.',
       });
     }
+
+    // Editing must not accept on the person's behalf: open invitations stay open, and until they join a company
+    // in this workspace, any company added here is an invitation too.
+    const workspaceMemberships = currentMemberships.filter(({ companyId }) => manageableCompanyIds.includes(companyId));
+    const hasOnlyInvitations = workspaceMemberships.length > 0 && workspaceMemberships.every(({ status }) => status === MembershipStatus.INVITED);
+    const memberAssignments = assignments.map((assignment) => {
+      const current = workspaceMemberships.find(({ companyId }) => companyId === assignment.companyId);
+      return { ...assignment, isInvitation: current ? current.status === MembershipStatus.INVITED : hasOnlyInvitations };
+    });
+    const newInvitations = memberAssignments.filter(({ companyId, isInvitation }) => isInvitation && !currentCompanyIds.includes(companyId));
 
     const updatedUser = await this.prisma.$transaction(async (tx) => {
       const workspaceUser = await tx.user.update({
@@ -358,11 +376,11 @@ export class WorkspaceUsersService {
         actorUserId: user.id,
         manageableCompanyIds,
         targetUserId: workspaceUser.id,
-        assignments,
+        assignments: memberAssignments,
       });
 
       const partyDto = isSharedAccount ? { ...dto, name: existingUser.name, contactNumber: existingUser.contactNumber ?? undefined } : dto;
-      await this.syncEmployeeParties(tx, workspaceUser.id, partyDto, assignments, workspaceUser.status === UserStatus.PENDING_VERIFICATION);
+      await this.syncEmployeeParties(tx, workspaceUser.id, partyDto, memberAssignments, workspaceUser.status === UserStatus.PENDING_VERIFICATION);
 
       return workspaceUser;
     });
@@ -379,6 +397,10 @@ export class WorkspaceUsersService {
     if (emailChanged && updatedUser.status === UserStatus.PENDING_VERIFICATION) {
       const actor = await this.getActor(user.id);
       await this.sendUserInvitationEmail(actor, updatedUser, assignments);
+    }
+
+    if (newInvitations.length > 0) {
+      await this.sendCompanyInvitation(await this.getActor(user.id), updatedUser, newInvitations);
     }
 
     return mapWorkspaceUserMemberships(memberships, sharedUserIds)[0];
@@ -404,6 +426,8 @@ export class WorkspaceUsersService {
             status: { not: MembershipStatus.REMOVED },
           },
           select: {
+            companyId: true,
+            status: true,
             company: {
               select: {
                 name: true,
@@ -418,20 +442,29 @@ export class WorkspaceUsersService {
       throw new NotFoundException('Workspace user not found.');
     }
 
-    if (targetUser.status !== UserStatus.PENDING_VERIFICATION) {
+    const isPending = targetUser.status === UserStatus.PENDING_VERIFICATION;
+    const invitations = targetUser.memberships.filter(({ status }) => status === MembershipStatus.INVITED);
+
+    if (!isPending && invitations.length === 0) {
       throw new BadRequestException('Invitation can only be resent to pending users.');
     }
 
     const actor = await this.getActor(user.id);
-    await this.sendUserInvitationEmail(
-      actor,
-      targetUser,
-      targetUser.memberships.map((membership) => membership.company.name),
-    );
+
+    if (isPending) {
+      await this.sendUserInvitationEmail(
+        actor,
+        targetUser,
+        targetUser.memberships.map((membership) => membership.company.name),
+      );
+    } else {
+      await this.sendCompanyInvitation(actor, targetUser, invitations);
+    }
+
     await this.recordUserAssignmentLogs({
       action: 'CREATE',
       actorUserId: user.id,
-      assignments: manageableCompanyIds.map((companyId) => ({
+      assignments: (isPending ? manageableCompanyIds : invitations.map(({ companyId }) => companyId)).map((companyId) => ({
         accessScope: AccessScopeLevel.COMPANY,
         companyId,
         unitIds: [],
@@ -464,6 +497,7 @@ export class WorkspaceUsersService {
           },
           select: {
             companyId: true,
+            status: true,
           },
         },
       },
@@ -473,11 +507,25 @@ export class WorkspaceUsersService {
       throw new NotFoundException('Workspace user not found.');
     }
 
+    const manageableCompanyIdSet = new Set(manageableCompanyIds);
+
     if (targetUser.status !== UserStatus.PENDING_VERIFICATION) {
-      throw new BadRequestException('Only pending invitations can be cancelled.');
+      // The account is in use elsewhere, so only this workspace's unanswered invitations are withdrawn.
+      const invitedCompanyIds = targetUser.memberships
+        .filter(({ companyId, status }) => status === MembershipStatus.INVITED && manageableCompanyIdSet.has(companyId))
+        .map(({ companyId }) => companyId);
+
+      if (invitedCompanyIds.length === 0) {
+        throw new BadRequestException('Only pending invitations can be cancelled.');
+      }
+
+      const description = `Invitation for ${targetUser.email} was cancelled.`;
+      await this.withdrawInvitations(targetUser.id, invitedCompanyIds);
+      await this.recordInvitationLog('DELETE', user.id, targetUser.id, invitedCompanyIds, description);
+
+      return { id: targetUser.id, message: description };
     }
 
-    const manageableCompanyIdSet = new Set(manageableCompanyIds);
     const hasBlockedMembership = targetUser.memberships.some((membership) => !manageableCompanyIdSet.has(membership.companyId));
 
     if (hasBlockedMembership) {
@@ -508,11 +556,101 @@ export class WorkspaceUsersService {
     };
   }
 
+  /** Invitations belong to the person, so these ignore the active company and only ever touch the caller's own rows. */
+  async findMyInvitations(user: AuthUser) {
+    const invitations = await this.prisma.membership.findMany({
+      where: { userId: user.id, status: MembershipStatus.INVITED },
+      select: {
+        companyId: true,
+        invitedAt: true,
+        createdAt: true,
+        company: { select: { name: true } },
+        invitedBy: { select: { name: true } },
+      },
+      orderBy: { invitedAt: 'desc' },
+    });
+
+    return invitations.map(({ company, companyId, createdAt, invitedAt, invitedBy }) => ({
+      companyId,
+      companyName: company.name,
+      invitedByName: invitedBy?.name ?? null,
+      invitedAt: invitedAt ?? createdAt,
+    }));
+  }
+
+  async acceptInvitation(user: AuthUser, companyId: number) {
+    const companyName = await this.getInvitationCompanyName(user.id, companyId);
+
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.membership.updateMany({
+        where: { userId: user.id, companyId, status: MembershipStatus.INVITED },
+        data: { status: MembershipStatus.ACTIVE, joinedAt: new Date() },
+      });
+      if (count === 0) throw new NotFoundException(InvitationUnavailableMessage);
+
+      const partyResult = await this.booksCompanyProvisioningService.activateWorkspaceUserParties(user.id, [companyId]);
+      if (!partyResult.success) throw partyResult.error;
+    });
+
+    await this.recordInvitationLog('UPDATE', user.id, user.id, [companyId], 'Company invitation was accepted.');
+    this.signalInvitationChange(user.id);
+
+    return { message: `You joined ${companyName}.` };
+  }
+
+  async declineInvitation(user: AuthUser, companyId: number) {
+    const companyName = await this.getInvitationCompanyName(user.id, companyId);
+
+    await this.withdrawInvitations(user.id, [companyId]);
+    await this.recordInvitationLog('DELETE', user.id, user.id, [companyId], 'Company invitation was declined.');
+
+    return { message: `You declined the invitation to ${companyName}.` };
+  }
+
+  private async getInvitationCompanyName(userId: number, companyId: number) {
+    const invitation = await this.prisma.membership.findFirst({
+      where: { userId, companyId, status: MembershipStatus.INVITED },
+      select: { company: { select: { name: true } } },
+    });
+
+    if (!invitation) throw new NotFoundException(InvitationUnavailableMessage);
+
+    return invitation.company.name;
+  }
+
+  private async withdrawInvitations(userId: number, companyIds: number[]) {
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.membership.deleteMany({
+        where: { userId, companyId: { in: companyIds }, status: MembershipStatus.INVITED },
+      });
+      // Rolls back when any of them was accepted meanwhile, so a joined person keeps their employee party.
+      if (count !== companyIds.length) throw new NotFoundException(InvitationUnavailableMessage);
+
+      const partyResult = await this.booksCompanyProvisioningService.deletePendingWorkspaceUserParties(userId, companyIds);
+      if (!partyResult.success) throw partyResult.error;
+    });
+    this.signalInvitationChange(userId);
+  }
+
+  private recordInvitationLog(action: string, actorUserId: number, targetUserId: number, companyIds: number[], description: string) {
+    return this.recordUserAssignmentLogs({
+      action,
+      actorUserId,
+      assignments: companyIds.map((companyId) => ({ accessScope: AccessScopeLevel.COMPANY, companyId, unitIds: [] })),
+      description,
+      targetUserId,
+    });
+  }
+
+  private signalInvitationChange(userId: number) {
+    this.realtime.emit(RealtimeRooms.user(userId), 'notifications.changed', { source: 'invitation' });
+  }
+
   private async syncEmployeeParties(
     tx: Prisma.TransactionClient,
     userId: number,
     dto: Pick<CreateWorkspaceUserDto, 'name' | 'email' | 'contactNumber' | 'partyAssignments'>,
-    assignments: { companyId: number; unitIds: number[] }[],
+    assignments: { companyId: number; unitIds: number[]; isInvitation?: boolean }[],
     pendingVerification = false,
   ) {
     const result = await this.booksCompanyProvisioningService.syncWorkspaceUserParties(tx, {
@@ -668,6 +806,7 @@ export class WorkspaceUsersService {
         accessScope: AccessScopeLevel;
         role?: MembershipRole;
         companyRoleId?: number | null;
+        isInvitation?: boolean;
       }[];
     },
   ) {
@@ -684,6 +823,7 @@ export class WorkspaceUsersService {
 
     for (const assignment of input.assignments) {
       const role = assignment.role ?? MembershipRole.USER;
+      const status = assignment.isInvitation ? MembershipStatus.INVITED : MembershipStatus.ACTIVE;
       const primaryCompanyRoleId = assignment.unitAssignments[0]?.companyRoleId ?? assignment.companyRoleId ?? null;
 
       await tx.membership.upsert({
@@ -696,7 +836,7 @@ export class WorkspaceUsersService {
         update: {
           role,
           companyRoleId: primaryCompanyRoleId,
-          status: MembershipStatus.ACTIVE,
+          status,
           accessScope: assignment.accessScope,
           invitedByUserId: input.actorUserId,
           invitedAt: new Date(),
@@ -706,7 +846,7 @@ export class WorkspaceUsersService {
           companyId: assignment.companyId,
           role,
           companyRoleId: primaryCompanyRoleId,
-          status: MembershipStatus.ACTIVE,
+          status,
           accessScope: assignment.accessScope,
           invitedByUserId: input.actorUserId,
           invitedAt: new Date(),
@@ -876,6 +1016,21 @@ export class WorkspaceUsersService {
 
     void this.authMailService.sendWorkspaceUserAddedToCompany(user.email, user.name, actor.name, companyNames, signInUrl).catch((error: unknown) => {
       this.logger.warn(`Unable to queue workspace added email for user ${user.id}: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    });
+  }
+
+  private async sendCompanyInvitation(
+    actor: { email: string; name: string },
+    user: { id: number; email: string; name: string },
+    assignments: { companyId: number }[],
+  ) {
+    this.signalInvitationChange(user.id);
+    const companyNames = await this.getCompanyNamesForAssignments(assignments);
+    // An account page opens for every signed-in user, even one with no active company, and carries the notification bell.
+    const reviewUrl = new URL('/account/profile', this.resolveFrontendUrl()).toString();
+
+    void this.authMailService.sendWorkspaceCompanyInvitation(user.email, user.name, actor.name, companyNames, reviewUrl).catch((error: unknown) => {
+      this.logger.warn(`Unable to queue company invitation email for user ${user.id}: ${error instanceof Error ? error.message : 'Unknown error'}`);
     });
   }
 

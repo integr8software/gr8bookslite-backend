@@ -488,6 +488,178 @@ describe('WorkspaceUsersService', () => {
     });
   });
 
+  describe('invitations that must be accepted', () => {
+    const invitedTarget = {
+      id: 60,
+      email: 'shared@example.com',
+      name: 'Shared Person',
+      contactNumber: null,
+      status: UserStatus.ACTIVE,
+      systemRole: SystemRole.STANDARD,
+    };
+
+    function arrange(target: Record<string, unknown> = invitedTarget) {
+      const ctx = createService();
+      ctx.prisma.company.findMany.mockResolvedValue([buildCompany({ subscriptions: [{ status: SubscriptionStatus.ACTIVE }] })]);
+      ctx.prisma.companyUnit.findMany.mockResolvedValue([
+        { id: 10, companyId: 20, type: CompanyUnitType.HEAD_OFFICE, name: 'Head Office' },
+        { id: 11, companyId: 20, type: CompanyUnitType.BRANCH, name: 'North Branch' },
+      ]);
+      ctx.prisma.user.findUnique.mockImplementation(async ({ where }: { where: { id?: number } }) =>
+        where.id === 7 ? { email: 'admin@example.com', name: 'Admin User' } : target,
+      );
+      ctx.prisma.membership.findMany.mockResolvedValue([]);
+      return ctx;
+    }
+
+    const inviteDto = (): AddExistingWorkspaceUserDto => ({
+      email: 'shared@example.com',
+      companyAssignments: buildCreateDto().companyAssignments,
+      requireAcceptance: true,
+    });
+
+    it('creates an invited membership, keeps the party pending, and notifies the person', async () => {
+      const ctx = arrange();
+
+      await ctx.service.addExisting(buildActor(), inviteDto());
+
+      expect(ctx.tx.membership.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({ status: MembershipStatus.INVITED }),
+          update: expect.objectContaining({ status: MembershipStatus.INVITED }),
+        }),
+      );
+      expect(ctx.tx.party.create).toHaveBeenCalledWith({ data: expect.objectContaining({ status: 'INACTIVE', pendingUserVerification: true }) });
+      expect(ctx.authMailService.sendWorkspaceCompanyInvitation).toHaveBeenCalledWith(
+        'shared@example.com',
+        'Shared Person',
+        'Admin User',
+        ['Acme'],
+        expect.stringContaining('/account/profile'),
+      );
+      expect(ctx.authMailService.sendWorkspaceUserAddedToCompany).not.toHaveBeenCalled();
+      expect(ctx.realtime.emit).toHaveBeenCalledWith('user:60', 'notifications.changed', { source: 'invitation' });
+    });
+
+    it('uses account activation as the acceptance for a never-activated account', async () => {
+      const ctx = arrange({ ...invitedTarget, status: UserStatus.PENDING_VERIFICATION });
+
+      await ctx.service.addExisting(buildActor(), inviteDto());
+
+      expect(ctx.tx.membership.upsert).toHaveBeenCalledWith(expect.objectContaining({ create: expect.objectContaining({ status: MembershipStatus.ACTIVE }) }));
+      expect(ctx.authMailService.sendWorkspaceUserInvitation).toHaveBeenCalled();
+      expect(ctx.authMailService.sendWorkspaceCompanyInvitation).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['keeps an unanswered invitation', [{ companyId: 20, status: MembershipStatus.INVITED }], MembershipStatus.INVITED],
+      ['invites to a company added before the person has joined any', [{ companyId: 21, status: MembershipStatus.INVITED }], MembershipStatus.INVITED],
+      ['adds directly once the person has joined', [{ companyId: 21, status: MembershipStatus.ACTIVE }], MembershipStatus.ACTIVE],
+      [
+        'ignores memberships of another workspace',
+        [
+          { companyId: 21, status: MembershipStatus.INVITED },
+          { companyId: 99, status: MembershipStatus.ACTIVE },
+        ],
+        MembershipStatus.INVITED,
+      ],
+    ])('on edit, %s', async (_name, current, expected) => {
+      const ctx = arrange();
+      ctx.prisma.company.findMany.mockResolvedValue([buildCompany(), { ...buildCompany(), id: 21 }]);
+      ctx.prisma.membership.findFirst.mockResolvedValue({ companyId: 20 });
+      ctx.prisma.membership.findMany.mockImplementation(async ({ select }: { select?: { status?: boolean } }) => (select?.status ? current : []));
+      ctx.tx.user.update.mockResolvedValue(invitedTarget);
+
+      await ctx.service.update(buildActor(), 60, { ...buildCreateDto(), email: invitedTarget.email });
+
+      expect(ctx.tx.membership.upsert).toHaveBeenCalledWith(expect.objectContaining({ update: expect.objectContaining({ status: expected }) }));
+    });
+
+    it('lists only the invitations of the signed-in user', async () => {
+      const ctx = createService();
+      const invitedAt = new Date('2026-12-21T00:00:00.000Z');
+      ctx.prisma.membership.findMany.mockResolvedValue([
+        { companyId: 20, invitedAt, createdAt: invitedAt, company: { name: 'Acme' }, invitedBy: { name: 'Ana' } },
+      ]);
+
+      await expect(ctx.service.findMyInvitations(buildInvitee())).resolves.toEqual([{ companyId: 20, companyName: 'Acme', invitedByName: 'Ana', invitedAt }]);
+      expect(ctx.prisma.membership.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 60, status: MembershipStatus.INVITED } }));
+    });
+
+    it('accepts: activates the membership and its party', async () => {
+      const ctx = createService();
+      ctx.prisma.membership.findFirst.mockResolvedValue({ company: { name: 'Acme' } });
+
+      await ctx.service.acceptInvitation(buildInvitee(), 20);
+
+      expect(ctx.tx.membership.updateMany).toHaveBeenCalledWith({
+        where: { userId: 60, companyId: 20, status: MembershipStatus.INVITED },
+        data: { status: MembershipStatus.ACTIVE, joinedAt: expect.any(Date) },
+      });
+      expect(ctx.provisioning.activateWorkspaceUserParties).toHaveBeenCalledWith(60, [20]);
+      expect(ctx.auditLogsService.record).toHaveBeenCalledWith(expect.objectContaining({ actorUserId: 60, companyId: 20 }));
+    });
+
+    it('declines: removes the membership and its pending party', async () => {
+      const ctx = createService();
+      ctx.prisma.membership.findFirst.mockResolvedValue({ company: { name: 'Acme' } });
+
+      await ctx.service.declineInvitation(buildInvitee(), 20);
+
+      expect(ctx.tx.membership.deleteMany).toHaveBeenCalledWith({ where: { userId: 60, companyId: { in: [20] }, status: MembershipStatus.INVITED } });
+      expect(ctx.provisioning.deletePendingWorkspaceUserParties).toHaveBeenCalledWith(60, [20]);
+    });
+
+    it.each(['acceptInvitation', 'declineInvitation'] as const)('%s rejects when there is no open invitation', async (method) => {
+      const ctx = createService();
+
+      await expect(ctx.service[method](buildInvitee(), 20)).rejects.toThrow(new NotFoundException('This invitation is no longer available.'));
+      expect(ctx.tx.membership.updateMany).not.toHaveBeenCalled();
+      expect(ctx.tx.membership.deleteMany).not.toHaveBeenCalled();
+      expect(ctx.provisioning.deletePendingWorkspaceUserParties).not.toHaveBeenCalled();
+    });
+
+    it('does not activate the party when the invitation was cancelled at the same moment', async () => {
+      const ctx = createService();
+      ctx.prisma.membership.findFirst.mockResolvedValue({ company: { name: 'Acme' } });
+      ctx.tx.membership.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(ctx.service.acceptInvitation(buildInvitee(), 20)).rejects.toThrow(NotFoundException);
+      expect(ctx.provisioning.activateWorkspaceUserParties).not.toHaveBeenCalled();
+    });
+
+    it('cancelling withdraws the invitation without deleting the active account', async () => {
+      const ctx = arrange({
+        ...invitedTarget,
+        memberships: [
+          { companyId: 20, status: MembershipStatus.INVITED },
+          { companyId: 99, status: MembershipStatus.ACTIVE },
+        ],
+      });
+
+      await ctx.service.cancelInvitation(buildActor(), 60);
+
+      expect(ctx.prisma.user.delete).not.toHaveBeenCalled();
+      expect(ctx.tx.membership.deleteMany).toHaveBeenCalledWith({ where: { userId: 60, companyId: { in: [20] }, status: MembershipStatus.INVITED } });
+      expect(ctx.provisioning.deletePendingWorkspaceUserParties).toHaveBeenCalledWith(60, [20]);
+    });
+
+    it('resends the company invitation to an active account', async () => {
+      const ctx = arrange({ ...invitedTarget, memberships: [{ companyId: 20, status: MembershipStatus.INVITED, company: { name: 'Acme' } }] });
+
+      await ctx.service.resendInvitation(buildActor(), 60);
+
+      expect(ctx.authMailService.sendWorkspaceCompanyInvitation).toHaveBeenCalled();
+      expect(ctx.authMailService.sendWorkspaceUserInvitation).not.toHaveBeenCalled();
+    });
+
+    it('refuses to resend to someone who already joined', async () => {
+      const ctx = arrange({ ...invitedTarget, memberships: [{ companyId: 20, status: MembershipStatus.ACTIVE, company: { name: 'Acme' } }] });
+
+      await expect(ctx.service.resendInvitation(buildActor(), 60)).rejects.toThrow('Invitation can only be resent to pending users.');
+    });
+  });
+
   it('links a selected unlinked party and adds the Employee type', async () => {
     const { service, tx } = createService();
     tx.party.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({
@@ -693,7 +865,8 @@ function createService() {
       update: jest.fn(),
     },
     membership: {
-      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       upsert: jest.fn(),
     },
     membershipUnitAccess: {
@@ -716,6 +889,7 @@ function createService() {
     },
     user: {
       findUnique: jest.fn(),
+      delete: jest.fn(),
     },
     companyRole: {
       findMany: jest.fn(async ({ where }: { where: { id: { in: number[] } } }) =>
@@ -737,18 +911,28 @@ function createService() {
   const authMailService = {
     sendWorkspaceUserInvitation: jest.fn().mockResolvedValue(undefined),
     sendWorkspaceUserAddedToCompany: jest.fn().mockResolvedValue(undefined),
+    sendWorkspaceCompanyInvitation: jest.fn().mockResolvedValue(undefined),
   };
+  const realtime = { emit: jest.fn() };
+  const provisioning = new BooksCompanyProvisioningService();
+  jest.spyOn(provisioning, 'activateWorkspaceUserParties').mockResolvedValue({ success: true });
+  jest.spyOn(provisioning, 'deletePendingWorkspaceUserParties').mockResolvedValue({ success: true });
   const service = new WorkspaceUsersService(
     prisma as never,
     configService as never,
     authService as never,
     authMailService as never,
     auditLogsService as never,
-    new BooksCompanyProvisioningService(),
+    provisioning,
     billingService as never,
+    realtime as never,
   );
 
-  return { auditLogsService, authMailService, billingService, prisma, service, tx };
+  return { auditLogsService, authMailService, billingService, prisma, provisioning, realtime, service, tx };
+}
+
+function buildInvitee() {
+  return { id: 60, role: AppRole.USER } as AuthUser;
 }
 
 function buildActor() {

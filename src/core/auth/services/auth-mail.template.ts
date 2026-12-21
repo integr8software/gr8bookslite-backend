@@ -170,6 +170,34 @@ export function buildWorkspaceUserInvitationMail({
   };
 }
 
+/** For an account that already exists: nothing to set up, only an invitation to accept or decline. */
+export function buildWorkspaceCompanyInvitationMail({
+  recipientName,
+  invitedByName,
+  companyNames,
+  reviewUrl,
+}: {
+  recipientName: string;
+  invitedByName: string;
+  companyNames: string[];
+  reviewUrl: string;
+}): MailContent {
+  const title = `${invitedByName} invited you to join ${getInvitationTarget(companyNames)}`;
+  const companyList = companyNames.length > 1 ? `: ${companyNames.join(', ')}` : '';
+  const intro = 'Sign in with your existing account, then open Notifications to accept or decline. You get access only after you accept.';
+
+  return {
+    subject: `${invitedByName} invited you to join a company in ${ProductName}`,
+    text: `Hi ${recipientName},\n\n${title}${companyList}\n\n${intro}\n\n${reviewUrl}`,
+    html: renderWorkspaceMessage({
+      title,
+      recipientName,
+      intro,
+      content: renderCompanyCard({ companyNames, actionLabel: 'Review invitation', actionUrl: reviewUrl }),
+    }),
+  };
+}
+
 export function buildWorkspaceUserActivatedMail({
   recipientName,
   activatedUserName,
