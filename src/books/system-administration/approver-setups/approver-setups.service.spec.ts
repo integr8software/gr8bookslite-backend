@@ -1,6 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
+import { PermissionService } from '../../../common/access/permissions/permission.service';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { ApproverSetupsService } from './approver-setups.service';
 import type { CreateApproverSetupDto } from './dto/create-approver-setup.dto';
@@ -50,11 +51,12 @@ describe('ApproverSetupsService', () => {
         const ids = args.where?.id?.in ?? [10, 20];
         return ids.map((id: number) => ({ id, name: id === 10 ? 'Approver One' : 'Approver Two', email: `${id}@example.com` }));
       }),
+      findManyMemberships: jest.fn(async (args: any) => (args.where?.userId?.in ?? [10, 20]).map((userId: number) => adminMembership(userId))),
       ...coreOverrides,
     };
     const legacyShapedMock = prisma as Record<string, unknown>;
     const client = (legacyShapedMock.persistence ?? legacyShapedMock) as Record<string, unknown>;
-    return new ApproverSetupsService({ persistence: client } as unknown as BooksPrismaService, core as any);
+    return new ApproverSetupsService({ persistence: client } as unknown as BooksPrismaService, core as any, new PermissionService());
   };
 
   describe('create', () => {
@@ -405,7 +407,7 @@ describe('ApproverSetupsService', () => {
       ]);
       expect(findManyUsers).toHaveBeenCalledWith({
         where: {
-          memberships: { some: { companyId: 7 } },
+          id: { in: [10, 20] },
           OR: [{ name: { contains: 'approver', mode: 'insensitive' } }, { email: { contains: 'approver', mode: 'insensitive' } }],
         },
         select: { id: true, name: true, email: true },
@@ -415,6 +417,58 @@ describe('ApproverSetupsService', () => {
       });
     });
   });
+
+  describe('Approval Management access', () => {
+    const amPermission = (actions: Partial<Record<'canView' | 'canCreate', boolean | null>>) => ({
+      canView: false,
+      canCreate: false,
+      canUpdate: false,
+      canCancel: false,
+      canUncancel: false,
+      canExport: false,
+      ...actions,
+      permission: { code: 'AM' },
+    });
+    const memberships = [
+      adminMembership(10),
+      userMembership(20, { companyRole: { permissions: [amPermission({ canView: true })] } }),
+      userMembership(30, { unitAccess: [{ companyRole: { permissions: [amPermission({ canCreate: true })] } }] }),
+      userMembership(40),
+      userMembership(50, {
+        companyRole: { permissions: [amPermission({ canView: true })] },
+        permissionOverrides: [{ ...amPermission({}), canView: false, canCreate: null, canUpdate: null, canCancel: null, canUncancel: null, canExport: null }],
+      }),
+    ];
+
+    it('lists only active members who can open Approval Management', async () => {
+      const findManyMemberships = jest.fn().mockResolvedValue(memberships);
+      const findManyUsers = jest.fn().mockResolvedValue([]);
+      const service = makeService({}, { findManyMemberships, findManyUsers });
+
+      await service.findCompanyUsers(user, { page: 1, limit: 100 });
+
+      expect(findManyMemberships).toHaveBeenCalledWith(expect.objectContaining({ where: { companyId: 7, status: 'ACTIVE' } }));
+      expect(findManyUsers).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: [10, 20, 30] } } }));
+    });
+
+    it('rejects saving an approver without Approval Management access', async () => {
+      const findManyMemberships = jest.fn(async (args: any) => memberships.filter((membership) => args.where.userId.in.includes(membership.userId)));
+      const prisma = { approverSetup: { findFirst: jest.fn().mockResolvedValue(null) } };
+      const service = makeService(prisma, { findManyMemberships });
+
+      await expect(service.create(user, { ...createValidDto(), approverUserIds: [10, 40, 50] })).rejects.toThrow(
+        'Approver user ids have no access to Approval Management: 40, 50',
+      );
+    });
+  });
 });
+
+function adminMembership(userId: number) {
+  return { userId, role: 'ADMIN', companyRole: null, unitAccess: [], permissionOverrides: [] };
+}
+
+function userMembership(userId: number, overrides: Record<string, unknown> = {}) {
+  return { userId, role: 'USER', companyRole: null, unitAccess: [], permissionOverrides: [], ...overrides };
+}
 
 const ApproverSetupModuleTypeWhere = [{ type: { array_contains: ['transaction'] } }, { type: { array_contains: ['Transaction'] } }];
