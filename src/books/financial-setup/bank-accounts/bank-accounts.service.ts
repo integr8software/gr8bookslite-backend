@@ -403,7 +403,10 @@ export async function assertBankCheckNumbersAvailable(
   });
   if (!bank) throw new BadRequestException('Selected bank account was not found.');
 
-  const exclude = (document: BankCheckDocument) => (document === input.document && input.documentId ? { id: { not: input.documentId } } : {});
+  const exclude = (document: BankCheckDocument) => ({
+    status: { not: 'CANCELLED' as const },
+    ...(document === input.document && input.documentId ? { id: { not: input.documentId } } : {}),
+  });
   const isIssuedCheck = input.document === 'CV' || input.document === 'DV';
   const receiptSelect = { transactionNo: true, details: { select: { checkNo: true } } } as const;
   const [collection, acknowledgement, official, provisional, cashVouchers, disbursementVouchers] = await Promise.all([
@@ -505,7 +508,7 @@ export async function findUsedBankCheckNumbers(db: Prisma.TransactionClient, inp
   };
 
   if (input.side === 'RECEIVED') {
-    const where = { companyId: input.companyId, fromBankId: { not: null } };
+    const where = { companyId: input.companyId, fromBankId: { not: null }, status: { not: 'CANCELLED' as const } };
     const select = { fromBankId: true, details: { select: { checkNo: true } } } as const;
     const receipts = await Promise.all([
       db.collectionReceipt.findMany({ where, select }),
@@ -527,6 +530,7 @@ export async function findUsedBankCheckNumbers(db: Prisma.TransactionClient, inp
       db.disbursementVoucher.findMany({
         where: {
           companyId: input.companyId,
+          status: { not: 'CANCELLED' },
           OR: banks.map((bank) => ({ paymentDetails: { path: ['bankAccountCode'], equals: bank.coa.accountCode } })),
         },
         select: { paymentDetails: true, details: { select: { checkNo: true } } },

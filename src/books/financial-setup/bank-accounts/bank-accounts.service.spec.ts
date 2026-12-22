@@ -79,6 +79,14 @@ describe('bank check number availability', () => {
     };
   }
 
+  it('ignores cancelled records but still counts drafts when checking a check number', async () => {
+    const tx = createTransaction();
+    await assertBankCheckNumbersAvailable(tx as never, { companyId: 11, bankId: 5n, checkNumbers: ['000001'], document: 'OR', documentId: 9n });
+    expect(tx.officialReceipt.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ status: { not: 'CANCELLED' }, id: { not: 9n } }) }),
+    );
+    expect(tx.collectionReceipt.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ status: { not: 'CANCELLED' } }) }));
+  });
   it('rejects a number already used by a different receipt for the same bank', async () => {
     const tx = createTransaction();
     tx.officialReceipt.findMany.mockResolvedValue([{ transactionNo: 'OR-100', details: [{ checkNo: '000123' }] }]);
@@ -350,6 +358,19 @@ describe('used bank check numbers', () => {
       expect.objectContaining({ where: expect.not.objectContaining({ branchUnitId: expect.anything() }) }),
     );
     expect(db.officialReceipt.findMany).not.toHaveBeenCalled();
+  });
+
+  it('skips cancelled vouchers and receipts, so cancel frees the check number', async () => {
+    const issued = createDb();
+    await findUsedBankCheckNumbers(issued as never, { companyId: 11, side: 'ISSUED' });
+    for (const model of [issued.disbursementVoucher]) {
+      expect(model.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ status: { not: 'CANCELLED' } }) }));
+    }
+    const received = createDb();
+    await findUsedBankCheckNumbers(received as never, { companyId: 11, side: 'RECEIVED' });
+    for (const model of [received.collectionReceipt, received.acknowledgementReceipt, received.officialReceipt, received.provisionalReceipt]) {
+      expect(model.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ status: { not: 'CANCELLED' } }) }));
+    }
   });
 
   it('collects received checks from all four receipt types, per deposit bank', async () => {

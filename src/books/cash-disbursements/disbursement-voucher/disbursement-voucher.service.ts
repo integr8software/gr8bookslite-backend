@@ -844,6 +844,13 @@ export class DisbursementVoucherService {
       // Leaving Disapproved/Cancelled makes the voucher reserve its RFP lines again: re-check them under the lock.
       const reserving: readonly DisbursementVoucherStatus[] = RfpReservingDisbursementVoucherStatuses;
       if (!reserving.includes(current.status) && reserving.includes(targetStatus)) {
+        await assertVoucherBankCheckNumbersAvailable(tx, {
+          companyId,
+          paymentDetails: current.paymentDetails,
+          details: current.details,
+          document: 'DV',
+          documentId: voucherId,
+        });
         await this.requestForPaymentCopySourceService.validateCopiedDetails(tx, {
           companyId,
           voucherType: 'DV',
