@@ -74,11 +74,18 @@ describe('bank check number availability', () => {
       acknowledgementReceipt: { findMany: jest.fn().mockResolvedValue([]) },
       officialReceipt: { findMany: jest.fn().mockResolvedValue([]) },
       provisionalReceipt: { findMany: jest.fn().mockResolvedValue([]) },
-      cashVoucher: { findMany: jest.fn().mockResolvedValue([]) },
       disbursementVoucher: { findMany: jest.fn().mockResolvedValue([]) },
     };
   }
 
+  it('ignores cancelled records but still counts drafts when checking a check number', async () => {
+    const tx = createTransaction();
+    await assertBankCheckNumbersAvailable(tx as never, { companyId: 11, bankId: 5n, checkNumbers: ['000001'], document: 'OR', documentId: 9n });
+    expect(tx.officialReceipt.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ status: { not: 'CANCELLED' }, id: { not: 9n } }) }),
+    );
+    expect(tx.collectionReceipt.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ status: { not: 'CANCELLED' } }) }));
+  });
   it('rejects a number already used by a different receipt for the same bank', async () => {
     const tx = createTransaction();
     tx.officialReceipt.findMany.mockResolvedValue([{ transactionNo: 'OR-100', details: [{ checkNo: '000123' }] }]);
@@ -104,7 +111,7 @@ describe('bank check number availability', () => {
         companyId: 11,
         bankId: 5n,
         checkNumbers: ['124'],
-        document: 'CV',
+        document: 'DV',
       }),
     ).rejects.toThrow('DV DV-200');
     await assertBankCheckNumbersAvailable(tx as never, {
@@ -124,7 +131,6 @@ describe('bank check number availability', () => {
   it('does not compare a received check with checks issued from the deposit bank', async () => {
     const tx = createTransaction();
     tx.disbursementVoucher.findMany.mockResolvedValue([{ transactionNo: 'DV000001', paymentDetails: { checkNo: '000001' }, details: [] }]);
-    tx.cashVoucher.findMany.mockResolvedValue([{ transactionNo: 'CV000001', details: [{ checkNo: '000001' }] }]);
     await expect(
       assertBankCheckNumbersAvailable(tx as never, { companyId: 11, bankId: 5n, checkNumbers: ['000001'], document: 'AR' }),
     ).resolves.toBeUndefined();
@@ -327,14 +333,12 @@ describe('used bank check numbers', () => {
       acknowledgementReceipt: { findMany: jest.fn().mockResolvedValue([]) },
       officialReceipt: { findMany: jest.fn().mockResolvedValue([]) },
       provisionalReceipt: { findMany: jest.fn().mockResolvedValue([]) },
-      cashVoucher: { findMany: jest.fn().mockResolvedValue([]) },
       disbursementVoucher: { findMany: jest.fn().mockResolvedValue([]) },
     };
   }
 
-  it('collects issued checks from Cash and Disbursement Vouchers of every branch, per bank', async () => {
+  it('collects issued checks from Disbursement Vouchers of every branch, per bank', async () => {
     const db = createDb();
-    db.cashVoucher.findMany.mockResolvedValue([{ creditAccountId: 10n, details: [{ checkNo: '000101' }] }]);
     db.disbursementVoucher.findMany.mockResolvedValue([
       { paymentDetails: { bankAccountCode: '1010000001', checkNo: '000102' }, details: [{ checkNo: '000103' }] },
       { paymentDetails: { bankAccountCode: '1010000002', checkNo: '000500' }, details: [] },
@@ -343,13 +347,26 @@ describe('used bank check numbers', () => {
     const result = await findUsedBankCheckNumbers(db as never, { companyId: 11, side: 'ISSUED' });
 
     expect(result).toEqual([
-      { bankId: '5', accountCode: '1010000001', checkNumbers: ['101', '102', '103'] },
+      { bankId: '5', accountCode: '1010000001', checkNumbers: ['102', '103'] },
       { bankId: '6', accountCode: '1010000002', checkNumbers: ['500'] },
     ]);
     expect(db.disbursementVoucher.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: expect.not.objectContaining({ branchUnitId: expect.anything() }) }),
     );
     expect(db.officialReceipt.findMany).not.toHaveBeenCalled();
+  });
+
+  it('skips cancelled vouchers and receipts, so cancel frees the check number', async () => {
+    const issued = createDb();
+    await findUsedBankCheckNumbers(issued as never, { companyId: 11, side: 'ISSUED' });
+    expect(issued.disbursementVoucher.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ status: { not: 'CANCELLED' } }) }),
+    );
+    const received = createDb();
+    await findUsedBankCheckNumbers(received as never, { companyId: 11, side: 'RECEIVED' });
+    for (const model of [received.collectionReceipt, received.acknowledgementReceipt, received.officialReceipt, received.provisionalReceipt]) {
+      expect(model.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ status: { not: 'CANCELLED' } }) }));
+    }
   });
 
   it('collects received checks from all four receipt types, per deposit bank', async () => {
