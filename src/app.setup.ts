@@ -37,6 +37,10 @@ export function configureRequestBodyParsers(app: INestApplication) {
   };
   app.use('/api/v1/purchasing/purchase-request', express.json({ limit: '15mb', verify: captureRawBody }));
   app.use('/api/v1/cash-receipts/bank-deposit', express.json({ limit: '8mb', verify: captureRawBody }));
+  // These forms send attachments (up to 10 MB of files) as base64 in the save request.
+  for (const path of ['inventory/delivery-receipt', 'sales/billing-invoice', 'general-journal/journal-voucher']) {
+    app.use(`/api/v1/${path}`, express.json({ limit: '15mb', verify: captureRawBody }));
+  }
   // A whole chart (up to 2000 rows) is sent in one request to preview or save it; the 100kb default fits about 300.
   app.use('/api/v1/accounting-setup', express.json({ limit: '5mb', verify: captureRawBody }));
   app.use(express.json({ verify: captureRawBody }));

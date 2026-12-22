@@ -63,6 +63,13 @@ describe('ImportHistoryService', () => {
     await expect(service.findAll({ ...user, permissions: [] } as never, 'bank-masterfile')).rejects.toBeInstanceOf(ForbiddenException);
   });
 
+  it('accepts credit and debit type history under the CDM permission', async () => {
+    const core = { assertCompanyAccess: jest.fn(), findManyAuditLogs: jest.fn().mockResolvedValue([]) };
+    const service = new ImportHistoryService(core as never);
+    await expect(service.findAll({ ...user, permissions: ['CDM:view'] } as never, 'credit-debit-type')).resolves.toMatchObject({ uploads: [] });
+    await expect(service.findAll(user as never, 'credit-debit-type')).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
   it('allows an editor to record rows added to an existing material request draft', async () => {
     const core = {
       assertCompanyAccess: jest.fn(),

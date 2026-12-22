@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Prisma } from '#gr8neo/prisma/books';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
+import { withoutAttachmentFileData } from '../../../common/utils/attachment.util';
 import { writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { getActiveCompanyId } from '../../../common/utils/module-access.util';
@@ -43,7 +44,7 @@ export class DeliveryReceiptService {
       where: { companyId, deletedAt: null },
       orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
     });
-    return { receipts: receipts.map((receipt) => this.map(receipt)) };
+    return { receipts: receipts.map((receipt) => this.map({ ...receipt, formValues: withoutFileData(receipt.formValues) })) };
   }
 
   async findOne(user: AuthUser, id: string) {
@@ -599,6 +600,17 @@ export class DeliveryReceiptService {
       branchUnitId: receipt.branchUnitId,
     };
   }
+}
+
+/** Lists keep attachment names and sizes only; the files themselves load with the single record. */
+function withoutFileData(formValues: Prisma.JsonValue): Prisma.JsonValue {
+  if (typeof formValues !== 'object' || formValues === null || Array.isArray(formValues)) return formValues;
+  const result = { ...formValues };
+  for (const field of ['attachments', 'proofOfDelivery']) {
+    const files = result[field];
+    if (files !== undefined) result[field] = withoutAttachmentFileData(files);
+  }
+  return result;
 }
 
 function isReversed(receipt: { status: string; formValues: Prisma.JsonValue }) {

@@ -4,7 +4,7 @@ The Books import-history API records a company-scoped audit event after an uploa
 
 `src/books/import-history/import-history.constants.ts` is the allowlist of supported module keys, labels, and permission codes. Reading requires the module's view permission; recording requires create permission. Events are held in core `audit_logs` with `entityType = ModuleImport` and `entityId = moduleKey`.
 
-The source records are saved by their existing module APIs. The frontend reports rows acknowledged by those APIs; the generic audit endpoint does not independently verify each row in its module table. Material Request's item uploader adds rows to the current draft, so its history describes a draft import rather than a posted request. Responsibility Center keeps its existing module-specific upload history endpoint, which verifies created center IDs.
+The source records are saved by their existing module APIs. The frontend reports rows acknowledged by those APIs; the generic audit endpoint does not independently verify each row in its module table. Credit and Debit Types (`credit-debit-type`, permission `CDM`) creates memo types through the existing create API; its list response reports `canImport` from create permission. Project Templates (`project-template`, permission `PJM`) creates reusable project defaults, separate from the `project-maintenance` history of imported projects. Material Request's item uploader adds rows to the current draft, so its history describes a draft import rather than a posted request. Responsibility Center keeps its existing module-specific upload history endpoint, which verifies created center IDs.
 
 ## Master data header suggestions
 

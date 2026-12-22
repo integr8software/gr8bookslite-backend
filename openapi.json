@@ -8995,6 +8995,148 @@
         ]
       }
     },
+    "/api/v1/financial-setup/project-templates": {
+      "get": {
+        "operationId": "ProjectTemplatesController_findAll_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectTemplateListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get all project templates of the active company",
+        "tags": [
+          "Project Templates"
+        ]
+      },
+      "post": {
+        "operationId": "ProjectTemplatesController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProjectTemplateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveProjectTemplateResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a project template",
+        "tags": [
+          "Project Templates"
+        ]
+      }
+    },
+    "/api/v1/financial-setup/project-templates/{id}": {
+      "patch": {
+        "operationId": "ProjectTemplatesController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProjectTemplateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveProjectTemplateResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a project template",
+        "tags": [
+          "Project Templates"
+        ]
+      },
+      "delete": {
+        "operationId": "ProjectTemplatesController_remove_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteProjectTemplateResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Permanently delete a project template",
+        "tags": [
+          "Project Templates"
+        ]
+      }
+    },
     "/api/v1/item-management/item-variations": {
       "get": {
         "operationId": "ItemVariationsController_findAll_v1",
@@ -48518,6 +48660,193 @@
             "type": "string"
           }
         }
+      },
+      "ProjectTemplateResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "templateName": {
+            "type": "string"
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "projectBudget": {
+            "type": "number",
+            "nullable": true,
+            "example": 100000
+          },
+          "address": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "templateName",
+          "projectName",
+          "projectBudget",
+          "address",
+          "description",
+          "status",
+          "createdBy",
+          "createdAt",
+          "updatedBy",
+          "updatedAt"
+        ]
+      },
+      "ProjectTemplateListResponseDto": {
+        "type": "object",
+        "properties": {
+          "templates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectTemplateResponseDto"
+            }
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/ProjectMaintenancePermissionsResponseDto"
+          }
+        },
+        "required": [
+          "templates",
+          "permissions"
+        ]
+      },
+      "CreateProjectTemplateDto": {
+        "type": "object",
+        "properties": {
+          "templateName": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "projectName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 150
+          },
+          "projectBudget": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 999999999999.99,
+            "example": 100000,
+            "description": "Null or omitted leaves the project budget blank."
+          },
+          "address": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "templateName"
+        ]
+      },
+      "SaveProjectTemplateResponseDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "template": {
+            "$ref": "#/components/schemas/ProjectTemplateResponseDto"
+          }
+        },
+        "required": [
+          "message",
+          "template"
+        ]
+      },
+      "UpdateProjectTemplateDto": {
+        "type": "object",
+        "properties": {
+          "templateName": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "projectName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 150
+          },
+          "projectBudget": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 999999999999.99,
+            "example": 100000,
+            "description": "Null or omitted leaves the project budget blank."
+          },
+          "address": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "type": "string"
+          }
+        }
+      },
+      "DeleteProjectTemplateResponseDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ]
       },
       "ItemVariationValueResponseDto": {
         "type": "object",

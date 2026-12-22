@@ -7,11 +7,13 @@ import { ProjectMaintenanceLookupService } from './lookups/project-maintenance-l
 import { ProjectMaintenanceController } from './project-maintenance.controller';
 import { ProjectMaintenanceService } from './project-maintenance.service';
 import { ProjectImportAnalysisService } from './project-import-analysis.service';
+import { ProjectTemplatesController } from './templates/project-templates.controller';
+import { ProjectTemplatesService } from './templates/project-templates.service';
 
 @Module({
   imports: [PrismaModule, AccessControlModule, AuthModule, ConfigModule],
-  controllers: [ProjectMaintenanceController],
-  providers: [ProjectMaintenanceService, ProjectMaintenanceLookupService, ProjectImportAnalysisService],
+  controllers: [ProjectMaintenanceController, ProjectTemplatesController],
+  providers: [ProjectMaintenanceService, ProjectMaintenanceLookupService, ProjectImportAnalysisService, ProjectTemplatesService],
   exports: [ProjectMaintenanceService, ProjectMaintenanceLookupService],
 })
 export class ProjectMaintenanceModule {}
