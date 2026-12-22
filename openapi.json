@@ -36022,6 +36022,9 @@
           },
           "rememberMe": {
             "type": "boolean"
+          },
+          "forceLogin": {
+            "type": "boolean"
           }
         },
         "required": [
