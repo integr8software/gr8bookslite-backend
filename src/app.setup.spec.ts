@@ -4,7 +4,7 @@ import { Readable } from 'node:stream';
 import { configureRequestBodyParsers, shouldServeLocalStorage, shouldServeVpsStaticStorage } from './app.setup';
 
 describe('request body limits', () => {
-  it('accepts Bank Deposit attachment JSON above the general request limit', async () => {
+  it('accepts attachment JSON above the general request limit only on listed routes', async () => {
     const registered: Array<{ path: string | null; parser: RequestHandler }> = [];
     const app = {
       use: (pathOrParser: string | RequestHandler, parser?: RequestHandler) => {
@@ -31,6 +31,12 @@ describe('request body limits', () => {
     }
 
     await expect(parse('/api/v1/cash-receipts/bank-deposit', 6_800_000)).resolves.toMatchObject({ attachments: [{ dataUrl: expect.any(String) }] });
+    // 10 MB of files, base64-encoded.
+    const filesSize = Math.ceil((10 * 1024 * 1024 * 4) / 3);
+    for (const path of ['inventory/delivery-receipt', 'sales/billing-invoice', 'general-journal/journal-voucher']) {
+      await expect(parse(`/api/v1/${path}`, filesSize)).resolves.toMatchObject({ attachments: [{ dataUrl: expect.any(String) }] });
+      await expect(parse(`/api/v1/${path}/31`, filesSize)).resolves.toBeDefined();
+    }
     await expect(parse('/api/v1/other', 150_000)).rejects.toMatchObject({ status: 413 });
   });
 });
