@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { FundClassification, FundOpeningItemSource, FundOpeningStatus, FundStatus } from '#gr8neo/prisma/books';
 import { resolveTransactionNumberForCompanyBranch } from '../../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { FundOpeningService } from './fund-opening.service';
@@ -131,7 +132,7 @@ function setup(options: Options = {}) {
   const prisma = { persistence: { ...tx, $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)) } };
   const core = { assertCompanyAccess: jest.fn(), numberingReferences: jest.fn(), createAuditLog: jest.fn() };
   const fundBalance = { lockFund: jest.fn() };
-  const fundLifecycle = { syncFund: jest.fn() };
+  const fundLifecycle = { syncFund: jest.fn(), assertWithinAuthorizedLimit: jest.fn() };
   const service = new FundOpeningService(prisma as never, core as never, fundBalance as never, fundLifecycle as never);
   return { service, tx, fundBalance, fundLifecycle, getOpening: () => opening };
 }
@@ -181,6 +182,13 @@ describe('FundOpeningService (Existing Fund opening, decision 2026-12-01)', () =
     const { service, fundLifecycle } = setup();
     await expect(service.save(user, '1', { ...draft([external()], 7900), submit: true })).rejects.toThrow('must equal the authorized allocation 10000.00');
     expect(fundLifecycle.syncFund).not.toHaveBeenCalled();
+  });
+
+  it('checks the allocation against the Authorized Fund Amount on submit', async () => {
+    const { service, fundLifecycle } = setup();
+    fundLifecycle.assertWithinAuthorizedLimit.mockRejectedValue(new BadRequestException('above its Authorized Fund Amount'));
+    await expect(service.save(user, '1', { ...draft([external()]), submit: true })).rejects.toThrow('above its Authorized Fund Amount');
+    expect(fundLifecycle.assertWithinAuthorizedLimit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ id: 1n }), 10000);
   });
 
   it('waits For Approval when an approval rule applies: no fund effect until approved', async () => {

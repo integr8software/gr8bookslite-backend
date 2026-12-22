@@ -11725,6 +11725,15 @@
             "schema": {
               "type": "number"
             }
+          },
+          {
+            "name": "forFunding",
+            "required": false,
+            "in": "query",
+            "description": "Only funds that can still receive cash: approved Authorized Fund Amount with a remaining balance",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -12059,6 +12068,60 @@
         ]
       }
     },
+    "/api/v1/financial-setup/funds/{id}/limit/status": {
+      "patch": {
+        "operationId": "FundsController_updateLimitStatus_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFundLimitStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Recall the Authorized Fund Amount change awaiting approval (approval is done in Approval Management)",
+        "tags": [
+          "Funds"
+        ]
+      }
+    },
     "/api/v1/financial-setup/funds/{id}": {
       "get": {
         "operationId": "FundsController_findOne_v1",
@@ -12309,52 +12372,6 @@
           }
         ],
         "summary": "Close a fund being closed once its final count is settled and its cash returned",
-        "tags": [
-          "Funds"
-        ]
-      }
-    },
-    "/api/v1/financial-setup/funds/{id}/responsibility-center": {
-      "patch": {
-        "operationId": "FundsController_reassignResponsibilityCenter_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/FundResponsibilityCenterReassignDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SaveFundsResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Reassign the fund to another responsibility center (audited; history keeps its snapshots)",
         "tags": [
           "Funds"
         ]
@@ -53341,6 +53358,36 @@
           "writeOffs"
         ]
       },
+      "FundLimitRequestResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "transactionNo": {
+            "type": "string"
+          },
+          "requestedAmount": {
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "FOR_APPROVAL",
+              "APPROVED",
+              "DISAPPROVED",
+              "RETURNED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "transactionNo",
+          "requestedAmount",
+          "status"
+        ]
+      },
       "FundsResponseDto": {
         "type": "object",
         "properties": {
@@ -53439,6 +53486,10 @@
               }
             ]
           },
+          "remainingFundingAmount": {
+            "type": "number",
+            "description": "forFunding options only: Authorized Fund Amount less cash given or being paid"
+          },
           "remarks": {
             "type": "string"
           },
@@ -53465,6 +53516,21 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/FundClosureLinksResponseDto"
+              }
+            ]
+          },
+          "authorizedLimitAmount": {
+            "type": "number",
+            "nullable": true,
+            "description": "Approved Authorized Fund Amount (most cash the fund may hold); null until approved"
+          },
+          "pendingLimitRequest": {
+            "nullable": true,
+            "description": "Authorized Fund Amount change awaiting approval",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundLimitRequestResponseDto"
               }
             ]
           },
@@ -53536,6 +53602,8 @@
           "activatedAt",
           "closedAt",
           "closureInitiatedAt",
+          "authorizedLimitAmount",
+          "pendingLimitRequest",
           "authorizedAmount",
           "expectedCashAmount",
           "reservedAmount",
@@ -53617,6 +53685,14 @@
           },
           "canExport": {
             "type": "boolean"
+          },
+          "canCreateCv": {
+            "type": "boolean",
+            "description": "Can add a Cash Voucher (Give Funds)"
+          },
+          "canCreateDv": {
+            "type": "boolean",
+            "description": "Can add a Disbursement Voucher (Give Funds)"
           }
         },
         "required": [
@@ -53749,6 +53825,10 @@
                 "$ref": "#/components/schemas/FundsCodeNameResponseDto"
               }
             ]
+          },
+          "remainingFundingAmount": {
+            "type": "number",
+            "description": "forFunding options only: Authorized Fund Amount less cash given or being paid"
           }
         },
         "required": [
@@ -53822,11 +53902,33 @@
                 "$ref": "#/components/schemas/FundDefaultAccountResponseDto"
               }
             ]
+          },
+          "cashOver": {
+            "nullable": true,
+            "description": "Default Accounts role CD:CASH_OVER",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundDefaultAccountResponseDto"
+              }
+            ]
+          },
+          "cashShort": {
+            "nullable": true,
+            "description": "Default Accounts role CD:CASH_SHORT",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundDefaultAccountResponseDto"
+              }
+            ]
           }
         },
         "required": [
           "PETTY_CASH",
-          "REVOLVING_FUND"
+          "REVOLVING_FUND",
+          "cashOver",
+          "cashShort"
         ]
       },
       "FundBalanceResponseDto": {
@@ -54527,6 +54629,24 @@
           "action"
         ]
       },
+      "UpdateFundLimitStatusDto": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "RECALL"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
       "FundsContainerResponseDto": {
         "type": "object",
         "properties": {
@@ -54588,18 +54708,24 @@
           "cashOverAccountId": {
             "type": "string",
             "nullable": true,
-            "description": "Revenue posting account credited when a count sheet overage is recognized; empty clears it"
+            "description": "Any active posting account, credited when a count sheet overage is recognized; empty clears it"
           },
           "cashShortAccountId": {
             "type": "string",
             "nullable": true,
-            "description": "Expense posting account used for shortage write-offs; empty clears it"
+            "description": "Any active posting account, used for shortage write-offs; empty clears it"
           },
           "cashOverShortAccountId": {
             "type": "string",
             "nullable": true,
             "deprecated": true,
             "description": "Legacy alias for cashOverAccountId"
+          },
+          "authorizedLimitAmount": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Authorized Fund Amount: the most cash the fund may hold. A change is approved under the Funds rules (at once when no rule applies or the user is an approver).",
+            "example": 10000
           },
           "remarks": {
             "type": "string",
@@ -54678,12 +54804,12 @@
           "cashOverAccountId": {
             "type": "string",
             "nullable": true,
-            "description": "Revenue posting account credited when a count sheet overage is recognized; empty clears it"
+            "description": "Any active posting account, credited when a count sheet overage is recognized; empty clears it"
           },
           "cashShortAccountId": {
             "type": "string",
             "nullable": true,
-            "description": "Expense posting account used for shortage write-offs; empty clears it"
+            "description": "Any active posting account, used for shortage write-offs; empty clears it"
           },
           "cashOverShortAccountId": {
             "type": "string",
@@ -54691,12 +54817,23 @@
             "deprecated": true,
             "description": "Legacy alias for cashOverAccountId"
           },
+          "authorizedLimitAmount": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Authorized Fund Amount: the most cash the fund may hold. A change is approved under the Funds rules (at once when no rule applies or the user is an approver).",
+            "example": 10000
+          },
           "remarks": {
             "type": "string",
             "maxLength": 500
           },
           "branchUnitId": {
             "type": "number"
+          },
+          "responsibilityCenterReason": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Required when the Responsibility Center of a funded fund changes; kept in the audit trail"
           }
         }
       },
@@ -54746,23 +54883,6 @@
             "maxLength": 500
           }
         }
-      },
-      "FundResponsibilityCenterReassignDto": {
-        "type": "object",
-        "properties": {
-          "responsibilityCenterId": {
-            "type": "string",
-            "example": "4"
-          },
-          "reason": {
-            "type": "string",
-            "maxLength": 500
-          }
-        },
-        "required": [
-          "responsibilityCenterId",
-          "reason"
-        ]
       },
       "GeneratedDisbursementTypeResponseDto": {
         "type": "object",

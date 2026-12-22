@@ -57,7 +57,7 @@ There is no delete endpoint.
 | `FOR_CLOSURE` to `ACTIVE` | Cancels closure (`Fund closure cancelled successfully.`). Rejected while a live closure return exists. |
 | `FOR_CLOSURE` to `CLOSED` | `POST /:id/close` only. |
 
-Any other transition returns `A <status> fund cannot be set to <status>.` Once a fund leaves `PENDING`, changes to custodian, responsibility center, currency or branch are rejected. Fund Type never changes, because the fund code follows it. A `CLOSED` fund cannot be edited or reassigned. Create, update (with old and new values), suspend, reactivate, closure, turnover and reassignment are written to the audit log (entity `Fund`).
+Any other transition returns `A <status> fund cannot be set to <status>.` Once a fund leaves `PENDING`, changes to custodian, currency, branch or fund account are rejected. The responsibility center can still change through the ordinary update, but a funded fund needs `responsibilityCenterReason` (see below). Fund Type never changes, because the fund code follows it. A `CLOSED` fund cannot be edited or reassigned. Create, update (with old and new values), suspend, reactivate, closure, turnover and reassignment are written to the audit log (entity `Fund`).
 
 ### Funding (decision 2026-11-28)
 
@@ -75,7 +75,7 @@ A fund is established or increased by a CV or DV that copies from it (Copy From 
 - **Returns.** OR, AR or CR Copy From Fund with `fundReturnPurpose` `DECREASE` or `CLOSURE`. Amounts are net credits to the fund account and affect cash only when posted. One live closure return per fund.
 - **Count discrepancies.** Settled through linked OR/AR/CR/JV documents (`pcfRfCountSheetId`). Posted fund-account effects adjust expected cash without rewriting the count. Draft and for-approval documents reserve settlement capacity; only posted ones mark a discrepancy settled. No journal is generated automatically. Later counts snapshot the net posted settlement baseline (migration `20261129110000_count_settlement_baseline`), which is needed before a closure count after an earlier permanent write-off.
 - **Turnover (`POST /:id/turnover`).** The fund must be `ACTIVE` or `SUSPENDED`. The count sheet must be the fund's latest approved, settled `TURNOVER` count naming an active incoming employee who is not the current custodian. Pending funding, replenishment or returns, approved unreleased vouchers (`Release or cancel the approved vouchers of the outgoing custodian before the turnover.`), stale counts, and cash released after the count all block turnover. The custodian changes atomically under the fund lock; historical snapshots and the fund's responsibility center are unchanged.
-- **Responsibility center reassignment.** `PATCH /:id/responsibility-center` needs an active company center different from the current one and a reason (`Enter the reason for the reassignment.`); it is audited. Ordinary edits cannot change a funded fund's ownership.
+- **Responsibility center change (decision 2026-12-22, replaces `PATCH /:id/responsibility-center`).** `PATCH /:id` with a new `responsibilityCenterId` and, once the fund is funded, `responsibilityCenterReason` (`Enter the reason for changing the Responsibility Center.`). The center must be active. Besides the `UPDATE` audit, a `REASSIGN_RESPONSIBILITY_CENTER` audit records old -> new and the reason. Existing documents keep their center; no journal or balance changes. The separate endpoint was removed because it duplicated the update under the same `FUND:update` permission.
 - **Close (`POST /:id/close`).** Needs `FOR_CLOSURE` (`Initiate the closure of fund <code> first.`), an approved, settled closure count taken after closure started, and no outstanding or reserved vouchers (`Replenish or cancel every outstanding voucher of the fund before closing it.`). It also needs no pending payments or returns (`Post or cancel the pending payments and returns of the fund first.`) and zero expected cash. Remaining allocation plus net posted settlement adjustments must reconcile to zero. Permanent write-offs are allowed: return all remaining cash; a full write-off needs no zero-value receipt. Closing ends the custodian assignment and allocation at `closedAt`. Historical cutoffs keep the allocation and all original movements. Reversing a linked document stays blocked if it would change a closed fund's cash balance.
 - **Cash release** needs an `ACTIVE` fund; `SUSPENDED`, `PENDING`, `FOR_CLOSURE` and `CLOSED` are rejected after the fund lock is taken.
 
@@ -119,9 +119,22 @@ A `PENDING` fund is set up in one of two ways. **New Fund** uses an establishmen
 - The method decides Release Cash posting and how a replenishment is booked; see "Fund accounting method" in the Fund Vouchers documentation.
 - Not included: a flexible fluctuating funding policy (allocation still changes only through establishment and increase payments and returns) and a fund GL balance read. An opening's GL balance is not verified against the fund account; post it through the existing opening-balance process.
 
+## Authorized Fund Amount (decision 2026-12-22)
+
+- `Fund.authorizedLimitAmount` is the approved ceiling of the cash a fund may hold. It is separate from the derived `authorizedAmount` (received allocation), which stays the 2026-11-27 source of truth for balances.
+- Create and update accept `authorizedLimitAmount`. A different amount creates a `FundLimitRequest` (`fund_limit_requests`, number `<fundCode>-AFA<n>`) resolved with `resolveSubmissionApproval(..., 'FUND', amount)`:
+  - no matching rule, or the saving user is on the approval path → `APPROVED` now and the fund limit is set;
+  - otherwise `FOR_APPROVAL`. Approval Management lists it as reference type `FLMT` (module scope `FUND`); final approval calls `FundLimitService.approve`. Disapprove → `DISAPPROVED`, Return for Revision → `RETURNED`; the user saves the fund again to request another amount.
+  - `PATCH /:id/limit/status` with `RECALL` cancels a request awaiting approval. Only one request may wait per fund.
+- The limit may not be set below received allocation plus funding payments not yet received.
+- **Hard cap.** On submission, an Establishment/Increase CV/DV (`validateFundSource`) and an Existing Fund opening (`submit`) need an approved limit, and received allocation + other live funding payments + this amount must not exceed it. The voucher being edited is replaced, not double counted. Drafts are not capped.
+- Migration `20261222100000_fund_authorized_limit` backfills the limit with the current allocation for funds that already hold cash.
+- Fund responses add `authorizedLimitAmount` and `pendingLimitRequest`. List and detail `permissions` add `canCreateCv` / `canCreateDv` for the Give Funds links.
+- **Default Cash Over / Cash Short.** Roles `CD:CASH_OVER` (standard account `4040000007` Cash Over) and `CD:CASH_SHORT` (`6900000005` Cash Short) are returned by `GET /default-accounts` as `cashOver` / `cashShort` and prefill new funds. Both roles and both fund fields accept any active posting account (no revenue/expense restriction). They are optional, an exception to the 2026-12-18 "every role required" rule, so existing companies are not sent back into Accounting Setup.
+
 ## Permissions and access
 
-- `FUND:view` for the list, detail, history, audit trail and opening reads; `FUND:create` for create; `FUND:update` for update, status (suspend, reactivate, closure), turnover, close, reassignment and opening writes. Admin and Super Admin pass through the reserved-role bypass.
+- `FUND:view` for the list, detail, history, audit trail and opening reads; `FUND:create` for create; `FUND:update` for update, status (suspend, reactivate, closure), turnover, close and opening writes (including a responsibility center change). Admin and Super Admin pass through the reserved-role bypass.
 - `GET /options` and `GET /:id/balance` need only company access; consuming modules check their own permission.
 - `PCF` and `RFF` are numbering-only modules; `FUND` is in the Financial Setup sidebar (`src/common/access/sidebar/module-system-sidebar-catalog.spec.ts`).
 
@@ -129,10 +142,11 @@ A `PENDING` fund is set up in one of two ways. **New Fund** uses an establishmen
 
 | Spec | Covers |
 | --- | --- |
-| `funds.service.spec.ts` | Custodian type, status and company; inactive center; non-posting account; several funds per employee; locked fields after funding; suspend and reactivate; separate Cash Over and Cash Short persistence, type rules, clearing and legacy preservation; accounting-method changes. |
+| `funds.service.spec.ts` | Custodian type, status and company; inactive center; non-posting account; several funds per employee; locked fields after funding; suspend and reactivate; separate Cash Over and Cash Short persistence, any posting account type accepted (2026-12-22), clearing and legacy preservation; accounting-method changes. |
 | `services/fund-balance.service.spec.ts` | Requirement §17.1 example; `asOf` cutoff before and after a replenishment receipt; unreceived funding; opening cases; historical balances. |
-| `services/fund-lifecycle-sync.service.spec.ts` | Establishment and increase validation (duplicate, status, payee, currency, account); activation on receipt; undo rules; Cash Over credit and Cash Short debit; opening cases; lifecycle gates; lock-before-read ordering. |
-| `services/fund-opening.service.spec.ts`, `utils/fund-opening-settlement.util.spec.ts` | Opening save, equation, candidates, approval, cancel. |
+| `services/fund-lifecycle-sync.service.spec.ts` | Establishment and increase validation (duplicate, status, payee, currency, account); Authorized Fund Amount cap (missing limit, over limit, exact limit, edited voucher, drafts); activation on receipt; undo rules; Cash Over credit and Cash Short debit; opening cases; lifecycle gates; lock-before-read ordering. |
+| `services/fund-opening.service.spec.ts`, `utils/fund-opening-settlement.util.spec.ts` | Opening save, equation, candidates, approval, cancel; allocation checked against the Authorized Fund Amount. |
+| `services/fund-limit.service.spec.ts` | Authorized Fund Amount: no rule or approver user approves at once; other users wait For Approval; unchanged amount; one pending request; not below committed cash; approval applies the limit. |
 | `utils/fund-voucher-journal.util.spec.ts` | Fluctuating Release Cash journal lines: expense and fund, VAT and withholding split, supplier and custodian on lines, one fund credit per voucher. |
 
 All specs mock Prisma. Real PostgreSQL concurrency, migrations and UAT need a prepared database and are not covered.

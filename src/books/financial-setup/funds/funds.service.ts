@@ -22,7 +22,7 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { AuditLogDetails, getAuditTrail, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { getActiveCompanyId } from '../../../common/utils/module-access.util';
-import { ensureModuleAction, getModulePermissions } from '../../../common/utils/module-permissions.util';
+import { canAccessModuleAction, ensureModuleAction, getModulePermissions } from '../../../common/utils/module-permissions.util';
 import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
@@ -33,7 +33,6 @@ import { resolveTransactionNumberForCompanyBranch } from '../../system-administr
 import {
   CreateFundsDto,
   FundCloseDto,
-  FundResponsibilityCenterReassignDto,
   FundTurnoverDto,
   GetFundHistoryQueryDto,
   GetFundsListQueryDto,
@@ -44,6 +43,7 @@ import {
 import { FundInclude, FundWithRelations, mapFund, mapFundReference } from './mappers/funds.mapper';
 import { FundBalanceService, LiveReceiptStatuses } from './services/fund-balance.service';
 import { FundLifecycleSyncService } from './services/fund-lifecycle-sync.service';
+import { FundLimitService } from './services/fund-limit.service';
 import { resolveFundCustodian } from './utils/funds-custodian.util';
 
 export const FundsModuleCode = 'FUND';
@@ -69,7 +69,7 @@ const CountSheetGateSelect = {
 } satisfies Prisma.PcfRfCountSheetSelect;
 type CountSheetGate = Prisma.PcfRfCountSheetGetPayload<{ select: typeof CountSheetGateSelect }>;
 
-const LockedAfterFundingFields = ['classification', 'custodianPartyId', 'responsibilityCenterId', 'currencyCode', 'branchUnitId', 'fundAccountId'] as const;
+const LockedAfterFundingFields = ['classification', 'custodianPartyId', 'currencyCode', 'branchUnitId', 'fundAccountId'] as const;
 
 @Injectable()
 export class FundsService {
@@ -79,6 +79,7 @@ export class FundsService {
     private readonly companyCurrencyService: CompanyCurrencyService,
     private readonly fundBalance: FundBalanceService,
     private readonly fundLifecycle: FundLifecycleSyncService,
+    private readonly fundLimit: FundLimitService,
   ) {}
 
   private get prisma() {
@@ -109,7 +110,15 @@ export class FundsService {
       funds: await this.mapWithAuditUsers(funds),
       statistics,
       pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
-      permissions: getModulePermissions(user, companyId, FundsModuleCode),
+      permissions: this.getPermissions(user, companyId),
+    };
+  }
+
+  private getPermissions(user: AuthUser, companyId: number) {
+    return {
+      ...getModulePermissions(user, companyId, FundsModuleCode),
+      canCreateCv: canAccessModuleAction(user, companyId, 'CV', PermissionAction.CREATE),
+      canCreateDv: canAccessModuleAction(user, companyId, 'DV', PermissionAction.CREATE),
     };
   }
 
@@ -120,12 +129,17 @@ export class FundsService {
    */
   async findDefaultAccounts(user: AuthUser) {
     const companyId = await this.authorize(user, PermissionAction.VIEW);
-    const read = async (accountRole: 'PETTY_CASH_FUND' | 'REVOLVING_FUND') => {
+    const read = async (accountRole: 'PETTY_CASH_FUND' | 'REVOLVING_FUND' | 'CASH_OVER' | 'CASH_SHORT') => {
       const account = await findMappedAccount(this.prisma, companyId, getAccountRoleDefinition('CD', accountRole));
       return account ? { accountId: account.id.toString(), accountCode: account.accountCode, accountTitle: account.accountTitle } : null;
     };
-    const [pettyCash, revolvingFund] = await Promise.all([read('PETTY_CASH_FUND'), read('REVOLVING_FUND')]);
-    return { [FundClassification.PETTY_CASH]: pettyCash, [FundClassification.REVOLVING_FUND]: revolvingFund };
+    const [pettyCash, revolvingFund, cashOver, cashShort] = await Promise.all([
+      read('PETTY_CASH_FUND'),
+      read('REVOLVING_FUND'),
+      read('CASH_OVER'),
+      read('CASH_SHORT'),
+    ]);
+    return { [FundClassification.PETTY_CASH]: pettyCash, [FundClassification.REVOLVING_FUND]: revolvingFund, cashOver, cashShort };
   }
 
   async findOptions(user: AuthUser, query: GetFundsOptionsQueryDto) {
@@ -142,7 +156,17 @@ export class FundsService {
       include: FundInclude,
       orderBy: [{ fundName: 'asc' }, { id: 'asc' }],
     });
-    return { funds: funds.map(mapFundReference) };
+    if (!query.forFunding) return { funds: funds.map(mapFundReference) };
+    const fundable = await Promise.all(
+      funds
+        .filter((fund) => fund.authorizedLimitAmount !== null)
+        .map(async (fund) => {
+          const balance = await this.fundBalance.getBalance(companyId, fund.id);
+          const remainingFundingAmount = roundMoney(Number(fund.authorizedLimitAmount) - balance.authorizedAmount - balance.pendingFundingAmount);
+          return { ...mapFundReference(fund), remainingFundingAmount };
+        }),
+    );
+    return { funds: fundable.filter((fund) => fund.remainingFundingAmount > 0) };
   }
 
   async getBalance(user: AuthUser, id: string, asOf?: string) {
@@ -174,7 +198,7 @@ export class FundsService {
     const [mapped] = await this.mapWithAuditUsers([fund]);
     return {
       fund: { ...mapped, closure: await this.getClosureLinks(companyId, fund) },
-      permissions: getModulePermissions(user, companyId, FundsModuleCode),
+      permissions: this.getPermissions(user, companyId),
     };
   }
 
@@ -240,6 +264,10 @@ export class FundsService {
           },
         });
         await this.writeAudit(user, companyId, created, 'CREATE', `Created fund ${fundCode}.`, { custodian: custodian.name }, tx);
+        if (dto.authorizedLimitAmount !== undefined) {
+          await this.fundLimit.request(tx, user, created, dto.authorizedLimitAmount);
+          return this.findOrThrow(tx, companyId, created.id);
+        }
         return created;
       });
       return { message: 'Fund created successfully.', fund: (await this.mapWithAuditUsers([fund]))[0] };
@@ -271,6 +299,11 @@ export class FundsService {
           fundAccountId: dto.fundAccountId !== undefined ? parsePositiveBigIntId(dto.fundAccountId, 'Fund Account ID') : existing.fundAccountId,
         };
         if (existing.status !== FundStatus.PENDING) this.assertLockedFieldsUnchanged(existing, next);
+        const centerChanged = next.responsibilityCenterId !== existing.responsibilityCenterId;
+        const centerReason = cleanOptional(dto.responsibilityCenterReason);
+        if (centerChanged && existing.status !== FundStatus.PENDING && !centerReason) {
+          throw new BadRequestException('Enter the reason for changing the Responsibility Center.');
+        }
         if (next.classification !== existing.classification) {
           throw new BadRequestException('The Fund Type cannot change after the fund is created because the fund code follows it.');
         }
@@ -315,6 +348,20 @@ export class FundsService {
           });
         }
         await this.writeAudit(user, companyId, updated, 'UPDATE', `Updated fund ${updated.fundCode}.`, this.describeChanges(existing, updated), tx);
+        if (centerChanged && centerReason) {
+          await this.writeAudit(
+            user,
+            companyId,
+            updated,
+            'REASSIGN_RESPONSIBILITY_CENTER',
+            `Reassigned fund ${updated.fundCode} to Responsibility Center ${updated.responsibilityCenter.code}.`,
+            { responsibilityCenter: `${existing.responsibilityCenter.code} -> ${updated.responsibilityCenter.code}`, reason: centerReason },
+            tx,
+          );
+        }
+        if (dto.authorizedLimitAmount !== undefined && (await this.fundLimit.request(tx, user, updated, dto.authorizedLimitAmount))) {
+          return this.findOrThrow(tx, companyId, fundId);
+        }
         return updated;
       });
       return { message: 'Fund updated successfully.', fund: (await this.mapWithAuditUsers([fund]))[0] };
@@ -503,32 +550,6 @@ export class FundsService {
     return { message: 'Fund closed successfully.', fund: (await this.mapWithAuditUsers([fund]))[0] };
   }
 
-  async reassignResponsibilityCenter(user: AuthUser, id: string, dto: FundResponsibilityCenterReassignDto) {
-    const companyId = await this.authorize(user, PermissionAction.UPDATE);
-    const fundId = parsePositiveBigIntId(id, 'Fund ID');
-    const reason = cleanOptional(dto.reason);
-    if (!reason) throw new BadRequestException('Enter the reason for the reassignment.');
-
-    const fund = await this.prisma.$transaction(async (tx) => {
-      const existing = await this.findOrThrow(tx, companyId, fundId);
-      if (existing.status === FundStatus.CLOSED) throw new BadRequestException('A closed fund cannot be reassigned.');
-      const { responsibilityCenterId } = await this.resolveReferences(tx, companyId, { responsibilityCenterId: dto.responsibilityCenterId });
-      if (responsibilityCenterId === existing.responsibilityCenterId) throw new BadRequestException('The fund already belongs to this Responsibility Center.');
-      const updated = await tx.fund.update({ where: { id: fundId }, data: { responsibilityCenterId, updatedByUserId: user.id }, include: FundInclude });
-      await this.writeAudit(
-        user,
-        companyId,
-        updated,
-        'REASSIGN_RESPONSIBILITY_CENTER',
-        `Reassigned fund ${updated.fundCode} to Responsibility Center ${updated.responsibilityCenter.code}.`,
-        { responsibilityCenter: `${existing.responsibilityCenter.code} -> ${updated.responsibilityCenter.code}`, reason },
-        tx,
-      );
-      return updated;
-    });
-    return { message: 'Responsibility Center reassigned successfully.', fund: (await this.mapWithAuditUsers([fund]))[0] };
-  }
-
   async getHistory(user: AuthUser, id: string, query: GetFundHistoryQueryDto = {}) {
     const companyId = await this.authorize(user, PermissionAction.VIEW);
     const fund = await this.findOrThrow(this.prisma, companyId, parsePositiveBigIntId(id, 'Fund ID'));
@@ -682,7 +703,6 @@ export class FundsService {
     const labels: Record<(typeof LockedAfterFundingFields)[number], string> = {
       classification: 'Fund Type',
       custodianPartyId: 'Custodian',
-      responsibilityCenterId: 'Responsibility Center',
       currencyCode: 'Currency',
       branchUnitId: 'Branch',
       fundAccountId: 'Fund Account',
@@ -768,9 +788,9 @@ export class FundsService {
     }
 
     const varianceAccounts: { cashOverAccountId?: bigint | null; cashShortAccountId?: bigint | null } = {};
-    for (const [key, label, accountType] of [
-      ['cashOverAccountId', 'Cash Over', ChartAccountType.REVENUE],
-      ['cashShortAccountId', 'Cash Short', ChartAccountType.EXPENSE],
+    for (const [key, label] of [
+      ['cashOverAccountId', 'Cash Over'],
+      ['cashShortAccountId', 'Cash Short'],
     ] as const) {
       if (input[key] === undefined) continue;
       const cleaned = cleanOptional(input[key] ?? undefined);
@@ -779,14 +799,11 @@ export class FundsService {
       if (accountId) {
         const account = await tx.chartAccount.findFirst({
           where: { id: accountId, companyId, deletedAt: null },
-          select: { status: true, isPostingAccount: true, accountType: true },
+          select: { status: true, isPostingAccount: true },
         });
         if (!account) throw new BadRequestException(`Select a ${label} account from this company.`);
         if (account.status !== ChartAccountStatus.ACTIVE) throw new BadRequestException(`The ${label} account is inactive.`);
         if (!account.isPostingAccount) throw new BadRequestException(`The ${label} account must be a posting account.`);
-        if (account.accountType !== accountType) {
-          throw new BadRequestException(`The ${label} account must be ${accountType === ChartAccountType.REVENUE ? 'a revenue' : 'an expense'} account.`);
-        }
       }
     }
 

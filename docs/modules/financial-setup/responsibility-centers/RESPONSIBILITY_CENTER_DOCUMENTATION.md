@@ -41,7 +41,7 @@ There is no delete endpoint.
 - **Parent.** On create it must be an active center of the same company (`Parent responsibility center is inactive.`). On update (a move), an inactive parent is allowed (user decision 2026-12-10): an active center moved under it is set to Inactive together with its descendants, in the same transaction, and the response reads `Responsibility center moved and set to inactive because its parent is inactive.` The edit drawer lists inactive parents (marked Inactive) and its save confirmation warns how many active sub-centers become inactive. It cannot be the center itself (`A responsibility center cannot be its own parent.`) or one of its descendants (`Parent center creates a circular hierarchy.`). Moving a center does not change its code.
 - **Status endpoint.** `PATCH /:id/status` with `INACTIVE` inactivates the center and every descendant. With `ACTIVE` it activates the center, every descendant, and every ancestor up to the root. It fails with `Cannot activate a responsibility center because its parent no longer exists.` when an ancestor is missing. The response message is always `Responsibility center status updated successfully.`
 - **Status in `PATCH /:id`.** Changes only that center; there is no cascade (see Known gaps).
-- Inactive centers leave `/options`. Inactivation does not check Funds or open transactions that use the center. Funds reassign their center only through `PATCH /financial-setup/funds/:id/responsibility-center`.
+- Inactive centers leave `/options`. Inactivation does not check Funds or open transactions that use the center. Funds change their center through `PATCH /financial-setup/funds/:id`; a funded fund needs `responsibilityCenterReason`.
 
 ## Seeding
 
