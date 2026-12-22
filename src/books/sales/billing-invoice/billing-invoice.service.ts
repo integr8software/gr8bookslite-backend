@@ -18,6 +18,7 @@ import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
+import { withoutAttachmentFileData } from '../../../common/utils/attachment.util';
 import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
@@ -93,7 +94,9 @@ export class BillingInvoiceService {
       this.prisma.billingInvoice.count({ where }),
       this.getStatistics(companyId, branchUnitId),
     ]);
-    const invoices = await this.attachJournalEntries(invoiceRows);
+    const invoices = await this.attachJournalEntries(
+      invoiceRows.map((invoice) => ({ ...invoice, attachments: withoutAttachmentFileData(invoice.attachments) })),
+    );
 
     return {
       invoices: await this.mapInvoicesWithAuditUsers(invoices),

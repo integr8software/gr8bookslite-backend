@@ -35,6 +35,30 @@ describe('BillingInvoiceService', () => {
     expect(() => service.ensureStatusTransitionAllowed(BillingInvoiceStatus.CANCELLED, BillingInvoiceStatus.FOR_APPROVAL)).toThrow(BadRequestException);
   });
 
+  it('lists attachment details without the file data', async () => {
+    const invoice = { id: 5n, attachments: [{ id: '1', name: 'bi.pdf', size: 3, dataUrl: 'data:application/pdf;base64,QUJD' }] };
+    const listService = new BillingInvoiceService(
+      { persistence: { billingInvoice: { findMany: jest.fn().mockResolvedValue([invoice]), count: jest.fn().mockResolvedValue(1) } } } as never,
+      {} as never,
+      {} as BillingInvoiceAccountingService,
+    );
+    const attachJournalEntries = jest.fn().mockResolvedValue([]);
+    Object.assign(listService, {
+      attachJournalEntries,
+      buildListWhere: jest.fn().mockReturnValue({}),
+      ensureCan: jest.fn(),
+      ensureCompanyAccess: jest.fn().mockResolvedValue(undefined),
+      getPermissions: jest.fn(),
+      getStatistics: jest.fn(),
+      mapInvoicesWithAuditUsers: jest.fn().mockResolvedValue([]),
+      resolveBranchUnitId: jest.fn().mockResolvedValue(4),
+    });
+
+    await listService.findAll({ id: 9, companyId: 12 } as never, {});
+
+    expect(attachJournalEntries).toHaveBeenCalledWith([{ id: 5n, attachments: [{ id: '1', name: 'bi.pdf', size: 3 }] }]);
+  });
+
   it('normalizes UI status labels into persisted billing invoice statuses', () => {
     expect(service.normalizeStatus('for approval')).toBe(BillingInvoiceStatus.FOR_APPROVAL);
     expect(service.normalizeStatus('For-Approval')).toBe(BillingInvoiceStatus.FOR_APPROVAL);

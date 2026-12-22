@@ -553,6 +553,27 @@ model ProjectMaintenance {
   @@map("project_maintenance")
 }
 
+/// Reusable defaults copied into new projects. Projects keep no link to the template.
+/// Names are unique per company ignoring case through project_templates_company_name_key,
+/// a raw SQL expression index that Prisma cannot express here.
+model ProjectTemplate {
+  id                 BigInt                   @id @default(autoincrement())
+  companyId          Int                      @map("company_id")
+  templateName       String                   @map("template_name") @db.VarChar(150)
+  projectName        String?                  @map("project_name") @db.VarChar(150)
+  projectBudget      Decimal?                 @map("project_budget") @db.Decimal(18, 2)
+  address            String?                  @db.VarChar(500)
+  projectDescription String?                  @map("project_description") @db.VarChar(500)
+  status             ProjectMaintenanceStatus @default(ACTIVE)
+  createdByUserId    Int?                     @map("created_by_user_id")
+  updatedByUserId    Int?                     @map("updated_by_user_id")
+  createdAt          DateTime                 @default(now()) @map("created_at")
+  updatedAt          DateTime?                @updatedAt @map("updated_at")
+
+  @@index([companyId], map: "project_templates_company_id_idx")
+  @@map("project_templates")
+}
+
 model PaymentType {
   id                      BigInt                    @id @default(autoincrement())
   companyId               Int                       @map("company_id")
