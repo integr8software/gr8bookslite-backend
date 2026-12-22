@@ -42,6 +42,7 @@ describe('WorkspaceCompaniesService', () => {
     const billingService = {
       requireAddOnPayment: jest.fn().mockResolvedValue(null),
       claimAddOnPaymentAttempt: jest.fn().mockResolvedValue(undefined),
+      notifyAddOnPurchased: jest.fn().mockResolvedValue(undefined),
     };
     const logoStorageService = {
       uploadTemporaryLogo: jest.fn(),
@@ -236,6 +237,7 @@ describe('WorkspaceCompaniesService', () => {
       paymentAttemptId: 88,
     });
     expect(billingService.claimAddOnPaymentAttempt).toHaveBeenCalledWith(prisma, 88);
+    expect(billingService.notifyAddOnPurchased).toHaveBeenCalledWith(5, [88]);
   });
 
   it('does not create the branch when a payment is required but missing', async () => {

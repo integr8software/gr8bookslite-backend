@@ -190,6 +190,7 @@ describe('WorkspaceUsersService', () => {
         paymentAttemptId: 77,
       });
       expect(ctx.billingService.claimAddOnPaymentAttempt).toHaveBeenCalledWith(ctx.tx, 77);
+      expect(ctx.billingService.notifyAddOnPurchased).toHaveBeenCalledWith(7, [77]);
     });
 
     it('does not create the user when payment is required but missing', async () => {
@@ -474,6 +475,7 @@ describe('WorkspaceUsersService', () => {
       await ctx.service.addExisting(buildActor(), { ...buildAddExistingDto(), addOnPayments: [{ companyId: 20, paymentAttemptId: 77 }] });
 
       expect(ctx.billingService.claimAddOnPaymentAttempt).toHaveBeenCalledWith(ctx.tx, 77);
+      expect(ctx.billingService.notifyAddOnPurchased).toHaveBeenCalledWith(7, [77]);
     });
 
     it('records the audit description for the existing account', async () => {
@@ -611,22 +613,62 @@ describe('WorkspaceUsersService', () => {
       expect(ctx.provisioning.deletePendingWorkspaceUserParties).toHaveBeenCalledWith(60, [20]);
     });
 
-    describe('telling the admin about a decline', () => {
+    describe('telling the owner and the inviter about an answer', () => {
       const inviter = { id: 7, name: 'Ana', email: 'ana@example.com' };
       const otherAdmin = { id: 8, name: 'Ben', email: 'ben@example.com' };
+      const owner = { id: 9, name: 'Olive', email: 'olive@example.com' };
 
-      function arrangeDecline(admins: (typeof inviter)[]) {
+      function arrangeDecline(admins: (typeof inviter)[], companyOwner: typeof owner | null = null) {
         const ctx = createService();
         ctx.prisma.membership.findFirst.mockResolvedValue({
           invitedByUserId: 7,
-          company: { name: 'Acme' },
+          company: { name: 'Acme', createdByUser: companyOwner },
           user: { name: 'Shared Person', email: 'shared@example.com' },
         });
         ctx.prisma.membership.findMany.mockResolvedValue(admins.map((user) => ({ user })));
         return ctx;
       }
 
-      it('notifies and emails only the admin who sent the invitation', async () => {
+      it('emails the company owner and the inviter when an invitation is declined', async () => {
+        const ctx = arrangeDecline([owner, inviter, otherAdmin], owner);
+
+        await ctx.service.declineInvitation(buildInvitee(), 20);
+
+        expect(ctx.authMailService.sendWorkspaceInvitationDeclined.mock.calls.map(([email]) => email)).toEqual(['olive@example.com', 'ana@example.com']);
+        expect(ctx.booksPrisma.userNotification.createMany).toHaveBeenCalledWith({
+          data: [expect.objectContaining({ userId: 9 }), expect.objectContaining({ userId: 7 })],
+        });
+      });
+
+      it('skips an owner who is no longer an active admin of the company', async () => {
+        const ctx = arrangeDecline([inviter], owner);
+
+        await ctx.service.declineInvitation(buildInvitee(), 20);
+
+        expect(ctx.authMailService.sendWorkspaceInvitationDeclined.mock.calls.map(([email]) => email)).toEqual(['ana@example.com']);
+        expect(ctx.booksPrisma.userNotification.createMany).toHaveBeenCalledWith({ data: [expect.objectContaining({ userId: 7 })] });
+      });
+
+      it('emails the company owner and the inviter when an existing account accepts', async () => {
+        const ctx = arrangeDecline([owner, inviter], owner);
+
+        await ctx.service.acceptInvitation(buildInvitee(), 20);
+
+        expect(ctx.authMailService.sendWorkspaceUserActivated).toHaveBeenCalledTimes(2);
+        expect(ctx.authMailService.sendWorkspaceUserActivated).toHaveBeenCalledWith('olive@example.com', 'Olive', 'Shared Person', 'shared@example.com', [
+          'Acme',
+        ]);
+        expect(ctx.authMailService.sendWorkspaceUserActivated).toHaveBeenCalledWith('ana@example.com', 'Ana', 'Shared Person', 'shared@example.com', ['Acme']);
+      });
+
+      it('still accepts when the email cannot be queued', async () => {
+        const ctx = arrangeDecline([inviter], owner);
+        ctx.authMailService.sendWorkspaceUserActivated.mockRejectedValue(new Error('queue down'));
+
+        await expect(ctx.service.acceptInvitation(buildInvitee(), 20)).resolves.toEqual({ message: 'You joined Acme.' });
+      });
+
+      it('notifies and emails only the admin who sent the invitation when the company has no owner', async () => {
         const ctx = arrangeDecline([inviter, otherAdmin]);
 
         await ctx.service.declineInvitation(buildInvitee(), 20);
@@ -978,6 +1020,7 @@ function createService() {
   const billingService = {
     requireAddOnPayment: jest.fn().mockResolvedValue(null),
     claimAddOnPaymentAttempt: jest.fn().mockResolvedValue(undefined),
+    notifyAddOnPurchased: jest.fn().mockResolvedValue(undefined),
     getUsageAddOnAvailability: jest.fn().mockResolvedValue({ branch: true, user: true }),
   };
   const configService = { get: jest.fn((_key: string, fallback?: unknown) => fallback) };
@@ -987,6 +1030,7 @@ function createService() {
     sendWorkspaceUserAddedToCompany: jest.fn().mockResolvedValue(undefined),
     sendWorkspaceCompanyInvitation: jest.fn().mockResolvedValue(undefined),
     sendWorkspaceInvitationDeclined: jest.fn().mockResolvedValue(undefined),
+    sendWorkspaceUserActivated: jest.fn().mockResolvedValue(undefined),
   };
   const realtime = { emit: jest.fn() };
   const booksPrisma = { userNotification: { createMany: jest.fn().mockResolvedValue({ count: 1 }) } };
