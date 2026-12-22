@@ -54,6 +54,7 @@ export class WorkspaceBillingSubscriptionsService {
               memberships: {
                 some: {
                   userId: user.id,
+                  role: MembershipRole.ADMIN,
                   status: {
                     notIn: [MembershipStatus.REMOVED, MembershipStatus.INVITED],
                   },
