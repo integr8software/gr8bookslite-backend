@@ -76455,24 +76455,6 @@
             "nullable": true,
             "description": "Responsibility Center Name / Snapshot",
             "example": "Admin Dept"
-          },
-          "checkDate": {
-            "type": "string",
-            "nullable": true,
-            "description": "Check Date (YYYY-MM-DD)",
-            "example": "2026-06-11"
-          },
-          "checkNo": {
-            "type": "string",
-            "nullable": true,
-            "description": "Check Number",
-            "example": "CHK-123456"
-          },
-          "checkStatus": {
-            "type": "string",
-            "nullable": true,
-            "description": "Check Status",
-            "example": "Cleared"
           }
         },
         "required": [
@@ -77241,26 +77223,6 @@
             "maxLength": 150,
             "description": "Responsibility Center Name / Snapshot",
             "example": "Admin Dept"
-          },
-          "checkDate": {
-            "type": "string",
-            "nullable": true,
-            "description": "Check Date (YYYY-MM-DD)",
-            "example": "2026-06-11"
-          },
-          "checkNo": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 80,
-            "description": "Check Number",
-            "example": "CHK-123456"
-          },
-          "checkStatus": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 50,
-            "description": "Check Status",
-            "example": "Cleared"
           }
         },
         "required": [
