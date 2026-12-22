@@ -71,7 +71,9 @@ describe('CompanyAccessResolver', () => {
     });
 
     await expect(resolver.resolve({ ...buildPayload(), sid: 'old-session' })).rejects.toThrow('Your account was signed in on another device.');
-    await expect(resolver.resolve({ ...buildPayload(), sid: 'new-session' })).resolves.toMatchObject({ user: { id: 7 } });
+    await expect(resolver.resolve(buildPayload())).rejects.toThrow('Your account was signed in on another device.');
+    await expect(resolver.resolve({ ...buildPayload(), sid: 'new-session' })).resolves.toMatchObject({ user: { id: 7 }, sessionId: 'new-session' });
+    await expect(resolver.resolve({ ...buildPayload({ companyId: null }), sid: 'new-session' })).resolves.toMatchObject({ sessionId: 'new-session' });
   });
 
   it('rejects missing company membership', async () => {
