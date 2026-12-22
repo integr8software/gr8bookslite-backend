@@ -548,6 +548,10 @@ export class WorkspaceCompaniesService {
       return createdUnit;
     });
 
+    if (addOnPaymentAttemptId) {
+      await this.billingService.notifyAddOnPurchased(user.id, [addOnPaymentAttemptId]);
+    }
+
     await this.auditLogsService.record({
       actorUserId: user.id,
       action: 'CREATE',

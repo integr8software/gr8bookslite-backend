@@ -33,6 +33,8 @@ import type { Cache } from 'cache-manager';
 import { AppRole } from '../../common/enums/app-role.enum';
 import type { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { normalizeEmail } from '../../common/utils/email.util';
+import { resolveOwnerRecipients } from '../../common/utils/owner-recipients.util';
+import { AuthMailService } from '../auth/services/auth-mail.service';
 import { CorePrismaService } from '../../prisma/core-prisma.service';
 import { mapBillingPlan } from './mappers/BillingPlan.mapper';
 import { mapCompanySubscription } from './mappers/CompanySubscription.mapper';
@@ -77,6 +79,7 @@ export class BillingService {
     private readonly paymentApplicationService: BillingPaymentApplicationService,
     private readonly configService: ConfigService,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
+    private readonly authMailService: AuthMailService,
   ) {}
 
   async listPlans(scope?: string) {
@@ -1222,6 +1225,53 @@ export class BillingService {
 
     if (claimed !== 1) {
       throw new ConflictException('This payment has already been used.');
+    }
+  }
+
+  /** Emails the owner (and the paying admin) once paid add-ons are used. Runs after commit, so failures are only logged. */
+  async notifyAddOnPurchased(actorUserId: number, paymentAttemptIds: number[]) {
+    if (paymentAttemptIds.length === 0) {
+      return;
+    }
+
+    try {
+      const person = { select: { id: true, name: true, email: true } } as const;
+      const [actor, attempts] = await Promise.all([
+        this.prisma.user.findUnique({ where: { id: actorUserId }, ...person }),
+        this.prisma.billingPaymentAttempt.findMany({
+          where: { id: { in: paymentAttemptIds } },
+          select: {
+            amountInCents: true,
+            currency: true,
+            subscriptionInvoice: { select: { id: true, invoiceNumber: true, description: true } },
+            company: { select: { id: true, name: true, createdByUser: person } },
+          },
+        }),
+      ]);
+      const frontendUrl = this.configService.get<string>('FRONTEND_URL') ?? '';
+
+      for (const { amountInCents, currency, subscriptionInvoice: invoice, company } of attempts) {
+        for (const recipient of resolveOwnerRecipients({ owner: company.createdByUser, actor })) {
+          void this.authMailService
+            .sendAddOnPurchased(recipient.email, {
+              recipientName: recipient.name,
+              companyName: company.name,
+              description: invoice.description ?? 'Add-on',
+              addedByName: actor?.name ?? 'An admin',
+              amountInCents,
+              currency,
+              invoiceNo: invoice.invoiceNumber ?? `GBN-INV-${invoice.id}`,
+              billingUrl: `${frontendUrl.replace(/\/+$/, '')}/workspace/billing-and-subscription/${company.id}`,
+            })
+            .catch((error: unknown) =>
+              this.logger.warn(`Unable to queue add-on purchased email for user ${recipient.id}: ${error instanceof Error ? error.message : 'Unknown error'}`),
+            );
+        }
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Unable to notify the owner of add-on payments ${paymentAttemptIds.join(', ')}: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
     }
   }
 

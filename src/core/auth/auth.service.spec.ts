@@ -35,6 +35,53 @@ describe('AuthService workspace invitation', () => {
   });
 });
 
+describe('AuthService workspace user activated notice', () => {
+  const owner = { email: 'olive@example.com', name: 'Olive' };
+  const inviter = { email: 'ana@example.com', name: 'Ana' };
+  const otherAdmin = { email: 'ben@example.com', name: 'Ben' };
+
+  function arrange(memberships: unknown[]) {
+    const sendWorkspaceUserActivated = jest.fn().mockResolvedValue(undefined);
+    const warn = jest.fn();
+    const service = Object.create(AuthService.prototype) as AuthService;
+    Object.assign(service, {
+      prismaProvider: { persistence: { membership: { findMany: jest.fn().mockResolvedValue(memberships) } } },
+      authMailService: { sendWorkspaceUserActivated },
+      logger: { warn },
+    });
+    const notify = (
+      service as unknown as { notifyWorkspaceUserActivated: (id: number, name: string, email: string) => Promise<void> }
+    ).notifyWorkspaceUserActivated.bind(service);
+
+    return { notify, sendWorkspaceUserActivated, warn };
+  }
+
+  it('emails the company owner and the inviter', async () => {
+    const ctx = arrange([{ invitedBy: inviter, company: { name: 'Acme', createdByUser: owner, memberships: [{ user: otherAdmin }] } }]);
+
+    await ctx.notify(50, 'New User', 'new.user@example.com');
+
+    expect(ctx.sendWorkspaceUserActivated.mock.calls.map(([email]) => email)).toEqual(['olive@example.com', 'ana@example.com']);
+  });
+
+  it('never fails activation when the email cannot be queued', async () => {
+    const ctx = arrange([{ invitedBy: inviter, company: { name: 'Acme', createdByUser: owner, memberships: [] } }]);
+    ctx.sendWorkspaceUserActivated.mockRejectedValue(new Error('queue down'));
+
+    await expect(ctx.notify(50, 'New User', 'new.user@example.com')).resolves.toBeUndefined();
+    await new Promise(setImmediate);
+    expect(ctx.warn).toHaveBeenCalledWith(expect.stringContaining('queue down'));
+  });
+
+  it('falls back to every admin when there is no owner or inviter', async () => {
+    const ctx = arrange([{ invitedBy: null, company: { name: 'Acme', createdByUser: null, memberships: [{ user: inviter }, { user: otherAdmin }] } }]);
+
+    await ctx.notify(50, 'New User', 'new.user@example.com');
+
+    expect(ctx.sendWorkspaceUserActivated.mock.calls.map(([email]) => email)).toEqual(['ana@example.com', 'ben@example.com']);
+  });
+});
+
 describe('AuthService active party profile', () => {
   it('returns only the logged-in user party for the active company', async () => {
     const findFirst = jest.fn().mockResolvedValue({

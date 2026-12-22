@@ -252,6 +252,41 @@ export function buildWorkspaceUserActivatedMail({
   };
 }
 
+export function buildAddOnPurchasedMail({
+  recipientName,
+  companyName,
+  description,
+  addedByName,
+  amountInCents,
+  currency,
+  invoiceNo,
+  billingUrl,
+}: {
+  recipientName: string;
+  companyName: string;
+  description: string;
+  addedByName: string;
+  amountInCents: number;
+  currency: string;
+  invoiceNo: string;
+  billingUrl: string;
+}): MailContent {
+  const title = `Add-on purchased for ${companyName}`;
+  const amount = new Intl.NumberFormat('en-PH', { style: 'currency', currency }).format(amountInCents / 100);
+  const intro = `${addedByName} paid ${amount} for ${description}. Invoice ${invoiceNo} is in Billing & Subscription.`;
+
+  return {
+    subject: title,
+    text: `Hi ${recipientName},\n\n${intro}\n\n${billingUrl}`,
+    html: renderWorkspaceMessage({
+      title,
+      recipientName,
+      intro,
+      content: renderCompanyCard({ companyNames: [companyName], status: `Paid ${amount}`, actionLabel: 'View billing', actionUrl: billingUrl }),
+    }),
+  };
+}
+
 function getAccessTarget(companyNames: string[]): string {
   if (companyNames.length === 0) {
     return 'your workspace';

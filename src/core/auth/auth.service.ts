@@ -30,6 +30,7 @@ import { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 import { sanitizeUser } from '../../common/mappers/user.mapper';
 import { normalizeEmail } from '../../common/utils/email.util';
+import { resolveOwnerRecipients } from '../../common/utils/owner-recipients.util';
 import { getSubscriptionAccessDenialReason, resolveEffectiveSubscriptionStatus } from '../../common/utils/subscription-access.util';
 import { CorePrismaService } from '../../prisma/core-prisma.service';
 import type { UserWithMemberships } from '../users/types/user-with-memberships.type';
@@ -726,6 +727,7 @@ export class AuthService {
         company: {
           select: {
             name: true,
+            createdByUser: { select: { email: true, name: true } },
             memberships: {
               where: {
                 role: MembershipRole.ADMIN,
@@ -749,13 +751,14 @@ export class AuthService {
     const recipients = new Map<string, { name: string; companyNames: Set<string> }>();
 
     for (const membership of memberships) {
-      const admins = membership.invitedBy != null ? [membership.invitedBy] : membership.company.memberships.map(({ user }) => user);
+      const admins = resolveOwnerRecipients({
+        owner: membership.company.createdByUser,
+        actor: membership.invitedBy,
+        fallback: membership.company.memberships.map(({ user }) => user),
+        excludeEmail: activatedUserEmail,
+      });
 
       for (const admin of admins) {
-        if (!admin.email || admin.email === activatedUserEmail) {
-          continue;
-        }
-
         const existing = recipients.get(admin.email);
 
         if (existing) {
@@ -770,11 +773,14 @@ export class AuthService {
       }
     }
 
-    await Promise.all(
-      [...recipients.entries()].map(([email, recipient]) =>
-        this.authMailService.sendWorkspaceUserActivated(email, recipient.name, activatedUserName, activatedUserEmail, [...recipient.companyNames]),
-      ),
-    );
+    // The account is already active, so a delivery failure is only logged.
+    for (const [email, recipient] of recipients) {
+      void this.authMailService
+        .sendWorkspaceUserActivated(email, recipient.name, activatedUserName, activatedUserEmail, [...recipient.companyNames])
+        .catch((error: unknown) =>
+          this.logger.warn(`Unable to queue activation email for ${email}: ${error instanceof Error ? error.message : 'Unknown error'}`),
+        );
+    }
   }
 
   private async loginActivatedUser(user: UserWithMemberships, requestedCompanyId: number | null) {
