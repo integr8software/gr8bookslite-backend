@@ -66,6 +66,8 @@ export class WorkspaceCompaniesService {
               memberships: {
                 some: {
                   userId: user.id,
+                  // Members see their company through Books; the workspace list is for companies they administer.
+                  role: MembershipRole.ADMIN,
                   status: {
                     notIn: [MembershipStatus.REMOVED, MembershipStatus.INVITED],
                   },
