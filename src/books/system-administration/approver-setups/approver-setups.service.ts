@@ -4,6 +4,7 @@ import { Prisma as CorePrisma } from '#gr8neo/prisma/core';
 import { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
+import { PermissionService } from '../../../common/access/permissions/permission.service';
 import { CreateApproverSetupDto } from './dto/create-approver-setup.dto';
 import {
   ApproverSetupModulesResponse,
@@ -23,11 +24,29 @@ const ApproverSetupInclude = {
 } satisfies Prisma.ApproverSetupInclude;
 type ApproverSetupWithApprovers = Prisma.ApproverSetupGetPayload<{ include: typeof ApproverSetupInclude }>;
 
+/** The Approval Management module and its primary permission share this code. */
+const ApprovalManagementPermissionCode = 'AM';
+const ApproverRolePermissionsSelect = {
+  permissions: {
+    where: { permission: { code: ApprovalManagementPermissionCode, isActive: true } },
+    select: {
+      canView: true,
+      canCreate: true,
+      canUpdate: true,
+      canCancel: true,
+      canUncancel: true,
+      canExport: true,
+      permission: { select: { code: true } },
+    },
+  },
+} satisfies CorePrisma.CompanyRoleSelect;
+
 @Injectable()
 export class ApproverSetupsService {
   constructor(
     private readonly prisma: BooksPrismaService,
     private readonly core: CoreLookupService,
+    private readonly permissions: PermissionService,
   ) {}
 
   async findModules(): Promise<ApproverSetupModulesResponse> {
@@ -255,13 +274,10 @@ export class ApproverSetupsService {
     const page = Math.max(query.page, 1);
     const limit = Math.min(Math.max(query.limit, 1), 100);
     const search = query.search?.trim();
+    const approvalManagementUserIds = await this.findApprovalManagementUserIds(companyId);
     const users = await this.core.findManyUsers({
       where: {
-        memberships: {
-          some: {
-            companyId,
-          },
-        },
+        id: { in: approvalManagementUserIds },
         ...(search
           ? {
               OR: [
@@ -338,7 +354,54 @@ export class ApproverSetupsService {
       throw new BadRequestException(`Approver user ids do not belong to this company: ${missingIds.join(', ')}`);
     }
 
+    const approvalManagementUserIds = new Set(await this.findApprovalManagementUserIds(companyId, approverUserIds));
+    const usersWithoutAccess = approverUserIds.filter((userId) => !approvalManagementUserIds.has(userId));
+
+    if (usersWithoutAccess.length > 0) {
+      throw new BadRequestException(`Approver user ids have no access to Approval Management: ${usersWithoutAccess.join(', ')}`);
+    }
+
     return approverUserIds;
+  }
+
+  /**
+   * Active members who can open Approval Management: company admins, or members whose roles and
+   * overrides grant any action on its primary permission (the same rule that shows it in the sidebar).
+   */
+  private async findApprovalManagementUserIds(companyId: number, userIds?: number[]): Promise<number[]> {
+    const memberships = await this.core.findManyMemberships({
+      where: {
+        companyId,
+        status: 'ACTIVE',
+        ...(userIds ? { userId: { in: userIds } } : {}),
+      },
+      select: {
+        userId: true,
+        role: true,
+        companyRole: { select: ApproverRolePermissionsSelect },
+        unitAccess: { select: { companyRole: { select: ApproverRolePermissionsSelect } } },
+        permissionOverrides: {
+          where: { permission: { code: ApprovalManagementPermissionCode, isActive: true } },
+          select: {
+            canView: true,
+            canCreate: true,
+            canUpdate: true,
+            canCancel: true,
+            canUncancel: true,
+            canExport: true,
+            permission: { select: { code: true } },
+          },
+        },
+      },
+    });
+
+    return memberships
+      .filter(
+        (membership) =>
+          membership.role === 'ADMIN' ||
+          this.permissions.computePermissions(membership, []).some((key) => key.startsWith(`${ApprovalManagementPermissionCode}:`)),
+      )
+      .map((membership) => membership.userId);
   }
 
   private async mapSetup(setup: ApproverSetupWithApprovers) {
