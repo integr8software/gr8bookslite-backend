@@ -22,16 +22,75 @@ describe('BillingService', () => {
     const cacheManager = {
       wrap: jest.fn(async (_key: string, factory: () => Promise<unknown>) => factory()),
     };
+    const authMailService = { sendAddOnPurchased: jest.fn().mockResolvedValue(undefined) };
     const service = new BillingService(
       { persistence: prisma as never } as never,
       paymongo as never,
       applier as never,
-      { get: jest.fn() } as never,
+      { get: jest.fn((key: string) => (key === 'FRONTEND_URL' ? 'https://app.example.com' : undefined)) } as never,
       cacheManager as never,
+      authMailService as never,
     );
 
-    return { cacheManager, prisma, service };
+    return { authMailService, cacheManager, prisma, service };
   }
+
+  describe('add-on purchased email', () => {
+    const owner = { id: 2, name: 'Olive', email: 'olive@example.com' };
+    const admin = { id: 7, name: 'Ana', email: 'ana@example.com' };
+
+    function arrange(actor: typeof owner) {
+      const findAttempts = jest.fn().mockResolvedValue([
+        {
+          amountInCents: 9276,
+          currency: 'PHP',
+          subscriptionInvoice: { id: 1, invoiceNumber: 'GBN-INV-1', description: 'Additional user (prorated Dec 22 – Jan 5)' },
+          company: { id: 1, name: 'League Of Jisun', createdByUser: owner },
+        },
+      ]);
+
+      return {
+        ...createService({ user: { findUnique: jest.fn().mockResolvedValue(actor) }, billingPaymentAttempt: { findMany: findAttempts } }),
+        findAttempts,
+      };
+    }
+
+    it('emails the company owner and the paying admin', async () => {
+      const ctx = arrange(admin);
+
+      await ctx.service.notifyAddOnPurchased(7, [1]);
+
+      expect(ctx.findAttempts).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: [1] } } }));
+      expect(ctx.authMailService.sendAddOnPurchased.mock.calls.map(([email]) => email)).toEqual(['olive@example.com', 'ana@example.com']);
+      expect(ctx.authMailService.sendAddOnPurchased).toHaveBeenCalledWith('olive@example.com', {
+        recipientName: 'Olive',
+        companyName: 'League Of Jisun',
+        description: 'Additional user (prorated Dec 22 – Jan 5)',
+        addedByName: 'Ana',
+        amountInCents: 9276,
+        currency: 'PHP',
+        invoiceNo: 'GBN-INV-1',
+        billingUrl: 'https://app.example.com/workspace/billing-and-subscription/1',
+      });
+    });
+
+    it('emails the owner once when the owner paid', async () => {
+      const ctx = arrange(owner);
+
+      await ctx.service.notifyAddOnPurchased(2, [1]);
+
+      expect(ctx.authMailService.sendAddOnPurchased).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends nothing for free add-ons and never throws', async () => {
+      const ctx = arrange(admin);
+      ctx.authMailService.sendAddOnPurchased.mockRejectedValue(new Error('queue down'));
+
+      await ctx.service.notifyAddOnPurchased(7, []);
+      expect(ctx.findAttempts).not.toHaveBeenCalled();
+      await expect(ctx.service.notifyAddOnPurchased(7, [1])).resolves.toBeUndefined();
+    });
+  });
 
   it('normalizes a plan scope before querying and caches by normalized scope', async () => {
     const { cacheManager, prisma, service } = createService();

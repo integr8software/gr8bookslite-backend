@@ -1,4 +1,5 @@
 import {
+  buildAddOnPurchasedMail,
   buildCompanyCreatedMail,
   buildOnboardingCongratulationsMail,
   buildPasswordResetCodeMail,
@@ -215,5 +216,27 @@ describe('auth mail templates', () => {
 
     expect(mail.html).toContain('href="https://app.example.com/activate-account?email=ana%40example.com&amp;token=abc"');
     expect(mail.text).toContain(activationUrl);
+  });
+
+  it('renders the add-on purchased email with the amount, invoice, and a billing link', () => {
+    const mail = buildAddOnPurchasedMail({
+      recipientName: injectedName,
+      companyName: 'League Of Jisun',
+      description: 'Additional user (prorated Dec 22 – Jan 5)',
+      addedByName: 'Ana',
+      amountInCents: 9276,
+      currency: 'PHP',
+      invoiceNo: 'GBN-INV-1',
+      billingUrl: `${frontendUrl}/workspace/billing-and-subscription`,
+    });
+
+    expect(mail.subject).toBe('Add-on purchased for League Of Jisun');
+    expect(mail.text).toContain('₱92.76');
+    expect(mail.text).toContain('GBN-INV-1');
+    expect(mail.text).toContain('Additional user (prorated Dec 22 – Jan 5)');
+    expect(mail.text).toContain('Ana');
+    expect(mail.html).toContain(`${frontendUrl}/workspace/billing-and-subscription`);
+    expect(mail.html).toContain(escapedName);
+    expect(mail.html).not.toContain(injectedName);
   });
 });

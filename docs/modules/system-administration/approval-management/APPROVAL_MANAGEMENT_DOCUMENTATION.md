@@ -389,3 +389,15 @@ For backend changes, cover the relevant items:
 - Final approval updates approval progress, source transaction status, and journal header status together (where journal headers exist). Direct modules (`PCV`, `PCR`, `RF`, `RFR`, `ATS`, `CA`) update source rows without touching journal headers.
 - Disapproval updates approval progress, source transaction status, and journal header status together (where journal headers exist).
 - Completed transactions no longer appear in the pending list.
+
+## DV, CV and RFP approval (2026-12-21)
+
+- When an approval rule applies, a saved Disbursement Voucher, Cash Voucher or Request for Payment stays For Approval until someone approves it in Approval Management. The frontend does not record the saving user's own approval for these three, even when that user is the approver.
+- They keep their temporary number while For Approval. `syncApprovedSourceTransaction` issues the official number on the final approval and clears `temporaryTransactionNo`. A record that already has an official number keeps it when it is approved again.
+- Without an active approval rule they are posted (DV, CV) or approved (RFP) on save and get the official number at once.
+- Other modules still record the saving user's own approval after the save (`canSelfApprove`).
+
+## Approver eligibility (2026-12-22)
+
+- The Approver Setup user list (`GET approver-setups/users`) returns only active company members who can open Approval Management: company admins, or members whose roles and overrides grant any action on the `AM` permission. This is the same rule that shows Approval Management in the sidebar.
+- Creating or updating an approver setup rejects a user without that access (`Approver user ids have no access to Approval Management: …`). An existing setup that already holds such a user is not changed, but it cannot be saved until that user is removed or given access.

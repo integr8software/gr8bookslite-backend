@@ -13,3 +13,13 @@ export function throwConflictOnPrismaUniqueError(error: unknown, message: string
     throw new ConflictException(message);
   }
 }
+
+export function isPrismaForeignKeyError(error: unknown) {
+  if ((error instanceof CorePrisma.PrismaClientKnownRequestError || error instanceof BooksPrisma.PrismaClientKnownRequestError) && error.code === 'P2003') {
+    return true;
+  }
+  return (
+    (error instanceof CorePrisma.PrismaClientUnknownRequestError || error instanceof BooksPrisma.PrismaClientUnknownRequestError) &&
+    /\b23001\b|violates RESTRICT setting of foreign key/.test(error.message)
+  );
+}

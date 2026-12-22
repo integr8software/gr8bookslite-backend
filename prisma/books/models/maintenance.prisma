@@ -1055,6 +1055,7 @@ model Fund {
   fundAccountId          BigInt  @map("fund_account_id")
   cashOverAccountId      BigInt? @map("cash_over_short_account_id")
   cashShortAccountId     BigInt? @map("cash_short_account_id")
+  authorizedLimitAmount  Decimal? @map("authorized_limit_amount") @db.Decimal(18, 2)
 
   remarks             String?    @db.VarChar(500)
   status              FundStatus @default(PENDING)
@@ -1097,6 +1098,7 @@ model Fund {
   acknowledgementReceipts     AcknowledgementReceipt[]     @relation("AcknowledgementReceiptFund")
   custodianAssignments        FundCustodianAssignment[]    @relation("FundCustodianAssignmentFund")
   openings                    FundOpening[]                @relation("FundOpeningFund")
+  limitRequests               FundLimitRequest[]           @relation("FundLimitRequestFund")
 
   @@unique([companyId, fundCode], map: "funds_company_fund_code_key")
   @@unique([companyId, fundName], map: "funds_company_fund_name_key")
@@ -1143,6 +1145,37 @@ model FundOpening {
   @@unique([companyId, transactionNo], map: "fund_openings_company_transaction_no_key")
   @@index([fundId, status], map: "fund_openings_fund_status_idx")
   @@map("fund_openings")
+}
+
+model FundLimitRequest {
+  id              BigInt                 @id @default(autoincrement())
+  companyId       Int                    @map("company_id")
+  fundId          BigInt                 @map("fund_id")
+  transactionNo   String                 @map("transaction_no") @db.VarChar(100)
+  previousAmount  Decimal?               @map("previous_amount") @db.Decimal(18, 2)
+  requestedAmount Decimal                @map("requested_amount") @db.Decimal(18, 2)
+  status          FundLimitRequestStatus @default(FOR_APPROVAL)
+  remarks         String?                @db.VarChar(500)
+
+  submittedByUserId   Int?      @map("submitted_by_user_id")
+  submittedAt         DateTime? @map("submitted_at") @db.Timestamptz(3)
+  approvedByUserId    Int?      @map("approved_by_user_id")
+  approvedAt          DateTime? @map("approved_at") @db.Timestamptz(3)
+  disapprovedByUserId Int?      @map("disapproved_by_user_id")
+  disapprovedAt       DateTime? @map("disapproved_at") @db.Timestamptz(3)
+  cancelledByUserId   Int?      @map("cancelled_by_user_id")
+  cancelledAt         DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason        String?   @map("cancel_reason") @db.VarChar(500)
+  createdByUserId     Int?      @map("created_by_user_id")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedByUserId     Int?      @map("updated_by_user_id")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  fund Fund @relation("FundLimitRequestFund", fields: [fundId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, transactionNo], map: "fund_limit_requests_company_transaction_no_key")
+  @@index([fundId, status], map: "fund_limit_requests_fund_status_idx")
+  @@map("fund_limit_requests")
 }
 
 model FundOpeningItem {
@@ -1496,6 +1529,14 @@ enum FundOpeningStatus {
   FOR_APPROVAL
   APPROVED
   DISAPPROVED
+  CANCELLED
+}
+
+enum FundLimitRequestStatus {
+  FOR_APPROVAL
+  APPROVED
+  DISAPPROVED
+  RETURNED
   CANCELLED
 }
 

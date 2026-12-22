@@ -234,14 +234,13 @@ export class RequestForPaymentService {
     const result = await this.prisma.$transaction(async (tx) => {
       const requestedStatus = assertSavableStatus(dto.status ?? RequestForPaymentStatus.DRAFT);
       const status = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus, this.calculateAmount(dto.details));
-      const temporaryTransactionNo =
-        status === RequestForPaymentStatus.DRAFT
-          ? await generateTemporaryTransactionNumberForCompanyBranch(
-              tx,
-              { branchUnitId, companyId, moduleCode: RequestForPaymentModuleCode },
-              this.core.numberingReferences(),
-            )
-          : null;
+      const temporaryTransactionNo = this.keepsTemporaryNumber(status)
+        ? await generateTemporaryTransactionNumberForCompanyBranch(
+            tx,
+            { branchUnitId, companyId, moduleCode: RequestForPaymentModuleCode },
+            this.core.numberingReferences(),
+          )
+        : null;
       const isIssued = (value: string) => this.isTransactionNoIssued(tx, companyId, value);
       const transactionNo = temporaryTransactionNo
         ? await resolveUnissuedTransactionNumber(
@@ -317,7 +316,7 @@ export class RequestForPaymentService {
     const amount = dto.details === undefined ? Number(existing.amount) : this.calculateAmount(dto.details);
     const status = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus, amount);
     const result = await this.prisma.$transaction(async (tx) => {
-      // An unissued draft keeps its MANUAL entry (or temporary ID) and is issued on submit.
+      // An unissued request keeps its MANUAL entry (or temporary ID) until it is approved.
       const requestedTransactionNo = dto.transactionNo ?? existing.transactionNo;
       const numberingContext = {
         branchUnitId: branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
@@ -327,7 +326,7 @@ export class RequestForPaymentService {
       };
       const finalizedTransactionNo = !existing.temporaryTransactionNo
         ? undefined
-        : status === RequestForPaymentStatus.DRAFT
+        : this.keepsTemporaryNumber(status)
           ? await resolveUnissuedTransactionNumber(
               tx,
               { ...numberingContext, requestedTransactionNumber: requestedTransactionNo, temporaryTransactionNumber: existing.temporaryTransactionNo },
@@ -351,7 +350,7 @@ export class RequestForPaymentService {
           ...this.updateData(dto, branchUnitId, amount, status, user.id),
           ...(await this.resolveHeaderSnapshots(tx, companyId, dto)),
           ...(finalizedTransactionNo ? { transactionNo: finalizedTransactionNo } : {}),
-          temporaryTransactionNo: status === RequestForPaymentStatus.DRAFT ? existing.temporaryTransactionNo : null,
+          temporaryTransactionNo: this.keepsTemporaryNumber(status) ? existing.temporaryTransactionNo : null,
         },
       });
       if (dto.details !== undefined) {
@@ -402,7 +401,7 @@ export class RequestForPaymentService {
       }
       const now = new Date();
       const data: Prisma.RequestForPaymentUncheckedUpdateInput = { status: targetStatus, updatedByUserId: user.id };
-      if (targetStatus !== RequestForPaymentStatus.DRAFT && existing.temporaryTransactionNo) {
+      if (!this.keepsTemporaryNumber(targetStatus) && existing.temporaryTransactionNo) {
         data.transactionNo = await resolveTransactionNumberForCompanyBranch(
           tx,
           {
@@ -904,6 +903,16 @@ export class RequestForPaymentService {
     const treatment = detail.atcTreatment ?? 'None';
     if (treatment === 'Gross Up' && atcPercent >= 100) throw new BadRequestException('Gross Up EWT must be below 100%.');
     return calculateRequestForPaymentLineAmounts(detail.amount ?? 0, vatPercent, atcPercent, treatment);
+  }
+
+  /** A request keeps its temporary number until it is approved, which issues the official one. */
+  private keepsTemporaryNumber(status: RequestForPaymentStatus) {
+    return (
+      status === RequestForPaymentStatus.DRAFT ||
+      status === RequestForPaymentStatus.FOR_APPROVAL ||
+      status === RequestForPaymentStatus.DISAPPROVED ||
+      status === RequestForPaymentStatus.CANCELLED
+    );
   }
 
   private isSubmittedStatus(status: RequestForPaymentStatus) {

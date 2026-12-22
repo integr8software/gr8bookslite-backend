@@ -52,6 +52,8 @@ function fundRow(overrides: Record<string, unknown> = {}) {
     responsibilityCenter: { id: 31n, code: 'ACCT', name: 'Accounting' },
     project: null,
     fundAccount: { id: 41n, accountCode: '1010', accountTitle: 'Petty Cash Fund' },
+    authorizedLimitAmount: null,
+    limitRequests: [],
     ...overrides,
   };
 }
@@ -87,8 +89,9 @@ function createService() {
     hasLiveFundSetup: jest.fn().mockResolvedValue(false),
     getCountSheetSettlement: jest.fn().mockResolvedValue({ status: 'NOT_REQUIRED', settledAmount: 0, varianceAmount: 0, documents: [] }),
   };
-  const service = new FundsService(books, core, currency as never, balance as never, lifecycle as never);
-  return { prisma, service, balance, lifecycle };
+  const fundLimit = { request: jest.fn().mockResolvedValue(null) };
+  const service = new FundsService(books, core, currency as never, balance as never, lifecycle as never, fundLimit as never);
+  return { prisma, service, balance, lifecycle, fundLimit };
 }
 
 jest.mock('../../system-administration/transaction-number-sequences/transaction-number-sequence.helper', () => ({
@@ -129,16 +132,29 @@ describe('FundsService', () => {
   });
 
   it.each([
-    ['cashOverAccountId', ChartAccountType.EXPENSE, 'Cash Over account must be a revenue'],
-    ['cashShortAccountId', ChartAccountType.REVENUE, 'Cash Short account must be an expense'],
-  ])('rejects an incorrect type for %s', async (key, accountType, message) => {
+    ['cashOverAccountId', ChartAccountType.EXPENSE],
+    ['cashShortAccountId', ChartAccountType.ASSET],
+  ])('accepts any posting account type for %s', async (key, accountType) => {
     const { service, prisma } = createService();
     prisma.chartAccount.findFirst.mockImplementation(async ({ where }: { where: { id: bigint } }) => ({
       status: ChartAccountStatus.ACTIVE,
       isPostingAccount: true,
       accountType: where.id === 41n ? ChartAccountType.ASSET : accountType,
     }));
-    await expect(service.create(admin, { ...createDto, [key]: '51' })).rejects.toThrow(message);
+    prisma.fund.findFirst.mockResolvedValue(null);
+    prisma.fund.create.mockResolvedValue(fundRow());
+    await service.create(admin, { ...createDto, [key]: '51' });
+    expect(prisma.fund.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ [key]: 51n }) }));
+  });
+
+  it('still rejects a non-posting Cash Over account', async () => {
+    const { service, prisma } = createService();
+    prisma.chartAccount.findFirst.mockImplementation(async ({ where }: { where: { id: bigint } }) => ({
+      status: ChartAccountStatus.ACTIVE,
+      isPostingAccount: where.id === 41n,
+      accountType: ChartAccountType.ASSET,
+    }));
+    await expect(service.create(admin, { ...createDto, cashOverAccountId: '51' })).rejects.toThrow('Cash Over account must be a posting account');
     expect(prisma.fund.create).not.toHaveBeenCalled();
   });
 
@@ -255,14 +271,29 @@ describe('FundsService', () => {
 
   it.each([
     ['custodian', { custodianPartyId: '22' }, 'The Custodian of a active fund cannot be changed directly.'],
-    ['responsibility center', { responsibilityCenterId: '32' }, 'The Responsibility Center of a active fund cannot be changed directly.'],
     ['currency', { currencyCode: 'USD' }, 'The Currency of a active fund cannot be changed directly.'],
+    ['responsibility center without a reason', { responsibilityCenterId: '32' }, 'Enter the reason for changing the Responsibility Center.'],
   ])('locks the %s once the fund is active', async (_label, dto, message) => {
     const { prisma, service } = createService();
     prisma.fund.findFirst.mockResolvedValueOnce(fundRow({ status: FundStatus.ACTIVE }));
 
     await expect(service.update(admin, '1', dto)).rejects.toThrow(new BadRequestException(message));
     expect(prisma.fund.update).not.toHaveBeenCalled();
+  });
+
+  it('changes the responsibility center of an active fund with a reason and audits it', async () => {
+    const { prisma, service } = createService();
+    prisma.fund.findFirst.mockResolvedValueOnce(fundRow({ status: FundStatus.ACTIVE }));
+    prisma.fund.update.mockResolvedValue(
+      fundRow({ status: FundStatus.ACTIVE, responsibilityCenterId: 32n, responsibilityCenter: { id: 32n, code: 'ADMIN', name: 'Admin' } }),
+    );
+
+    await service.update(admin, '1', { responsibilityCenterId: '32', responsibilityCenterReason: 'Moved to Admin' });
+
+    expect(prisma.fund.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ responsibilityCenterId: 32n }) }));
+    expect(prisma.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ action: 'REASSIGN_RESPONSIBILITY_CENTER' }) }),
+    );
   });
 
   describe('accounting method (decision 2026-12-01)', () => {
@@ -557,6 +588,24 @@ describe('FundsService', () => {
 });
 
 // Decision 2026-12-15: a new fund starts from the Petty Cash Fund or Revolving Fund default account.
+describe('funding options', () => {
+  it('lists only funds with an approved limit and a remaining balance, with the remaining amount', async () => {
+    const { service, prisma, balance } = createService();
+    prisma.fund.findMany.mockResolvedValue([
+      fundRow({ id: 1n, authorizedLimitAmount: 10000 }),
+      fundRow({ id: 2n, fundCode: 'PCF000002', authorizedLimitAmount: 5000 }),
+      fundRow({ id: 3n, fundCode: 'PCF000003', authorizedLimitAmount: null }),
+    ]);
+    balance.getBalance.mockImplementation(async (_companyId: number, fundId: bigint) =>
+      fundId === 1n ? { authorizedAmount: 6000, pendingFundingAmount: 1000 } : { authorizedAmount: 5000, pendingFundingAmount: 0 },
+    );
+
+    const result = await service.findOptions(admin, { statuses: [FundStatus.PENDING, FundStatus.ACTIVE], forFunding: true });
+
+    expect(result.funds).toEqual([expect.objectContaining({ id: '1', remainingFundingAmount: 3000 })]);
+  });
+});
+
 describe('default fund accounts', () => {
   const account = (id: bigint, overrides: Record<string, unknown> = {}) => ({
     id,
@@ -572,16 +621,44 @@ describe('default fund accounts', () => {
   it('reads both roles from Default Accounts and drops an account that no longer fits', async () => {
     const { service, prisma } = createService();
     prisma.companyAccountMapping = {
-      findUnique: jest.fn(({ where }: { where: { companyId_moduleCode_accountRole: { accountRole: string } } }) =>
-        where.companyId_moduleCode_accountRole.accountRole === 'PETTY_CASH_FUND'
-          ? { chartAccount: account(51n) }
-          : { chartAccount: account(52n, { isPostingAccount: false }) },
-      ),
+      findUnique: jest.fn(({ where }: { where: { companyId_moduleCode_accountRole: { accountRole: string } } }) => {
+        const role = where.companyId_moduleCode_accountRole.accountRole;
+        if (role === 'PETTY_CASH_FUND') return { chartAccount: account(51n) };
+        if (role === 'CASH_OVER') return { chartAccount: account(53n, { accountType: ChartAccountType.REVENUE }) };
+        if (role === 'CASH_SHORT') return null;
+        return { chartAccount: account(52n, { isPostingAccount: false }) };
+      }),
     };
 
     await expect(service.findDefaultAccounts(admin)).resolves.toEqual({
       PETTY_CASH: { accountId: '51', accountCode: 'C51', accountTitle: 'Account 51' },
       REVOLVING_FUND: null,
+      cashOver: { accountId: '53', accountCode: 'C53', accountTitle: 'Account 53' },
+      cashShort: null,
     });
+  });
+});
+
+describe('authorized fund amount on save', () => {
+  it('requests the limit for a new fund and returns the reloaded fund', async () => {
+    const { service, prisma, fundLimit } = createService();
+    prisma.fund.findFirst.mockResolvedValueOnce(null).mockResolvedValue(fundRow({ authorizedLimitAmount: 10000 }));
+    prisma.fund.create.mockResolvedValue(fundRow());
+    fundLimit.request.mockResolvedValue({ id: 1n });
+
+    const result = await service.create(admin, { ...createDto, authorizedLimitAmount: 10000 });
+
+    expect(fundLimit.request).toHaveBeenCalledWith(prisma, admin, expect.objectContaining({ id: 1n }), 10000);
+    expect(result.fund).toMatchObject({ authorizedLimitAmount: 10000, pendingLimitRequest: null });
+  });
+
+  it('does not request a limit when none is entered', async () => {
+    const { service, prisma, fundLimit } = createService();
+    prisma.fund.findFirst.mockResolvedValue(null);
+    prisma.fund.create.mockResolvedValue(fundRow());
+
+    await service.create(admin, createDto);
+
+    expect(fundLimit.request).not.toHaveBeenCalled();
   });
 });

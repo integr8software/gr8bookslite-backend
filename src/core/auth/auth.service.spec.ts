@@ -35,6 +35,53 @@ describe('AuthService workspace invitation', () => {
   });
 });
 
+describe('AuthService workspace user activated notice', () => {
+  const owner = { email: 'olive@example.com', name: 'Olive' };
+  const inviter = { email: 'ana@example.com', name: 'Ana' };
+  const otherAdmin = { email: 'ben@example.com', name: 'Ben' };
+
+  function arrange(memberships: unknown[]) {
+    const sendWorkspaceUserActivated = jest.fn().mockResolvedValue(undefined);
+    const warn = jest.fn();
+    const service = Object.create(AuthService.prototype) as AuthService;
+    Object.assign(service, {
+      prismaProvider: { persistence: { membership: { findMany: jest.fn().mockResolvedValue(memberships) } } },
+      authMailService: { sendWorkspaceUserActivated },
+      logger: { warn },
+    });
+    const notify = (
+      service as unknown as { notifyWorkspaceUserActivated: (id: number, name: string, email: string) => Promise<void> }
+    ).notifyWorkspaceUserActivated.bind(service);
+
+    return { notify, sendWorkspaceUserActivated, warn };
+  }
+
+  it('emails the company owner and the inviter', async () => {
+    const ctx = arrange([{ invitedBy: inviter, company: { name: 'Acme', createdByUser: owner, memberships: [{ user: otherAdmin }] } }]);
+
+    await ctx.notify(50, 'New User', 'new.user@example.com');
+
+    expect(ctx.sendWorkspaceUserActivated.mock.calls.map(([email]) => email)).toEqual(['olive@example.com', 'ana@example.com']);
+  });
+
+  it('never fails activation when the email cannot be queued', async () => {
+    const ctx = arrange([{ invitedBy: inviter, company: { name: 'Acme', createdByUser: owner, memberships: [] } }]);
+    ctx.sendWorkspaceUserActivated.mockRejectedValue(new Error('queue down'));
+
+    await expect(ctx.notify(50, 'New User', 'new.user@example.com')).resolves.toBeUndefined();
+    await new Promise(setImmediate);
+    expect(ctx.warn).toHaveBeenCalledWith(expect.stringContaining('queue down'));
+  });
+
+  it('falls back to every admin when there is no owner or inviter', async () => {
+    const ctx = arrange([{ invitedBy: null, company: { name: 'Acme', createdByUser: null, memberships: [{ user: inviter }, { user: otherAdmin }] } }]);
+
+    await ctx.notify(50, 'New User', 'new.user@example.com');
+
+    expect(ctx.sendWorkspaceUserActivated.mock.calls.map(([email]) => email)).toEqual(['ana@example.com', 'ben@example.com']);
+  });
+});
+
 describe('AuthService active party profile', () => {
   it('returns only the logged-in user party for the active company', async () => {
     const findFirst = jest.fn().mockResolvedValue({
@@ -232,6 +279,49 @@ describe('AuthService registration atomicity', () => {
         password: validRegistration.password,
       }),
     ).resolves.toMatchObject({ accessToken: 'token' });
+  });
+});
+
+describe('AuthService single active session', () => {
+  async function createLoginHarness(activeSessionExpiresAt: Date | null) {
+    const harness = createRegistrationHarness();
+    await harness.service.register(validRegistration);
+    const persistedUser = harness.users[0];
+    harness.usersService.findForAuthByEmail.mockResolvedValue({
+      id: persistedUser.id,
+      email: persistedUser.email,
+      name: persistedUser.name,
+      passwordHash: persistedUser.passwordHash,
+      systemRole: SystemRole.STANDARD,
+      status: UserStatus.ACTIVE,
+      emailVerifiedAt: new Date(),
+      activeSessionId: activeSessionExpiresAt ? 'other-device' : null,
+      activeSessionExpiresAt,
+      memberships: [],
+    });
+    Object.assign(harness.service, {
+      loginActivatedUser: jest.fn().mockResolvedValue({ accessToken: 'token' }),
+      recordAuthAudit: jest.fn().mockResolvedValue(undefined),
+    });
+    return harness;
+  }
+
+  it('blocks login while another device holds a live session', async () => {
+    const harness = await createLoginHarness(new Date(Date.now() + 60_000));
+
+    await expect(harness.service.login({ email: validRegistration.email, password: validRegistration.password })).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('allows login when the other session is forced out or expired', async () => {
+    const live = await createLoginHarness(new Date(Date.now() + 60_000));
+    await expect(live.service.login({ email: validRegistration.email, password: validRegistration.password, forceLogin: true })).resolves.toMatchObject({
+      accessToken: 'token',
+    });
+
+    const expired = await createLoginHarness(new Date(Date.now() - 60_000));
+    await expect(expired.service.login({ email: validRegistration.email, password: validRegistration.password })).resolves.toMatchObject({
+      accessToken: 'token',
+    });
   });
 });
 

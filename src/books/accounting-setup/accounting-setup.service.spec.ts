@@ -236,6 +236,7 @@ describe('AccountingSetupService start over', () => {
     const calls: string[] = [];
     const tx = {
       companyAccountMapping: { deleteMany: jest.fn(() => calls.push('mappings')) },
+      serviceMaintenance: { deleteMany: jest.fn(() => calls.push('services')) },
       chartAccount: {
         updateMany: jest.fn(() => calls.push('parents')),
         deleteMany: jest.fn(() => {
@@ -267,12 +268,12 @@ describe('AccountingSetupService start over', () => {
     return { calls, moduleSettings, service };
   }
 
-  it('deletes the mappings, then the parent links, then the accounts, and closes setup', async () => {
+  it('deletes the mappings, the services, then the parent links, then the accounts, and closes setup', async () => {
     const { calls, moduleSettings, service } = createService({ inProgress: true, path: 'STANDARD' });
 
     await service.reset(user);
 
-    expect(calls).toEqual(['mappings', 'parents', 'accounts']);
+    expect(calls).toEqual(['mappings', 'services', 'parents', 'accounts']);
     expect(moduleSettings.writeLayer).toHaveBeenCalledWith(
       11,
       null,
@@ -292,6 +293,17 @@ describe('AccountingSetupService start over', () => {
   it('explains when other records already use the chart', async () => {
     const inUse = new Prisma.PrismaClientKnownRequestError('Foreign key constraint failed', { code: 'P2003', clientVersion: 'test' });
     const { moduleSettings, service } = createService({ inProgress: true, path: 'OWN' }, inUse);
+
+    await expect(service.reset(user)).rejects.toThrow('Some records already use this chart');
+    expect(moduleSettings.writeLayer).not.toHaveBeenCalled();
+  });
+
+  it('explains an ON DELETE RESTRICT block (Postgres 23001) instead of failing with a server error', async () => {
+    const restricted = new Prisma.PrismaClientUnknownRequestError(
+      'PostgresError { code: "23001", message: "update or delete on table \\"chart_accounts\\" violates RESTRICT setting of foreign key constraint \\"services_maintenance_revenue_coa_id_fkey\\"" }',
+      { clientVersion: 'test' },
+    );
+    const { moduleSettings, service } = createService({ inProgress: true, path: 'OWN' }, restricted);
 
     await expect(service.reset(user)).rejects.toThrow('Some records already use this chart');
     expect(moduleSettings.writeLayer).not.toHaveBeenCalled();

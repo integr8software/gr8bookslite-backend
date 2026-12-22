@@ -144,4 +144,6 @@ export type ActiveUserRecord = {
 export type CompanyAccessContext = {
   user: ActiveUserRecord;
   membership: MembershipAccessRecord | null;
+  /** Login session id of the verified token; tokens signed for the same login must carry it as `sid`. */
+  sessionId?: string;
 };

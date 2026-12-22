@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { FundAccountingMethod, FundClassification, FundStatus } from '#gr8neo/prisma/books';
+import { FundAccountingMethod, FundClassification, FundLimitRequestStatus, FundStatus } from '#gr8neo/prisma/books';
 
 export class FundsCodeNameResponseDto {
   @ApiProperty() id!: string;
@@ -34,6 +34,8 @@ export class FundsReferenceResponseDto {
   cashOverShortAccount!: FundsAccountResponseDto | null;
   @ApiProperty({ type: FundsCodeNameResponseDto, nullable: true, description: 'Copied to documents that pick the fund' })
   project!: FundsCodeNameResponseDto | null;
+  @ApiProperty({ required: false, description: 'forFunding options only: Authorized Fund Amount less cash given or being paid' })
+  remainingFundingAmount?: number;
 }
 
 export class FundBalanceResponseDto {
@@ -73,6 +75,13 @@ export class FundClosureLinksResponseDto {
   @ApiProperty({ type: [FundClosureWriteOffResponseDto] }) writeOffs!: FundClosureWriteOffResponseDto[];
 }
 
+export class FundLimitRequestResponseDto {
+  @ApiProperty() id!: string;
+  @ApiProperty() transactionNo!: string;
+  @ApiProperty() requestedAmount!: number;
+  @ApiProperty({ enum: FundLimitRequestStatus }) status!: FundLimitRequestStatus;
+}
+
 export class FundsResponseDto extends FundsReferenceResponseDto {
   @ApiProperty() remarks!: string;
   @ApiProperty({ nullable: true, type: Date }) activatedAt!: Date | null;
@@ -80,6 +89,10 @@ export class FundsResponseDto extends FundsReferenceResponseDto {
   @ApiProperty({ nullable: true, type: Date, description: 'When the current closure was initiated' }) closureInitiatedAt!: Date | null;
   @ApiProperty({ type: () => FundClosureLinksResponseDto, nullable: true, required: false, description: 'Closed fund only (detail view)' })
   closure?: FundClosureLinksResponseDto | null;
+  @ApiProperty({ nullable: true, type: Number, description: 'Approved Authorized Fund Amount (most cash the fund may hold); null until approved' })
+  authorizedLimitAmount!: number | null;
+  @ApiProperty({ type: FundLimitRequestResponseDto, nullable: true, description: 'Authorized Fund Amount change awaiting approval' })
+  pendingLimitRequest!: FundLimitRequestResponseDto | null;
   @ApiProperty({ description: 'Balance snapshot: received allocation' }) authorizedAmount!: number;
   @ApiProperty({ description: 'Balance snapshot: expected cash on hand' }) expectedCashAmount!: number;
   @ApiProperty({ description: 'Balance snapshot: approved, unreleased vouchers' }) reservedAmount!: number;
@@ -107,6 +120,8 @@ export class FundsPermissionsResponseDto {
   @ApiProperty() canCreate!: boolean;
   @ApiProperty() canUpdate!: boolean;
   @ApiProperty() canExport!: boolean;
+  @ApiProperty({ required: false, description: 'Can add a Cash Voucher (Give Funds)' }) canCreateCv?: boolean;
+  @ApiProperty({ required: false, description: 'Can add a Disbursement Voucher (Give Funds)' }) canCreateDv?: boolean;
 }
 
 export class FundsPaginationResponseDto {
@@ -137,6 +152,10 @@ export class FundDefaultAccountResponseDto {
 export class FundDefaultAccountsResponseDto {
   @ApiProperty({ type: FundDefaultAccountResponseDto, nullable: true }) PETTY_CASH!: FundDefaultAccountResponseDto | null;
   @ApiProperty({ type: FundDefaultAccountResponseDto, nullable: true }) REVOLVING_FUND!: FundDefaultAccountResponseDto | null;
+  @ApiProperty({ type: FundDefaultAccountResponseDto, nullable: true, description: 'Default Accounts role CD:CASH_OVER' })
+  cashOver!: FundDefaultAccountResponseDto | null;
+  @ApiProperty({ type: FundDefaultAccountResponseDto, nullable: true, description: 'Default Accounts role CD:CASH_SHORT' })
+  cashShort!: FundDefaultAccountResponseDto | null;
 }
 
 export class FundsContainerResponseDto {

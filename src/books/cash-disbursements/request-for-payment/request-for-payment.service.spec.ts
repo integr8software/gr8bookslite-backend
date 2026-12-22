@@ -471,6 +471,13 @@ describe('RequestForPaymentService', () => {
     }
   });
 
+  it('keeps the temporary number until the request is approved', () => {
+    const internals = service as unknown as { keepsTemporaryNumber: (status: RequestForPaymentStatus) => boolean };
+    expect(internals.keepsTemporaryNumber(RequestForPaymentStatus.DRAFT)).toBe(true);
+    expect(internals.keepsTemporaryNumber(RequestForPaymentStatus.FOR_APPROVAL)).toBe(true);
+    expect(internals.keepsTemporaryNumber(RequestForPaymentStatus.APPROVED)).toBe(false);
+  });
+
   it('leaves disapproval to the approval decision', async () => {
     const real = new RequestForPaymentService(
       { persistence: {} } as BooksPrismaService,
