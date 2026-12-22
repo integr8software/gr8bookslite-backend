@@ -2043,6 +2043,108 @@
         ]
       }
     },
+    "/api/v1/workspace/invitations": {
+      "get": {
+        "operationId": "WorkspaceInvitationsController_findMine_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkspaceInvitationResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List my pending company invitations",
+        "tags": [
+          "Workspace Users"
+        ]
+      }
+    },
+    "/api/v1/workspace/invitations/{companyId}/accept": {
+      "post": {
+        "operationId": "WorkspaceInvitationsController_accept_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceUserMessageResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Accept a company invitation",
+        "tags": [
+          "Workspace Users"
+        ]
+      }
+    },
+    "/api/v1/workspace/invitations/{companyId}/decline": {
+      "post": {
+        "operationId": "WorkspaceInvitationsController_decline_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceUserMessageResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Decline a company invitation",
+        "tags": [
+          "Workspace Users"
+        ]
+      }
+    },
     "/api/v1/workspace/audit-logs": {
       "get": {
         "operationId": "WorkspaceAuditLogsController_findAll_v1",
@@ -5454,6 +5556,214 @@
         ]
       }
     },
+    "/api/v1/maintenance/import-history/transaction-uploader/analyze": {
+      "post": {
+        "operationId": "ImportHistoryController_analyzeTransactionHeaders_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyzeTransactionUploadHeadersDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportHeaderAnalysisResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suggest transaction upload header mappings",
+        "tags": [
+          "Import History"
+        ]
+      }
+    },
+    "/api/v1/maintenance/import-history/master-data/analyze": {
+      "post": {
+        "operationId": "ImportHistoryController_analyzeMasterHeaders_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyzeMasterImportHeadersDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportHeaderAnalysisResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suggest master data import header mappings",
+        "tags": [
+          "Import History"
+        ]
+      }
+    },
+    "/api/v1/maintenance/import-history/{moduleKey}": {
+      "get": {
+        "operationId": "ImportHistoryController_findAll_v1",
+        "parameters": [
+          {
+            "name": "moduleKey",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportHistoryListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List recent uploads for a module",
+        "tags": [
+          "Import History"
+        ]
+      },
+      "post": {
+        "operationId": "ImportHistoryController_record_v1",
+        "parameters": [
+          {
+            "name": "moduleKey",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordImportHistoryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordImportHistoryResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record an import result for a module",
+        "tags": [
+          "Import History"
+        ]
+      }
+    },
+    "/api/v1/others/query-generator/options": {
+      "get": {
+        "operationId": "QueryGeneratorController_options_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryGeneratorOptionsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List available accounts, centers, and books for report filters",
+        "tags": [
+          "Query Generator"
+        ]
+      }
+    },
+    "/api/v1/others/query-generator/generate": {
+      "post": {
+        "operationId": "QueryGeneratorController_generate_v1",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryGeneratorResultResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Generate a scoped journal query report",
+        "tags": [
+          "Query Generator"
+        ]
+      }
+    },
     "/api/v1/item-management/items": {
       "get": {
         "operationId": "ItemsController_findAll_v1",
@@ -6014,6 +6324,143 @@
         "summary": "Update a form signatory setup record",
         "tags": [
           "Form Signatories"
+        ]
+      }
+    },
+    "/api/v1/financial-setup/chart-of-accounts/import/analyze": {
+      "post": {
+        "operationId": "ChartOfAccountsController_analyzeImport_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyzeChartAccountImportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyzeChartAccountImportResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suggest chart account import column mappings for review",
+        "tags": [
+          "Chart of Accounts"
+        ]
+      }
+    },
+    "/api/v1/financial-setup/chart-of-accounts/import/replacements/latest": {
+      "get": {
+        "operationId": "ChartOfAccountsController_latestReplacement_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LatestChartReplacementResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get the latest restorable Chart of Accounts replacement",
+        "tags": [
+          "Chart of Accounts"
+        ]
+      }
+    },
+    "/api/v1/financial-setup/chart-of-accounts/import/replace": {
+      "post": {
+        "operationId": "ChartOfAccountsController_replaceImport_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceChartAccountsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplaceChartAccountsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Atomically replace the company Chart of Accounts and back up linked setup records",
+        "tags": [
+          "Chart of Accounts"
+        ]
+      }
+    },
+    "/api/v1/financial-setup/chart-of-accounts/import/replacements/{id}/restore": {
+      "post": {
+        "operationId": "ChartOfAccountsController_restoreReplacement_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreChartReplacementResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Restore a previous Chart of Accounts and its linked setup records",
+        "tags": [
+          "Chart of Accounts"
         ]
       }
     },
@@ -8426,6 +8873,43 @@
           }
         ],
         "summary": "Get the next automatic project code",
+        "tags": [
+          "Project Maintenance"
+        ]
+      }
+    },
+    "/api/v1/financial-setup/project-maintenance/import/analyze": {
+      "post": {
+        "operationId": "ProjectMaintenanceController_analyzeImport_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyzeProjectImportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyzeProjectImportResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suggest project import column mappings for review without saving rows",
         "tags": [
           "Project Maintenance"
         ]
@@ -14178,6 +14662,68 @@
         ]
       }
     },
+    "/api/v1/financial-setup/responsibility-centers/upload-history": {
+      "get": {
+        "operationId": "ResponsibilityCentersController_uploadHistory_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponsibilityCenterUploadHistoryResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get responsibility center upload history and audit trail",
+        "tags": [
+          "Responsibility Centers"
+        ]
+      },
+      "post": {
+        "operationId": "ResponsibilityCentersController_recordUpload_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordResponsibilityCenterUploadDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordResponsibilityCenterUploadResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record a responsibility center upload result",
+        "tags": [
+          "Responsibility Centers"
+        ]
+      }
+    },
     "/api/v1/financial-setup/responsibility-centers/{id}": {
       "get": {
         "operationId": "ResponsibilityCentersController_findOne_v1",
@@ -16069,6 +16615,43 @@
         "summary": "Return an approval transaction for revision",
         "tags": [
           "Approval Management"
+        ]
+      }
+    },
+    "/api/v1/approver-setups/import/analyze": {
+      "post": {
+        "operationId": "ApproverSetupsController_analyzeImport_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyzeApproverSetupImportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyzeApproverSetupImportResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suggest approver setup import column mappings",
+        "tags": [
+          "Approver Setups"
         ]
       }
     },
@@ -19397,6 +19980,42 @@
         ]
       }
     },
+    "/api/v1/cash-receipts/bank-deposit/transaction-number": {
+      "get": {
+        "operationId": "BankDepositController_transactionNumber_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current BD input mode and non-reserving number preview.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankDepositNumberSuggestionResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Preview the next Bank Deposit number and input mode",
+        "tags": [
+          "Bank Deposit"
+        ]
+      }
+    },
     "/api/v1/cash-receipts/bank-deposit/banks": {
       "get": {
         "operationId": "BankDepositController_banks_v1",
@@ -20531,6 +21150,43 @@
           }
         ],
         "summary": "List combined active service, collection, and disbursement maintenance types",
+        "tags": [
+          "Journal Voucher"
+        ]
+      }
+    },
+    "/api/v1/general-journal/journal-voucher/import/analyze": {
+      "post": {
+        "operationId": "JournalVoucherController_analyzeImport_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyzeJournalVoucherImportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyzeJournalVoucherImportResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suggest journal voucher detail import column mappings",
         "tags": [
           "Journal Voucher"
         ]
@@ -29660,6 +30316,43 @@
         ]
       }
     },
+    "/api/v1/cash-disbursements/disbursement-voucher/import/analyze": {
+      "post": {
+        "operationId": "DisbursementVoucherController_analyzeImport_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyzeDisbursementImportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyzeDisbursementImportResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suggest disbursement voucher import column mappings",
+        "tags": [
+          "Disbursement Voucher"
+        ]
+      }
+    },
     "/api/v1/cash-disbursements/disbursement-voucher": {
       "get": {
         "operationId": "DisbursementVoucherController_findAll_v1",
@@ -33802,6 +34495,28 @@
               "example": 1,
               "type": "number"
             }
+          },
+          {
+            "name": "sourceApvId",
+            "required": false,
+            "in": "query",
+            "description": "Only requests with a line copied from this AP Voucher",
+            "schema": {
+              "pattern": "^\\d{1,18}$",
+              "example": "1",
+              "type": "string"
+            }
+          },
+          {
+            "name": "sourcePurchaseOrderId",
+            "required": false,
+            "in": "query",
+            "description": "Only requests with a line copied from this Purchase Order",
+            "schema": {
+              "pattern": "^\\d{1,18}$",
+              "example": "1",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -34330,6 +35045,43 @@
         "summary": "Update Request for Payment status",
         "tags": [
           "Request for Payment"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-request/import/analyze": {
+      "post": {
+        "operationId": "PurchaseRequestController_analyzeImport_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyzePurchaseRequestImportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyzePurchaseRequestImportResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suggest purchase request detail import column mappings",
+        "tags": [
+          "Purchase Request"
         ]
       }
     },
@@ -35269,6 +36021,9 @@
             "type": "number"
           },
           "rememberMe": {
+            "type": "boolean"
+          },
+          "forceLogin": {
             "type": "boolean"
           }
         },
@@ -37486,6 +38241,11 @@
               "$ref": "#/components/schemas/WorkspaceUserAddOnPaymentDto"
             }
           },
+          "requireAcceptance": {
+            "type": "boolean",
+            "default": false,
+            "description": "Invite the person instead; they join a company only after accepting."
+          },
           "email": {
             "type": "string",
             "format": "email"
@@ -37568,6 +38328,31 @@
           "name",
           "email",
           "companyAssignments"
+        ]
+      },
+      "WorkspaceInvitationResponseDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "number"
+          },
+          "companyName": {
+            "type": "string"
+          },
+          "invitedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "invitedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "companyId",
+          "companyName",
+          "invitedByName",
+          "invitedAt"
         ]
       },
       "WorkspaceAuditLogResponseDto": {
@@ -42275,6 +43060,363 @@
           "expiresIn"
         ]
       },
+      "AnalyzeTransactionUploadHeadersDto": {
+        "type": "object",
+        "properties": {
+          "moduleCode": {
+            "type": "string",
+            "maxLength": 10
+          },
+          "headers": {
+            "maxItems": 100,
+            "description": "Header names only; row values are not sent for analysis.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fields": {
+            "maxItems": 100,
+            "description": "Allowed destination field names.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "moduleCode",
+          "headers",
+          "fields"
+        ]
+      },
+      "ImportHeaderAnalysisResponseDto": {
+        "type": "object",
+        "properties": {
+          "assistance": {
+            "enum": [
+              "ai",
+              "rules"
+            ],
+            "type": "string"
+          },
+          "mapping": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "nullable": true
+            }
+          }
+        },
+        "required": [
+          "assistance",
+          "mapping"
+        ]
+      },
+      "AnalyzeMasterImportHeadersDto": {
+        "type": "object",
+        "properties": {
+          "moduleKey": {
+            "type": "string",
+            "maxLength": 50,
+            "description": "Allowed master data import module key."
+          },
+          "headers": {
+            "minItems": 1,
+            "maxItems": 100,
+            "description": "Header names only; row values are never sent.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 120
+            }
+          },
+          "fields": {
+            "minItems": 1,
+            "maxItems": 100,
+            "description": "Allowed destination column labels.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 120
+            }
+          }
+        },
+        "required": [
+          "moduleKey",
+          "headers",
+          "fields"
+        ]
+      },
+      "ImportHistoryEntryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "attemptedCount": {
+            "type": "number"
+          },
+          "importedCount": {
+            "type": "number"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "failureReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "actorName": {
+            "type": "string"
+          },
+          "actorEmail": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "fileName",
+          "mode",
+          "attemptedCount",
+          "importedCount",
+          "records",
+          "failureReason",
+          "actorName",
+          "actorEmail",
+          "createdAt"
+        ]
+      },
+      "ImportHistoryListResponseDto": {
+        "type": "object",
+        "properties": {
+          "uploads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportHistoryEntryDto"
+            }
+          }
+        },
+        "required": [
+          "uploads"
+        ]
+      },
+      "RecordImportHistoryDto": {
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "mode": {
+            "enum": [
+              "all-rows",
+              "all-valid",
+              "selected-valid"
+            ],
+            "type": "string"
+          },
+          "attemptedCount": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 5000
+          },
+          "records": {
+            "maxItems": 5000,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 150
+            }
+          },
+          "failureReason": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "fileName",
+          "mode",
+          "attemptedCount",
+          "records"
+        ]
+      },
+      "RecordImportHistoryResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "QueryGeneratorAccountOptionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "accountCode": {
+            "type": "string"
+          },
+          "accountTitle": {
+            "type": "string"
+          },
+          "accountType": {
+            "type": "string",
+            "nullable": true
+          },
+          "accountGroup": {
+            "type": "object",
+            "nullable": true,
+            "description": "Maintained Chart of Accounts group data (JSON)."
+          }
+        },
+        "required": [
+          "id",
+          "accountCode",
+          "accountTitle",
+          "accountType",
+          "accountGroup"
+        ]
+      },
+      "QueryGeneratorCenterOptionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
+      "QueryGeneratorOptionsResponseDto": {
+        "type": "object",
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueryGeneratorAccountOptionDto"
+            }
+          },
+          "centers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueryGeneratorCenterOptionDto"
+            }
+          },
+          "books": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "accounts",
+          "centers",
+          "books"
+        ]
+      },
+      "QueryGeneratorRowDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "referenceType": {
+            "type": "string"
+          },
+          "referenceNo": {
+            "type": "string"
+          },
+          "accountCode": {
+            "type": "string"
+          },
+          "accountTitle": {
+            "type": "string"
+          },
+          "accountType": {
+            "type": "string",
+            "nullable": true
+          },
+          "particulars": {
+            "type": "string"
+          },
+          "costCenter": {
+            "type": "string"
+          },
+          "debit": {
+            "type": "number"
+          },
+          "credit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "date",
+          "referenceType",
+          "referenceNo",
+          "accountCode",
+          "accountTitle",
+          "accountType",
+          "particulars",
+          "costCenter",
+          "debit",
+          "credit"
+        ]
+      },
+      "QueryGeneratorResultResponseDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueryGeneratorRowDto"
+            }
+          },
+          "lineCount": {
+            "type": "number"
+          },
+          "totalDebit": {
+            "type": "number"
+          },
+          "totalCredit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rows",
+          "lineCount",
+          "totalDebit",
+          "totalCredit"
+        ]
+      },
       "ItemSupplierResponseDto": {
         "type": "object",
         "properties": {
@@ -43502,6 +44644,220 @@
         "required": [
           "message",
           "setup"
+        ]
+      },
+      "AnalyzeChartAccountImportDto": {
+        "type": "object",
+        "properties": {
+          "headers": {
+            "minItems": 1,
+            "maxItems": 100,
+            "description": "Source headers only; account rows are not sent to AI.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 120
+            }
+          }
+        },
+        "required": [
+          "headers"
+        ]
+      },
+      "AnalyzeChartAccountImportResponseDto": {
+        "type": "object",
+        "properties": {
+          "assistance": {
+            "enum": [
+              "ai",
+              "rules"
+            ],
+            "type": "string"
+          },
+          "mapping": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "description",
+                "status",
+                "accountLevel",
+                "accountType",
+                "statementSection",
+                "reportAlias",
+                "isPostingAccount",
+                "parentAccount",
+                "accountName",
+                "sourceAccountCode",
+                "normalBalance",
+                "showInReports"
+              ]
+            },
+            "nullable": true,
+            "type": "array"
+          }
+        },
+        "required": [
+          "assistance",
+          "mapping"
+        ]
+      },
+      "ChartReplacementBackupDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "createdAt"
+        ]
+      },
+      "LatestChartReplacementResponseDto": {
+        "type": "object",
+        "properties": {
+          "backup": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ChartReplacementBackupDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "backup"
+        ]
+      },
+      "ReplacementChartAccountRowDto": {
+        "type": "object",
+        "properties": {
+          "accountCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20
+          },
+          "accountName": {
+            "type": "string",
+            "maxLength": 250
+          },
+          "accountLevel": {
+            "enum": [
+              "MAJOR",
+              "SUB1",
+              "SUB2",
+              "SUB3",
+              "SPECIFIC"
+            ],
+            "type": "string"
+          },
+          "parentRowIndex": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0
+          },
+          "accountType": {
+            "enum": [
+              "ASSET",
+              "LIABILITY",
+              "EQUITY",
+              "REVENUE",
+              "EXPENSE"
+            ],
+            "type": "string"
+          },
+          "accountNature": {
+            "enum": [
+              "DEBIT",
+              "CREDIT"
+            ],
+            "type": "string"
+          },
+          "statementSection": {
+            "type": "string",
+            "maxLength": 250
+          },
+          "reportAlias": {
+            "type": "string",
+            "maxLength": 250
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "type": "string"
+          },
+          "isPostingAccount": {
+            "type": "boolean"
+          },
+          "showTotal": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "accountCode",
+          "accountName",
+          "accountLevel",
+          "accountType",
+          "accountNature",
+          "statementSection",
+          "status",
+          "isPostingAccount",
+          "showTotal"
+        ]
+      },
+      "ReplaceChartAccountsDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "minItems": 1,
+            "maxItems": 5000,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReplacementChartAccountRowDto"
+            }
+          }
+        },
+        "required": [
+          "rows"
+        ]
+      },
+      "ReplaceChartAccountsResponseDto": {
+        "type": "object",
+        "properties": {
+          "backupId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "importedCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "backupId",
+          "importedCount"
+        ]
+      },
+      "RestoreChartReplacementResponseDto": {
+        "type": "object",
+        "properties": {
+          "restored": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "restored"
         ]
       },
       "ChartAccountBankAccountResponseDto": {
@@ -45129,6 +46485,10 @@
       "ChartAccountImportFailureDto": {
         "type": "object",
         "properties": {
+          "codeFormat": {
+            "type": "boolean",
+            "description": "True when the code does not fit the structured code format in Module Settings."
+          },
           "row": {
             "type": "number"
           },
@@ -45752,6 +47112,49 @@
           "importedCount"
         ]
       },
+      "SetupMemoNewAccountDto": {
+        "type": "object",
+        "properties": {
+          "parentId": {
+            "type": "string"
+          },
+          "parentCode": {
+            "type": "string"
+          },
+          "parentTitle": {
+            "type": "string"
+          },
+          "accountCode": {
+            "type": "string"
+          },
+          "accountTitle": {
+            "type": "string"
+          },
+          "accountType": {
+            "type": "string"
+          },
+          "accountLevel": {
+            "type": "string"
+          },
+          "accountNature": {
+            "type": "string"
+          },
+          "isPostingAccount": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "parentId",
+          "parentCode",
+          "parentTitle",
+          "accountCode",
+          "accountTitle",
+          "accountType",
+          "accountLevel",
+          "accountNature",
+          "isPostingAccount"
+        ]
+      },
       "SetupMemoAccountSuggestionDto": {
         "type": "object",
         "properties": {
@@ -45767,12 +47170,14 @@
           },
           "accountId": {
             "type": "string"
+          },
+          "newAccount": {
+            "$ref": "#/components/schemas/SetupMemoNewAccountDto"
           }
         },
         "required": [
           "memoKind",
-          "name",
-          "accountId"
+          "name"
         ]
       },
       "AccountingSetupRecommendationsResponseDto": {
@@ -45816,6 +47221,14 @@
             "items": {
               "type": "string",
               "maxLength": 100
+            }
+          },
+          "usedAccountIds": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 30
             }
           }
         },
@@ -46955,6 +48368,55 @@
         },
         "required": [
           "projectCode"
+        ]
+      },
+      "AnalyzeProjectImportDto": {
+        "type": "object",
+        "properties": {
+          "headers": {
+            "minItems": 1,
+            "maxItems": 100,
+            "description": "Source column headers. No project row values are sent to AI.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 120
+            }
+          }
+        },
+        "required": [
+          "headers"
+        ]
+      },
+      "AnalyzeProjectImportResponseDto": {
+        "type": "object",
+        "properties": {
+          "assistance": {
+            "enum": [
+              "ai",
+              "rules"
+            ],
+            "type": "string"
+          },
+          "mapping": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "description",
+                "status",
+                "address",
+                "projectName",
+                "projectBudget"
+              ]
+            },
+            "nullable": true,
+            "description": "Field ID or null for each source column, in order.",
+            "type": "array"
+          }
+        },
+        "required": [
+          "assistance",
+          "mapping"
         ]
       },
       "ProjectMaintenanceContainerResponseDto": {
@@ -50335,6 +51797,283 @@
           "party"
         ]
       },
+      "ImportPartyRowDto": {
+        "type": "object",
+        "properties": {
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "partyCodeNo": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "classification": {
+            "enum": [
+              "INDIVIDUAL",
+              "NON_INDIVIDUAL"
+            ],
+            "type": "string"
+          },
+          "partyEntityType": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "Individual / Sole Proprietor",
+              "Professional / Freelancer",
+              "Partnership",
+              "Corporation",
+              "Non Stock",
+              "Association",
+              "Cooperative",
+              "Non Profit Organization",
+              "NGO / Non-Government Organization",
+              "Foundation",
+              "Government Agency",
+              "Local Government Unit",
+              "Government-Owned or Controlled Corporation",
+              "Educational Institution",
+              "Religious Organization",
+              "Healthcare Institution",
+              "Foreign Company",
+              "International Organization",
+              "Other"
+            ],
+            "maxLength": 120
+          },
+          "partyTypes": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "enum": [
+                "VENDOR",
+                "CUSTOMER",
+                "EMPLOYEE",
+                "MEMBER"
+              ]
+            }
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "type": "string"
+          },
+          "partyName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "tradeName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "firstName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          },
+          "middleName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          },
+          "lastName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          },
+          "suffixName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "honorific": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "gender": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "civilStatus": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "nationality": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "memberRegistrationDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreatePartyAddressDto"
+            }
+          },
+          "defaultReceivableAccount": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "customerAdvanceAccount": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "defaultPayableAccount": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "vendorAdvanceAccount": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "purchaseType": {
+            "type": "array",
+            "nullable": true,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "Goods",
+                "Services",
+                "Assets"
+              ]
+            }
+          },
+          "employeePayableAccount": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "Employee payable Disbursement Type ID, linked to a posting account."
+          },
+          "cashAdvanceLimit": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0
+          },
+          "termId": {
+            "type": "string",
+            "nullable": true
+          },
+          "defaultResponsibilityCenterId": {
+            "type": "string",
+            "nullable": true
+          },
+          "defaultPaymentTypeId": {
+            "type": "string",
+            "nullable": true
+          },
+          "defaultBankAccountId": {
+            "type": "string",
+            "nullable": true
+          },
+          "defaultBank": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "defaultBankAccountNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          },
+          "tin": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^\\d{3}-\\d{3}-\\d{3}(?:-\\d{3}(?:\\d{2})?)?$"
+          },
+          "defaultTaxTreatment": {
+            "type": "string",
+            "enum": [
+              "Gross Up",
+              "Inclusive",
+              "None"
+            ],
+            "description": "EWT treatment. None means no EWT treatment."
+          },
+          "defaultPurchaseInputVatTaxSourceKey": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "defaultPurchaseEwtTaxSourceKey": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "defaultPurchaseFwtTaxSourceKey": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "defaultPurchaseWvatTaxSourceKey": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "defaultSalesOutputVatTaxSourceKey": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "defaultSalesCwtTaxSourceKey": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "defaultSalesWvatTaxSourceKey": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "contactPerson": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255,
+            "format": "email"
+          },
+          "contactNo": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^\\+63 \\d{3} \\d{3} \\d{4}$"
+          },
+          "landline": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "atcCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000,
+            "description": "ATC code, alias or income description for tax catalog matching."
+          }
+        },
+        "required": [
+          "partyCodeNo",
+          "classification",
+          "partyTypes"
+        ]
+      },
       "ImportPartiesDto": {
         "type": "object",
         "properties": {
@@ -50346,7 +52085,7 @@
             "minItems": 1,
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CreatePartyDto"
+              "$ref": "#/components/schemas/ImportPartyRowDto"
             }
           },
           "deferEmployeePayable": {
@@ -55193,6 +56932,143 @@
           "code"
         ]
       },
+      "UploadedResponsibilityCenterDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
+      "ResponsibilityCenterUploadEntryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "attemptedCount": {
+            "type": "number"
+          },
+          "importedCount": {
+            "type": "number"
+          },
+          "centers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UploadedResponsibilityCenterDto"
+            }
+          },
+          "failureReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "actorName": {
+            "type": "string"
+          },
+          "actorEmail": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "fileName",
+          "mode",
+          "attemptedCount",
+          "importedCount",
+          "centers",
+          "failureReason",
+          "actorName",
+          "actorEmail",
+          "createdAt"
+        ]
+      },
+      "ResponsibilityCenterUploadHistoryResponseDto": {
+        "type": "object",
+        "properties": {
+          "uploads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResponsibilityCenterUploadEntryDto"
+            }
+          }
+        },
+        "required": [
+          "uploads"
+        ]
+      },
+      "RecordResponsibilityCenterUploadDto": {
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string",
+            "maxLength": 255,
+            "example": "responsibility-centers.csv"
+          },
+          "mode": {
+            "enum": [
+              "all-rows",
+              "all-valid",
+              "selected-valid"
+            ],
+            "type": "string"
+          },
+          "attemptedCount": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 5000
+          },
+          "centerIds": {
+            "maxItems": 5000,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "failureReason": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "fileName",
+          "mode",
+          "attemptedCount",
+          "centerIds"
+        ]
+      },
+      "RecordResponsibilityCenterUploadResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
       "ResponsibilityCenterContainerResponseDto": {
         "type": "object",
         "properties": {
@@ -57410,6 +59286,57 @@
         },
         "required": [
           "remarks"
+        ]
+      },
+      "AnalyzeApproverSetupImportDto": {
+        "type": "object",
+        "properties": {
+          "headers": {
+            "minItems": 1,
+            "maxItems": 100,
+            "description": "Spreadsheet headers only; approver rows are not sent to AI.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 120
+            }
+          }
+        },
+        "required": [
+          "headers"
+        ]
+      },
+      "AnalyzeApproverSetupImportResponseDto": {
+        "type": "object",
+        "properties": {
+          "assistance": {
+            "enum": [
+              "ai",
+              "rules"
+            ],
+            "type": "string"
+          },
+          "mapping": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "type",
+                "status",
+                "levelName",
+                "level",
+                "moduleScope",
+                "validUntil",
+                "approvers",
+                "condition"
+              ]
+            },
+            "nullable": true,
+            "type": "array"
+          }
+        },
+        "required": [
+          "assistance",
+          "mapping"
         ]
       },
       "ApproverSetupModuleResponseDto": {
@@ -62835,6 +64762,10 @@
           "sourceNo": {
             "type": "string"
           },
+          "partyName": {
+            "type": "string",
+            "nullable": true
+          },
           "sourceAccountId": {
             "type": "string"
           },
@@ -63002,6 +64933,27 @@
           "sourceAccountId",
           "sourceAccountCode",
           "sourceAccountTitle"
+        ]
+      },
+      "BankDepositNumberSuggestionResponseDto": {
+        "type": "object",
+        "properties": {
+          "inputMode": {
+            "enum": [
+              "AUTO",
+              "MANUAL"
+            ],
+            "type": "string",
+            "description": "BD transaction number input mode."
+          },
+          "transactionNumber": {
+            "type": "string",
+            "description": "Next available BD number in AUTO mode; empty in MANUAL mode."
+          }
+        },
+        "required": [
+          "inputMode",
+          "transactionNumber"
         ]
       },
       "BankDepositBankResponseDto": {
@@ -63185,6 +65137,11 @@
           },
           "bankAccountId": {
             "type": "string"
+          },
+          "depositNo": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Required when BD numbering is Manual. Ignored in Auto mode."
           },
           "depositSlipNo": {
             "type": "string",
@@ -64198,6 +66155,53 @@
         },
         "required": [
           "status"
+        ]
+      },
+      "AnalyzeJournalVoucherImportDto": {
+        "type": "object",
+        "properties": {
+          "headers": {
+            "minItems": 1,
+            "maxItems": 100,
+            "description": "Spreadsheet headers only; detail rows are not sent to AI.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 120
+            }
+          }
+        },
+        "required": [
+          "headers"
+        ]
+      },
+      "AnalyzeJournalVoucherImportResponseDto": {
+        "type": "object",
+        "properties": {
+          "assistance": {
+            "enum": [
+              "ai",
+              "rules"
+            ],
+            "type": "string"
+          },
+          "mapping": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "disbursementType",
+                "party",
+                "amount",
+                "particulars"
+              ]
+            },
+            "nullable": true,
+            "type": "array"
+          }
+        },
+        "required": [
+          "assistance",
+          "mapping"
         ]
       },
       "JournalVoucherCopyFromCandidateDto": {
@@ -78083,6 +80087,69 @@
           "status"
         ]
       },
+      "AnalyzeDisbursementImportDto": {
+        "type": "object",
+        "properties": {
+          "headers": {
+            "minItems": 1,
+            "maxItems": 100,
+            "description": "Source column headers. No row values are sent to AI.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 120
+            }
+          },
+          "moduleCode": {
+            "enum": [
+              "DV",
+              "CV",
+              "APV",
+              "PCV",
+              "OR",
+              "CR",
+              "AR",
+              "PVR"
+            ],
+            "type": "string",
+            "default": "DV"
+          }
+        },
+        "required": [
+          "headers"
+        ]
+      },
+      "AnalyzeDisbursementImportResponseDto": {
+        "type": "object",
+        "properties": {
+          "assistance": {
+            "enum": [
+              "ai",
+              "rules"
+            ],
+            "type": "string"
+          },
+          "mapping": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "disbursementType",
+                "responsibilityCenter",
+                "party",
+                "amount",
+                "particulars",
+                "reference"
+              ]
+            },
+            "nullable": true,
+            "type": "array"
+          }
+        },
+        "required": [
+          "assistance",
+          "mapping"
+        ]
+      },
       "DisbursementVoucherDetailResponseDto": {
         "type": "object",
         "properties": {
@@ -86330,6 +88397,47 @@
         },
         "required": [
           "status"
+        ]
+      },
+      "AnalyzePurchaseRequestImportDto": {
+        "type": "object",
+        "properties": {
+          "headers": {
+            "minItems": 1,
+            "maxItems": 100,
+            "description": "Spreadsheet headers only; detail rows are not sent to AI.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 120
+            }
+          }
+        },
+        "required": [
+          "headers"
+        ]
+      },
+      "AnalyzePurchaseRequestImportResponseDto": {
+        "type": "object",
+        "properties": {
+          "assistance": {
+            "enum": [
+              "ai",
+              "rules"
+            ],
+            "type": "string"
+          },
+          "mapping": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "nullable": true
+            }
+          }
+        },
+        "required": [
+          "assistance",
+          "mapping"
         ]
       },
       "PurchaseRequestEntryResponseDto": {

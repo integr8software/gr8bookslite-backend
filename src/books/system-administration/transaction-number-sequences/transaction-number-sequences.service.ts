@@ -467,7 +467,7 @@ export class TransactionNumberSequencesService {
       },
     });
 
-    if (!membership || membership.status === MembershipStatus.REMOVED) {
+    if (!membership || membership.status === MembershipStatus.REMOVED || membership.status === MembershipStatus.INVITED) {
       throw new NotFoundException('Company not found.');
     }
   }

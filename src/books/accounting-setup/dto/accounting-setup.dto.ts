@@ -88,6 +88,8 @@ export class ImportChartOfAccountsDto {
 export class ChartAccountImportFailureDto {
   row!: number;
   message!: string;
+  @ApiPropertyOptional({ description: 'True when the code does not fit the structured code format in Module Settings.' })
+  codeFormat?: boolean;
 }
 
 export class ImportChartOfAccountsResponseDto {
@@ -239,6 +241,14 @@ export class NewAccountSuggestionsDto {
   @IsString({ each: true })
   @MaxLength(100, { each: true })
   roles!: string[];
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  @MaxLength(30, { each: true })
+  usedAccountIds?: string[];
 }
 
 export class NewAccountSuggestionDto {
@@ -264,11 +274,24 @@ export class AccountingSetupRecommendationsResponseDto {
   memoAccounts?: SetupMemoAccountSuggestionDto[];
 }
 
+export class SetupMemoNewAccountDto {
+  @ApiProperty() parentId!: string;
+  @ApiProperty() parentCode!: string;
+  @ApiProperty() parentTitle!: string;
+  @ApiProperty() accountCode!: string;
+  @ApiProperty() accountTitle!: string;
+  @ApiProperty() accountType!: string;
+  @ApiProperty() accountLevel!: string;
+  @ApiProperty() accountNature!: string;
+  @ApiProperty() isPostingAccount!: boolean;
+}
+
 /** AI's account for a default Credit or Debit Type, matched by memo kind and name. */
 export class SetupMemoAccountSuggestionDto {
   @ApiProperty({ enum: MemoKind }) memoKind!: MemoKind;
   @ApiProperty() name!: string;
-  @ApiProperty() accountId!: string;
+  @ApiPropertyOptional() accountId?: string;
+  @ApiPropertyOptional({ type: () => SetupMemoNewAccountDto }) newAccount?: SetupMemoNewAccountDto;
 }
 
 export class CompleteAccountingSetupDto {

@@ -22,6 +22,7 @@ import { UpdatePartyDto } from './dto/update-party.dto';
 import { mapParty } from './mappers/parties.mapper';
 import { PartyInclude } from './prisma/party.include';
 import { normalizePartyPurchaseTypes } from './utils/party-purchase-type.util';
+import { resolvePartyImportAtc } from './utils/party-import-atc.util';
 import type { PartyWithDetails } from './types/party-with-details.type';
 
 import { getActiveCompanyId } from '../../common/utils/module-access.util';
@@ -214,13 +215,23 @@ export class PartiesService {
     // Only while no default exists: once Finish has made one, every employee gets it as usual.
     const deferEmployeePayable =
       Boolean(dto.deferEmployeePayable) && !(await findPartyAccountingAccountOptions(this.prisma, companyId)).defaultAccounts.employeePayableAccount;
+    const atcOptions = dto.parties.some((party) => party.atcCode?.trim())
+      ? await this.prisma.tax.findMany({
+          where: { status: 'ACTIVE', officialAtcCode: { not: null } },
+          select: { officialAtcCode: true, taxCode: true, taxAlias: true, atc: true, taxDescription: true, natureOfIncome: true },
+        })
+      : [];
     const parties = await Promise.all(
       dto.parties.map((party) =>
-        this.normalizeCreateDto(companyId, party, {
-          requirePartyCode: isManual,
-          resolveAddressNames: true,
-          deferEmployeePayable,
-        }),
+        this.normalizeCreateDto(
+          companyId,
+          { ...party, atcCode: resolvePartyImportAtc(party.atcCode, party.classification, atcOptions) || null },
+          {
+            requirePartyCode: isManual,
+            resolveAddressNames: true,
+            deferEmployeePayable,
+          },
+        ),
       ),
     );
 

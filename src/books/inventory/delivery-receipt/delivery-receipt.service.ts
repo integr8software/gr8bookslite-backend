@@ -1,9 +1,11 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '#gr8neo/prisma/books';
+import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { ensureModuleAction } from '../../../common/utils/module-permissions.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { ApprovalManagementService } from '../../system-administration/approval-management/approval-management.service';
@@ -51,6 +53,7 @@ export class DeliveryReceiptService {
 
   async create(user: AuthUser, dto: SaveDeliveryReceiptDto) {
     const companyId = await this.getCompanyId(user);
+    ensureModuleAction(user, companyId, 'DR', PermissionAction.CREATE, 'You do not have permission to create delivery receipts.');
     const branchUnitId = await this.resolveBranch(companyId, dto.branchUnitId);
     const { salesOrderIds, ...headerFields } = await this.resolveHeaderFields(companyId, branchUnitId, dto.formValues);
     try {
@@ -115,6 +118,7 @@ export class DeliveryReceiptService {
 
   async update(user: AuthUser, id: string, dto: SaveDeliveryReceiptDto) {
     const companyId = await this.getCompanyId(user);
+    ensureModuleAction(user, companyId, 'DR', PermissionAction.UPDATE, 'You do not have permission to update delivery receipts.');
     const receiptId = parsePositiveBigIntId(id);
     const existing = await this.findRecord(companyId, receiptId);
     assertNotReversed(existing);
@@ -175,6 +179,8 @@ export class DeliveryReceiptService {
     const companyId = await this.getCompanyId(user);
     const receiptId = parsePositiveBigIntId(id);
     const existing = await this.findRecord(companyId, receiptId);
+    const action = dto.status === 'Cancelled' ? PermissionAction.CANCEL : existing.status === 'Cancelled' ? PermissionAction.UNCANCEL : PermissionAction.UPDATE;
+    ensureModuleAction(user, companyId, 'DR', action, `You do not have permission to ${action} delivery receipts.`);
     const values = existing.formValues as Record<string, unknown>;
     assertNotReversed(existing);
     if (existing.status === 'Posted' && dto.status !== 'Posted') {
@@ -207,6 +213,7 @@ export class DeliveryReceiptService {
    */
   async reverse(user: AuthUser, id: string, dto: ReverseDeliveryReceiptDto) {
     const companyId = await this.getCompanyId(user);
+    ensureModuleAction(user, companyId, 'DR', PermissionAction.CANCEL, 'You do not have permission to reverse delivery receipts.');
     const receiptId = parsePositiveBigIntId(id);
     const reason = dto.reason.trim();
     if (!reason) throw new BadRequestException('Enter the reason for reversing this Delivery Receipt.');
@@ -291,6 +298,7 @@ export class DeliveryReceiptService {
 
   async remove(user: AuthUser, id: string) {
     const companyId = await this.getCompanyId(user);
+    ensureModuleAction(user, companyId, 'DR', PermissionAction.CANCEL, 'You do not have permission to delete delivery receipts.');
     const receiptId = parsePositiveBigIntId(id);
     const receipt = await this.findRecord(companyId, receiptId);
     if (receipt.status === 'Posted') throw new BadRequestException('Reverse the posted Delivery Receipt before deleting it.');

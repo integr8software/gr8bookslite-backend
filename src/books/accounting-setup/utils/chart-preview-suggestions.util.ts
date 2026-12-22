@@ -31,6 +31,7 @@ Leave a list empty when nothing applies.`;
 const DebitTypes: string[] = [ChartAccountType.ASSET, ChartAccountType.EXPENSE];
 const Types: string[] = Object.values(ChartAccountType);
 const ContraTitle = /\b(allowance|accumulated|accum)\b/i;
+const CostTitle = /^cost of\b/i;
 const LevelValue = /^(account type|account sub ?type|main account|(sub ?)?category|sub account|major|specific|sub ?[123])$/i;
 const SectionValue = /^(balance sheet|income statement|profit (and|&) loss|statement of financial position|statement of comprehensive income)$/i;
 
@@ -114,22 +115,42 @@ export function suggestChartFixes(rows: ChartAccountImportRow[], addedRowNumbers
     return candidates.find((group) => addedRowNumbers.includes(group.rowNumber)) ?? candidates[0];
   };
   const retypedByAi = new Set<number>();
+  // AI answers vary (QA 2026-12-17: "Cost of Sales" typed REVENUE was missed): a cost typed as revenue is always flagged.
+  const aiTyped = new Set((ai.types ?? []).map((item) => item.row));
+  const ruleTypes = rows
+    .filter((row) => row.accountType === ChartAccountType.REVENUE && CostTitle.test(row.accountTitle ?? '') && !aiTyped.has(row.rowNumber))
+    .map((row) => ({ row: row.rowNumber, accountType: ChartAccountType.EXPENSE, reason: 'A cost is an EXPENSE account.', rule: true }));
 
-  for (const item of ai.types ?? []) {
+  for (const item of [...(ai.types ?? []), ...ruleTypes]) {
     const row = byRow.get(item.row as number);
     const type = typeof item.accountType === 'string' ? item.accountType.toUpperCase() : '';
-    if (!row || !Types.includes(type) || type === row.accountType) continue;
+    if (!row || !Types.includes(type) || type === row.accountType || retypedByAi.has(row.rowNumber)) continue;
     const reason = typeof item.reason === 'string' && item.reason.trim() ? ` ${item.reason.trim().slice(0, 200)}` : '';
     const parent = row.parentAccountCode?.trim() ? byCode.get(row.parentAccountCode.trim()) : undefined;
-    const newParent = parent && parent.accountType !== type ? parentOfType(row, type) : undefined;
+    const newParent = parent && parent.accountType !== type && !retypedByAi.has(parent.rowNumber) ? parentOfType(row, type) : undefined;
     retypedByAi.add(row.rowNumber);
     suggestions.push({
       row: row.rowNumber,
       message:
-        `"${row.accountTitle}" reads like ${type}, not ${row.accountType} (AI).${reason} Suggested: ${type} with ${normalNature(type)} nature` +
+        `"${row.accountTitle}" reads like ${type}, not ${row.accountType}${'rule' in item ? '' : ' (AI)'}.${reason} Suggested: ${type} with ${normalNature(type)} nature` +
         (newParent ? `, under ${newParent.accountCode} ${newParent.accountTitle} (a parent must have the same type).` : '.'),
       changes: { accountType: type, accountNature: normalNature(type), ...(newParent ? { parentAccountCode: newParent.accountCode } : {}) },
     });
+    // A child must have its parent's type, so the accounts under a retyped group take the same type.
+    if (isYes(row.isPostingAccount)) continue;
+    const below = (code: string): ChartAccountImportRow[] =>
+      rows
+        .filter((child) => child.parentAccountCode?.trim() === code)
+        .flatMap((child) => [child, ...(child.accountCode ? below(child.accountCode.trim()) : [])]);
+    for (const child of row.accountCode ? below(row.accountCode.trim()) : []) {
+      if (retypedByAi.has(child.rowNumber) || child.accountType === type) continue;
+      retypedByAi.add(child.rowNumber);
+      suggestions.push({
+        row: child.rowNumber,
+        message: `Its group ${row.accountCode} ${row.accountTitle} is suggested as ${type}, and an account must have its parent's type. Suggested: ${type} with ${normalNature(type)} nature.`,
+        changes: { accountType: type, accountNature: normalNature(type) },
+      });
+    }
   }
 
   for (const row of rows) {
@@ -189,7 +210,8 @@ export function suggestChartMapping(rows: WorkbookRow[], mapping: ChartWorkbookM
 function levelFor(value: string) {
   if (/^(account type|major)$/i.test(value)) return ChartAccountLevel.MAJOR;
   if (/^(sub account|specific)$/i.test(value)) return ChartAccountLevel.SPECIFIC;
-  if (/^(sub ?category|sub ?3)$/i.test(value)) return ChartAccountLevel.SUB3;
+  // Old-system exports put a "Main Account" under a Category (Accounts Payables under Current Liabilities).
+  if (/^(sub ?category|main account|sub ?3)$/i.test(value)) return ChartAccountLevel.SUB3;
   if (/^(category|sub ?2)$/i.test(value)) return ChartAccountLevel.SUB2;
   return ChartAccountLevel.SUB1;
 }

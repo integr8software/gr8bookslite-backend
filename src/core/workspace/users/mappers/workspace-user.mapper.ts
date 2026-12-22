@@ -1,3 +1,4 @@
+import { MembershipStatus } from '#gr8neo/prisma/core';
 import type { WorkspaceUserResponse } from '../interfaces/workspace-user-response.interface';
 import type { WorkspaceUserMembershipRecord } from '../prisma/workspace-user.include';
 
@@ -27,6 +28,7 @@ export function mapWorkspaceUserMemberships(memberships: WorkspaceUserMembership
 
     if (current) {
       current.companyAssignments.push(assignment);
+      if (membership.status === MembershipStatus.INVITED) current.status = MembershipStatus.INVITED;
       continue;
     }
 
@@ -35,7 +37,8 @@ export function mapWorkspaceUserMemberships(memberships: WorkspaceUserMembership
       name: membership.user.name,
       email: membership.user.email,
       contactNumber: membership.user.contactNumber,
-      status: membership.user.status,
+      // One unanswered invitation is enough to show the user as pending, so an admin can resend or cancel it.
+      status: membership.status === MembershipStatus.INVITED ? MembershipStatus.INVITED : membership.user.status,
       lastLogin: membership.lastAccessedAt?.toISOString() ?? null,
       profileImageUrl: membership.user.avatarPublicUrl,
       companyAssignments: [assignment],

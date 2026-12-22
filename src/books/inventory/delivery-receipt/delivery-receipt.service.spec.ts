@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { Prisma } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -222,6 +222,43 @@ describe('DeliveryReceiptService', () => {
 
     expect(assertReceiptReadyForPosting).not.toHaveBeenCalled();
     expect(update.mock.calls[0][0].data).not.toHaveProperty('postedAt');
+  });
+
+  it('lets a role with view/create/update edit receipts but not cancel, uncancel, reverse or delete them', async () => {
+    const billing = { id: 9, companyId: 12, role: AppRole.USER, permissions: ['DR:view', 'DR:create', 'DR:update'] } as AuthUser;
+    const viewer = { ...billing, permissions: ['DR:view'] };
+    const serviceFor = (status: string) => {
+      const existing = {
+        id: 31n,
+        branchUnitId: 4,
+        customerName: 'Acme Trading',
+        deliveryDate: new Date('2026-11-13'),
+        documentDate: new Date('2026-11-13'),
+        exchangeRate: new Prisma.Decimal(1),
+        formValues: {},
+        status,
+        totalQuantity: new Prisma.Decimal(0),
+        transactionNo: 'DR-0001',
+      };
+      const tx = { deliveryReceipt: { update: jest.fn().mockImplementation(({ data }) => Promise.resolve({ ...existing, ...data })) } };
+      const prisma = {
+        persistence: {
+          deliveryReceipt: { findFirst: jest.fn().mockResolvedValue(existing) },
+          $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
+        },
+      } as unknown as BooksPrismaService;
+      const core = { assertCompanyAccess: jest.fn().mockResolvedValue(undefined) } as unknown as CoreLookupService;
+      return new DeliveryReceiptService(prisma, core, {} as ApprovalManagementService);
+    };
+    const dto = { branchUnitId: 4, customerName: 'Acme', documentDate: '2026-11-13', deliveryDate: '2026-11-13', totalQuantity: 0, formValues: {} };
+
+    await expect(serviceFor('Draft').updateStatus(billing, '31', { status: 'For Approval' })).resolves.toBeDefined();
+    await expect(serviceFor('Draft').updateStatus(billing, '31', { status: 'Cancelled' })).rejects.toThrow(ForbiddenException);
+    await expect(serviceFor('Cancelled').updateStatus(billing, '31', { status: 'Draft' })).rejects.toThrow(ForbiddenException);
+    await expect(serviceFor('Posted').reverse(billing, '31', { reason: 'Returned' })).rejects.toThrow(ForbiddenException);
+    await expect(serviceFor('Draft').remove(billing, '31')).rejects.toThrow(ForbiddenException);
+    await expect(serviceFor('Draft').create(viewer, dto)).rejects.toThrow(ForbiddenException);
+    await expect(serviceFor('Draft').update(viewer, '31', dto)).rejects.toThrow(ForbiddenException);
   });
 
   describe('reverse', () => {

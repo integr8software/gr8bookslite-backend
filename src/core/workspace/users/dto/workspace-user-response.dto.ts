@@ -92,6 +92,20 @@ export class WorkspaceAvailableEmployeePartiesResponseDto {
   parties!: WorkspaceAvailableEmployeePartyResponseDto[];
 }
 
+export class WorkspaceInvitationResponseDto {
+  @ApiProperty()
+  companyId!: number;
+
+  @ApiProperty()
+  companyName!: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  invitedByName!: string | null;
+
+  @ApiProperty()
+  invitedAt!: Date;
+}
+
 export class WorkspaceUserMessageResponseDto {
   @ApiProperty()
   message!: string;

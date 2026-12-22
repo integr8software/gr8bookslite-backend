@@ -84,6 +84,21 @@ describe('suggestChartFixes', () => {
     expect(suggestions.find((item) => item.row === 5)?.changes).toEqual({ accountType: 'REVENUE', accountNature: 'CREDIT', parentAccountCode: '4900000' });
     expect(suggestions.find((item) => item.row === 6)?.changes).toEqual({ parentAccountCode: '5590000' });
   });
+
+  it('retypes a "Cost of" group typed REVENUE without AI, with every account under it', () => {
+    const revenue = { accountType: 'REVENUE', accountNature: 'CREDIT' };
+    const chart = [
+      row(1, '40000000', 'Revenues', { ...revenue, accountLevel: 'MAJOR', isPostingAccount: 'No' }),
+      row(2, '41000000', 'Cost of Sales', { ...revenue, accountNature: 'DEBIT', accountLevel: 'SUB1', isPostingAccount: 'No', parentAccountCode: '40000000' }),
+      row(3, '41000200', 'Applied Direct Labor', { ...revenue, parentAccountCode: '41000000' }),
+      row(4, '50000000', 'Expenses', { accountLevel: 'MAJOR', isPostingAccount: 'No' }),
+    ];
+    const suggestions = suggestChartFixes(chart, []);
+    expect(suggestions.filter((item) => item.row === 2).map((item) => item.changes)).toEqual([
+      { accountType: 'EXPENSE', accountNature: 'DEBIT', parentAccountCode: '50000000' },
+    ]);
+    expect(suggestions.find((item) => item.row === 3)?.changes).toEqual({ accountType: 'EXPENSE', accountNature: 'DEBIT' });
+  });
 });
 
 describe('suggestChartMapping and file levels', () => {

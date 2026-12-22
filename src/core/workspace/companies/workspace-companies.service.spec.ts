@@ -63,6 +63,17 @@ describe('WorkspaceCompaniesService', () => {
     return { auditLogsService, billingService, logoStorageService, prisma, service };
   }
 
+  it('lists only companies the user administers, not ones they were added to as a member', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const { service } = createService({ company: { findMany } });
+
+    await service.findAll({ id: 60, role: AppRole.ADMIN } as AuthUser);
+
+    expect(findMany.mock.calls[0]?.[0]?.where).toEqual({
+      memberships: { some: { userId: 60, role: MembershipRole.ADMIN, status: { notIn: [MembershipStatus.REMOVED, MembershipStatus.INVITED] } } },
+    });
+  });
+
   it('requires a confirmed additional-company payment before company creation can proceed', async () => {
     const { prisma, service } = createService();
     const verifyPayment = (
