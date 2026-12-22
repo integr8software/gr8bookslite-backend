@@ -40,7 +40,6 @@ import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-n
 import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { FundLifecycleSyncService } from '../../financial-setup/funds/services/fund-lifecycle-sync.service';
-import { assertBankCheckNumbersAvailable } from '../../financial-setup/bank-accounts/bank-accounts.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { resolveTaxId } from '../../../common/utils/tax.util';
 import { AccountsPayableVoucherCopySourceService } from '../../accounts-payable/accounts-payable-voucher/copy-from/accounts-payable-voucher-copy-source.service';
@@ -301,16 +300,6 @@ export class CashVoucherService {
         const references = await this.resolveVoucherReferences(tx, companyId, effectiveDto, {
           requireDetailAccounts: this.requiresSubmissionValidation(targetStatus),
         });
-        if (references.creditAccount && effectiveDto.details?.some((detail) => detail.checkNo?.trim())) {
-          const bank = await tx.bankAccount.findFirst({ where: { companyId, coaId: references.creditAccount.id }, select: { id: true } });
-          if (bank)
-            await assertBankCheckNumbersAvailable(tx, {
-              companyId,
-              bankId: bank.id,
-              checkNumbers: effectiveDto.details.map((detail) => detail.checkNo ?? ''),
-              document: 'CV',
-            });
-        }
         const requestedTransactionNo = effectiveDto.voucherNo || effectiveDto.transactionNo;
         const transactionNo = temporaryTransactionNo
           ? await this.resolveUnissuedTransactionNumber(tx, { branchUnitId, companyId, requestedTransactionNo, temporaryTransactionNo })
@@ -572,20 +561,6 @@ export class CashVoucherService {
         const references = await this.resolveVoucherReferences(tx, companyId, effectiveDto, {
           requireDetailAccounts: this.requiresSubmissionValidation(targetStatus),
         });
-        if ((dto.details ?? current.details).some((detail) => detail.checkNo?.trim())) {
-          const coaId = references.creditAccount?.id ?? current.creditAccountId;
-          if (coaId) {
-            const bank = await tx.bankAccount.findFirst({ where: { companyId, coaId }, select: { id: true } });
-            if (bank)
-              await assertBankCheckNumbersAvailable(tx, {
-                companyId,
-                bankId: bank.id,
-                checkNumbers: (dto.details ?? current.details).map((detail) => detail.checkNo ?? ''),
-                document: 'CV',
-                documentId: voucherId,
-              });
-          }
-        }
         const requestedTransactionNo = effectiveDto.voucherNo || effectiveDto.transactionNo;
         const transactionNo = temporaryTransactionNo
           ? await this.resolveUnissuedTransactionNumber(tx, {
