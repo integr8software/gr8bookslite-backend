@@ -157,7 +157,7 @@ describe('WorkspaceBillingSubscriptionsService', () => {
     expect(response.paymentMethods[0]?.externalPaymentMethodId).toBe('pm_visa_4242');
   });
 
-  it('scopes company query to joined memberships for regular ADMIN users', async () => {
+  it('scopes company query to companies the user administers', async () => {
     const { service, companyFindMany } = createService();
 
     const adminUser: AuthUser = {
@@ -177,6 +177,7 @@ describe('WorkspaceBillingSubscriptionsService', () => {
       memberships: {
         some: {
           userId: 25,
+          role: MembershipRole.ADMIN,
           status: {
             notIn: [MembershipStatus.REMOVED, MembershipStatus.INVITED],
           },
