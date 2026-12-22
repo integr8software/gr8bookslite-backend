@@ -269,14 +269,13 @@ export class CashVoucherService {
       dto.status || CashVoucherStatus.DRAFT,
       this.getApprovalAmount(dto.journalEntries, normalized.amount),
     );
-    const temporaryTransactionNo =
-      targetStatus === CashVoucherStatus.DRAFT
-        ? await generateTemporaryTransactionNumberForCompanyBranch(
-            this.prisma,
-            { branchUnitId, companyId, moduleCode: CashVoucherModuleCode },
-            this.core.numberingReferences(),
-          )
-        : null;
+    const temporaryTransactionNo = this.keepsTemporaryNumber(targetStatus)
+      ? await generateTemporaryTransactionNumberForCompanyBranch(
+          this.prisma,
+          { branchUnitId, companyId, moduleCode: CashVoucherModuleCode },
+          this.core.numberingReferences(),
+        )
+      : null;
     const lineSources = (dto.details ?? []).map(parsePaymentVoucherLineSource);
     const cashAdvanceReimbursementId = parseOptionalPositiveBigIntId(dto.cashAdvanceReimbursementId);
     const fundId = parseOptionalPositiveBigIntId(dto.fundId);
@@ -509,7 +508,8 @@ export class CashVoucherService {
     );
     assertTransactionStatusChange(current, targetStatus);
     const temporaryTransactionNo =
-      targetStatus === CashVoucherStatus.DRAFT
+      // Posting issues the official number; a resubmitted voucher that already has one keeps it.
+      targetStatus === CashVoucherStatus.DRAFT || (this.keepsTemporaryNumber(targetStatus) && current.temporaryTransactionNo)
         ? (current.temporaryTransactionNo ??
           (await generateTemporaryTransactionNumberForCompanyBranch(
             this.prisma,
@@ -904,8 +904,8 @@ export class CashVoucherService {
       if (current.status === CashVoucherStatus.POSTED) {
         await this.cashAdvanceSettlementService.assertDisbursementVoucherCheckRevertible(tx, companyId, voucherId, 'CV');
       }
-      // A draft leaving DRAFT through a status change is issued here, like a submitting update.
-      if (current.temporaryTransactionNo && targetStatus !== CashVoucherStatus.DRAFT && targetStatus !== CashVoucherStatus.CANCELLED) {
+      // A voucher posted through a status change is issued here; For Approval waits for the final approval.
+      if (current.temporaryTransactionNo && !this.keepsTemporaryNumber(targetStatus)) {
         const branchUnitId = current.branchUnitId ?? (await this.resolveBranchUnitId(companyId));
         auditData.transactionNo = await this.resolveTransactionNumberForCreate(tx, {
           branchUnitId,
@@ -1777,6 +1777,16 @@ export class CashVoucherService {
     if (normalized === 'DISAPPROVED') return CashVoucherStatus.DISAPPROVED;
     if (normalized === 'CANCELLED' || normalized === 'CANCELED') return CashVoucherStatus.CANCELLED;
     return CashVoucherStatus.DRAFT;
+  }
+
+  /** A voucher keeps its temporary number until it is posted; approval or a direct post issues the official one. */
+  private keepsTemporaryNumber(status: CashVoucherStatus) {
+    return (
+      status === CashVoucherStatus.DRAFT ||
+      status === CashVoucherStatus.FOR_APPROVAL ||
+      status === CashVoucherStatus.DISAPPROVED ||
+      status === CashVoucherStatus.CANCELLED
+    );
   }
 
   private requiresSubmissionValidation(status: CashVoucherStatus) {
