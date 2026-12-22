@@ -16,6 +16,7 @@ import {
   JournalVoucherStatus,
   OfficialReceiptStatus,
   PcfRfCountSheetStatus,
+  FundLimitRequestStatus,
   FundOpeningStatus,
   PettyCashReplenishmentStatus,
   PettyCashVoucherStatus,
@@ -56,6 +57,7 @@ import {
 import { CashAdvanceSettlementService } from '../../cash-disbursements/cash-advance/cash-advance-settlement.service';
 import { assertReceiptReadyForPosting } from '../../inventory/delivery-receipt/delivery-receipt-sales-order-balance';
 import { FundLifecycleSyncService } from '../../financial-setup/funds/services/fund-lifecycle-sync.service';
+import { FundLimitService } from '../../financial-setup/funds/services/fund-limit.service';
 import { FundOpeningService } from '../../financial-setup/funds/services/fund-opening.service';
 import { assertSalesInvoiceReceiptBalance } from '../../sales/sales-invoice/sales-invoice-receipt-balance';
 import { assertSalesInvoiceEntriesBalanced, setSalesInvoiceJournalStatus } from '../../sales/sales-invoice/sales-invoice-journal';
@@ -85,6 +87,7 @@ export class ApprovalManagementService {
     @Optional() private readonly fundLifecycle?: FundLifecycleSyncService,
     @Optional() private readonly fundOpening?: FundOpeningService,
     @Optional() private readonly bankDeposits?: BankDepositService,
+    @Optional() private readonly fundLimit?: FundLimitService,
   ) {}
 
   async findTransactionModules() {
@@ -346,6 +349,7 @@ export class ApprovalManagementService {
       ...(await this.findPendingRequestForPayments(companyId)),
       ...(await this.findPendingPcfRfCountSheets(companyId)),
       ...(this.prisma.fundOpening ? await this.findPendingFundOpenings(companyId) : []),
+      ...(this.prisma.fundLimitRequest ? await this.findPendingFundLimitRequests(companyId) : []),
       ...(await this.findPendingAdvancesToSuppliers(companyId)),
       ...(await this.findPendingCashAdvances(companyId)),
       ...(this.prisma.purchaseRequest ? await this.findPendingPurchaseRequests(companyId) : []),
@@ -836,6 +840,10 @@ export class ApprovalManagementService {
         if (context.header.referenceType === FundOpeningReferenceType) {
           if (!this.fundOpening) throw new BadRequestException('Fund openings cannot be approved here.');
           await this.fundOpening.activate(tx, user, context.header.referenceId, now);
+        }
+        if (context.header.referenceType === FundLimitReferenceType) {
+          if (!this.fundLimit) throw new BadRequestException('Authorized Fund Amount requests cannot be approved here.');
+          await this.fundLimit.approve(tx, user, context.header.referenceId);
         }
         if (invoiceNumberBefore !== undefined) {
           const approvedInvoice = await tx.salesInvoice.findFirst({ where: { companyId, id: context.header.referenceId }, select: { transactionNo: true } });
@@ -1368,6 +1376,16 @@ export class ApprovalManagementService {
         transactionDate: fund.documentDate,
       }),
     );
+  }
+
+  private async findPendingFundLimitRequests(companyId: number) {
+    const db = this.approvalDb(this.prisma);
+    const requests = (await db.fundLimitRequest.findMany({
+      where: { companyId, status: FundLimitRequestStatus.FOR_APPROVAL },
+      select: FundLimitApprovalSelect,
+      orderBy: [{ submittedAt: 'desc' }, { id: 'desc' }],
+    })) as FundLimitApprovalSource[];
+    return requests.map((request) => mapFundLimitApprovalHeader(request));
   }
 
   private async findPendingFundOpenings(companyId: number) {
@@ -2598,6 +2616,12 @@ export class ApprovalManagementService {
             transactionDate: source.documentDate,
           }
         : null;
+    } else if (directSource?.referenceType === FundLimitReferenceType) {
+      const [source] = (await db.fundLimitRequest.findMany({
+        where: { companyId, id: directSource.referenceId },
+        select: FundLimitApprovalSelect,
+      })) as FundLimitApprovalSource[];
+      header = source ? mapFundLimitApprovalHeader(source) : null;
     } else if (directSource?.referenceType === FundOpeningReferenceType) {
       const [source] = (await db.fundOpening.findMany({
         where: { companyId, id: directSource.referenceId },
@@ -3371,6 +3395,7 @@ const RevolvingFundReplenishmentReferenceType = 'RFR';
 const RequestForPaymentReferenceType = 'RFP';
 const PcfRfCountSheetReferenceType = 'PRCS';
 const FundOpeningReferenceType = 'FOPN';
+const FundLimitReferenceType = 'FLMT';
 const AdvancesToSuppliersReferenceType = 'ATS';
 const AcknowledgementReceiptReferenceType = 'AR';
 const OfficialReceiptReferenceType = 'OR';
@@ -3428,6 +3453,8 @@ function getApprovalAuditTarget(referenceType: string): { entityType: string; mo
       return { entityType: 'PcfRfCountSheet', module: 'PCF/RF Count Sheet' };
     case FundOpeningReferenceType:
       return { entityType: 'FundOpening', module: 'Fund Opening' };
+    case FundLimitReferenceType:
+      return { entityType: 'FundLimitRequest', module: 'Authorized Fund Amount' };
     case RequestForPaymentReferenceType:
       return { entityType: 'RequestForPayment', module: 'Request for Payment' };
     case JournalVoucherReferenceType:
@@ -3514,6 +3541,7 @@ const SupportedApprovalSourceScopes = [
   'RFP',
   'PRCS',
   'FOPN',
+  'FLMT',
   'ATS',
   'CA',
   'SALE',
@@ -3536,6 +3564,7 @@ const JournalBackedApprovalSourceScopes = SupportedApprovalSourceScopes.filter(
     scope !== RequestForPaymentReferenceType &&
     scope !== PcfRfCountSheetReferenceType &&
     scope !== FundOpeningReferenceType &&
+    scope !== FundLimitReferenceType &&
     scope !== AdvancesToSuppliersReferenceType &&
     scope !== CashAdvanceReferenceType &&
     scope !== SalesOrderReferenceType &&
@@ -3649,6 +3678,7 @@ type ApprovalManagementPrismaClient = {
   requestForPayment: QueryableSourceDelegate;
   pcfRfCountSheet: QueryableSourceDelegate;
   fundOpening: QueryableSourceDelegate;
+  fundLimitRequest: QueryableSourceDelegate;
   serviceInvoice: SourceDelegate & QueryableSourceDelegate;
   salesInvoice: SourceDelegate & QueryableSourceDelegate;
 };
@@ -3751,6 +3781,48 @@ function mapFundOpeningApprovalHeader(opening: FundOpeningApprovalSource): Journ
     status: opening.status === FundOpeningStatus.FOR_APPROVAL ? ApprovalStatusForApproval : opening.status,
     totalDebit: opening.authorizedAmount,
     transactionDate: opening.openingCutoffAt,
+  };
+}
+
+const FundLimitApprovalSelect = {
+  companyId: true,
+  createdAt: true,
+  id: true,
+  remarks: true,
+  requestedAmount: true,
+  status: true,
+  submittedAt: true,
+  transactionNo: true,
+  fund: { select: { branchUnitId: true } },
+} as const;
+
+type FundLimitApprovalSource = {
+  companyId: number;
+  createdAt: Date;
+  id: bigint;
+  remarks: string | null;
+  requestedAmount: Prisma.Decimal;
+  status: FundLimitRequestStatus;
+  submittedAt: Date | null;
+  transactionNo: string;
+  fund: { branchUnitId: number | null };
+};
+
+function mapFundLimitApprovalHeader(request: FundLimitApprovalSource): JournalEntryHeaderPayload {
+  return {
+    branchUnitId: request.fund.branchUnitId ?? null,
+    companyId: request.companyId,
+    createdAt: request.createdAt,
+    id: request.id,
+    isJournalEntryBacked: false,
+    jeno: 0n,
+    remarks: request.remarks,
+    referenceId: request.id,
+    referenceNo: request.transactionNo,
+    referenceType: FundLimitReferenceType,
+    status: request.status === FundLimitRequestStatus.FOR_APPROVAL ? ApprovalStatusForApproval : request.status,
+    totalDebit: request.requestedAmount,
+    transactionDate: request.submittedAt ?? request.createdAt,
   };
 }
 
@@ -4012,6 +4084,7 @@ function getApprovalModuleScope(referenceType: string) {
   if (referenceType === 'SALE') return 'SI';
   // Fund openings use the Funds rules; 'FOPN' is only the approval reference type.
   if (referenceType === FundOpeningReferenceType) return 'FUND';
+  if (referenceType === FundLimitReferenceType) return 'FUND';
   return referenceType;
 }
 
@@ -4127,6 +4200,10 @@ function getApprovedSourceTransactionData(referenceType: string, userId: number,
       status: RequestForPaymentStatus.APPROVED,
       updatedByUserId: userId,
     };
+  }
+
+  if (referenceType === FundLimitReferenceType) {
+    return { approvedAt: now, approvedByUserId: userId, status: FundLimitRequestStatus.APPROVED, updatedByUserId: userId };
   }
 
   if (referenceType === FundOpeningReferenceType) {
@@ -4274,6 +4351,8 @@ function getReturnedSourceTransactionData(referenceType: string, userId: number,
       return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, status: PcfRfCountSheetStatus.DRAFT };
     case 'FOPN':
       return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, submittedAt: null, submittedByUserId: null, status: FundOpeningStatus.DRAFT };
+    case 'FLMT':
+      return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, status: FundLimitRequestStatus.RETURNED };
     case 'ATS':
       return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, ...clearedPosting, status: AdvancesToSuppliers.DRAFT };
     case 'CA':
@@ -4345,6 +4424,8 @@ function getPostedSourceStatus(referenceType: string) {
       return PcfRfCountSheetStatus.APPROVED;
     case 'FOPN':
       return FundOpeningStatus.APPROVED;
+    case 'FLMT':
+      return FundLimitRequestStatus.APPROVED;
     case 'ATS':
       return AdvancesToSuppliers.POSTED;
     case 'CA':
@@ -4408,6 +4489,8 @@ function getDisapprovedSourceStatus(referenceType: string) {
       return PcfRfCountSheetStatus.DISAPPROVED;
     case 'FOPN':
       return FundOpeningStatus.DISAPPROVED;
+    case 'FLMT':
+      return FundLimitRequestStatus.DISAPPROVED;
     case 'ATS':
       return AdvancesToSuppliers.DISAPPROVED;
     case 'CA':
@@ -4670,6 +4753,8 @@ async function updateSourceTransaction(db: ApprovalManagementPrismaClient, heade
       });
     case 'FOPN':
       return db.fundOpening.updateMany({ where: { companyId: header.companyId, id: header.referenceId }, data });
+    case 'FLMT':
+      return db.fundLimitRequest.updateMany({ where: { companyId: header.companyId, id: header.referenceId }, data });
     case 'PRCS':
       return db.pcfRfCountSheet.updateMany({
         where: {

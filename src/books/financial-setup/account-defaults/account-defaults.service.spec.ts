@@ -66,7 +66,7 @@ describe('AccountDefaultsService', () => {
     const { service } = createPrisma();
     const { roles } = await service.findAll(user, 'general');
 
-    expect(roles.filter((role) => !role.required)).toEqual([]);
+    expect(roles.filter((role) => !role.required).map((role) => role.accountRole)).toEqual(['CASH_OVER', 'CASH_SHORT']);
     expect(await service.findMissingRequiredRoles(11)).toEqual(
       expect.arrayContaining(['Cash in Bank Group', 'Revolving Fund', 'Value Added Tax (VAT) Payable']),
     );

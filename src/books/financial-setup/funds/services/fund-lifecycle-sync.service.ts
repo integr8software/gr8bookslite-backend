@@ -163,6 +163,34 @@ export class FundLifecycleSyncService {
     if (!debitLines.length || debitLines.some((line) => line.accountId !== fund.fundAccountId)) {
       throw new BadRequestException('A fund payment must debit the fund account only.');
     }
+    const amount = roundMoney(debitLines.reduce((total, line) => total + line.debit, 0));
+    await this.assertWithinAuthorizedLimit(tx, fund, amount, input.voucherId ? { target: input.target, voucherId: input.voucherId } : undefined);
+  }
+
+  async assertWithinAuthorizedLimit(
+    tx: Prisma.TransactionClient,
+    fund: { id: bigint; companyId: number; fundCode: string; authorizedLimitAmount: Prisma.Decimal | null },
+    amount: number,
+    self?: { target: FundPaymentTarget; voucherId: bigint },
+  ) {
+    if (fund.authorizedLimitAmount === null) {
+      throw new BadRequestException(`Set and approve the Authorized Fund Amount of fund ${fund.fundCode} in Funds before giving it cash.`);
+    }
+    const limit = roundMoney(Number(fund.authorizedLimitAmount));
+    const balance = await this.fundBalance.getBalance(fund.companyId, fund.id, { client: tx });
+    let committed = roundMoney(balance.authorizedAmount + balance.pendingFundingAmount);
+    if (self) {
+      const where = { id: self.voucherId, fundId: fund.id, deletedAt: null };
+      const existing =
+        self.target === 'CV'
+          ? await tx.cashVoucher.findFirst({ where: { ...where, status: { in: LiveCashVoucherStatuses } }, select: { amount: true } })
+          : await tx.disbursementVoucher.findFirst({ where: { ...where, status: { in: LiveDisbursementVoucherStatuses } }, select: { amount: true } });
+      if (existing) committed = roundMoney(committed - Number(existing.amount));
+    }
+    if (roundMoney(committed + amount) > limit) {
+      const remaining = Math.max(0, roundMoney(limit - committed));
+      throw new BadRequestException(`The amount entered exceeds the remaining authorized amount of ${formatMoney(remaining)}.`);
+    }
   }
 
   async syncForVoucher(tx: Prisma.TransactionClient, user: AuthUser, target: FundPaymentTarget, voucherId: bigint) {

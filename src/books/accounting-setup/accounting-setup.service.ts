@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, HttpException, Injectable, Logger } from '@nestjs/common';
+import { isPrismaForeignKeyError } from '../../common/utils/prisma-error.util';
 import { ConfigService } from '@nestjs/config';
 import { ChartAccountStatus, CreditDebitMemoKind, Prisma, ServiceAccountSetupMode, ServiceMaintenanceType } from '#gr8neo/prisma/books';
 import { CoreLookupService } from '../../core/access/core-lookup.service';
@@ -580,7 +581,7 @@ export class AccountingSetupService {
   }
 
   /**
-   * Start over (decision 2026-12-14): removes the saved chart and its Default Accounts (tax accounts included) so the
+   * Start over (decision 2026-12-14): removes the saved chart, its Default Accounts (tax accounts included) and Services Maintenance so the
    * company can choose a chart again. Only before setup is finished, and only while no other record uses the chart.
    */
   async reset(user: AuthUser) {
@@ -592,13 +593,14 @@ export class AccountingSetupService {
     try {
       await this.prisma.$transaction(async (tx) => {
         await tx.companyAccountMapping.deleteMany({ where: { companyId } });
+        await tx.serviceMaintenance.deleteMany({ where: { companyId } });
         // Parent links are Restrict, so clear them before deleting the accounts.
         await tx.chartAccount.updateMany({ where: { companyId }, data: { parentAccountId: null } });
         await tx.chartAccount.deleteMany({ where: { companyId } });
       }, SetupTransactionOptions);
     } catch (error) {
       // Any other record that uses an account (imported bank accounts, parties, transactions) blocks the delete; nothing is removed.
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+      if (isPrismaForeignKeyError(error)) {
         throw new BadRequestException(
           'Some records already use this chart, for example imported bank accounts or parties. Remove them first, or continue with this chart.',
         );
