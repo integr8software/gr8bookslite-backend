@@ -23,7 +23,7 @@ import {
   VerificationPurpose,
 } from '#gr8neo/prisma/core';
 import * as bcrypt from 'bcrypt';
-import { createHash, randomBytes } from 'crypto';
+import { createHash, randomBytes, randomUUID } from 'crypto';
 import { AccessControlService } from '../../common/access/access-control.service';
 import { AppRole } from '../../common/enums/app-role.enum';
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
@@ -39,6 +39,7 @@ import { ChangeAuthenticatedPasswordDto } from './dto/change-authenticated-passw
 import { ChangeVerificationEmailDto } from './dto/change-verification-email.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
+import { getJwtExpiresInSeconds } from './utils/jwt-config.util';
 import { RegisterDto } from './dto/register.dto';
 import { ResendVerificationDto } from './dto/resend-verification.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
@@ -605,6 +606,20 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials.');
     }
 
+    if (!dto.forceLogin && user.activeSessionId != null && user.activeSessionExpiresAt != null && user.activeSessionExpiresAt > new Date()) {
+      await this.recordAuthAudit({
+        action: 'LOGIN',
+        email: user.email,
+        result: 'Failed',
+        reason: 'Account is already logged in to another device',
+        user,
+      });
+      throw new ConflictException({
+        message: 'This account is already logged in to other device.',
+        code: 'SESSION_ACTIVE_ELSEWHERE',
+      });
+    }
+
     if (user.status === UserStatus.PENDING_VERIFICATION && user.emailVerifiedAt) {
       const partyResult = await this.booksCompanyProvisioningService.activateWorkspaceUserParties(user.id);
       if (!partyResult.success) throw partyResult.error;
@@ -954,10 +969,16 @@ export class AuthService {
       throw new ForbiddenException('Company access is required.');
     }
 
-    return this.buildAuthenticatedResponse(authUser, resolvedCompanyId);
+    // Keep the current session id so switching company does not sign the user out.
+    return this.buildAuthenticatedResponse(authUser, resolvedCompanyId, authUser.activeSessionId ?? undefined);
   }
 
   async logout(user: AuthUser, requestContext: { ipAddress?: string | null; userAgent?: string | null }) {
+    // The guard already rejected replaced sessions, so the caller owns the active session.
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { activeSessionId: null, activeSessionExpiresAt: null },
+    });
     await this.recordAuthAudit({
       action: 'LOGOUT',
       companyId: user.companyId,
@@ -1014,7 +1035,21 @@ export class AuthService {
     }
   }
 
-  private async buildAuthenticatedResponse(user: UserWithMemberships, companyId: number | null) {
+  private async buildAuthenticatedResponse(user: UserWithMemberships, companyId: number | null, sessionId?: string) {
+    let sid = sessionId;
+
+    if (!sid) {
+      // Starting a new session replaces (signs out) any session on another device.
+      sid = randomUUID();
+      await this.prisma.user.update({
+        where: { id: user.id },
+        data: {
+          activeSessionId: sid,
+          activeSessionExpiresAt: new Date(Date.now() + getJwtExpiresInSeconds(this.configService) * 1000),
+        },
+      });
+    }
+
     const accessContext = this.buildJwtAccessContext(user, companyId);
     const payload: JwtPayload = {
       sub: user.id,
@@ -1023,6 +1058,7 @@ export class AuthService {
       systemRole: user.systemRole,
       membershipRole: accessContext.membershipRole,
       companyRoleId: accessContext.companyRoleId,
+      sid,
     };
     const resolvedAccess = companyId == null && user.systemRole !== SystemRole.SUPER_ADMIN ? null : await this.accessControlService.resolveAuthUser(payload);
     const onboarding = this.buildOnboardingState(user, companyId);

@@ -65,6 +65,15 @@ describe('CompanyAccessResolver', () => {
     await expect(resolver.resolve(buildPayload())).rejects.toThrow(new UnauthorizedException('User account is not active.'));
   });
 
+  it('rejects a token whose session was replaced by a newer login', async () => {
+    const { resolver } = createResolver({
+      user: { id: 7, status: UserStatus.ACTIVE, systemRole: SystemRole.STANDARD, activeSessionId: 'new-session' },
+    });
+
+    await expect(resolver.resolve({ ...buildPayload(), sid: 'old-session' })).rejects.toThrow('Your account was signed in on another device.');
+    await expect(resolver.resolve({ ...buildPayload(), sid: 'new-session' })).resolves.toMatchObject({ user: { id: 7 } });
+  });
+
   it('rejects missing company membership', async () => {
     const { resolver } = createResolver({ membership: null });
 
@@ -133,7 +142,7 @@ function createResolver({
   },
   membership = buildMembership(),
 }: {
-  user?: { id: number; status: UserStatus; systemRole: SystemRole } | null;
+  user?: { id: number; status: UserStatus; systemRole: SystemRole; activeSessionId?: string | null } | null;
   membership?: ReturnType<typeof buildMembership> | null;
 } = {}) {
   const prisma = {
