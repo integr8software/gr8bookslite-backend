@@ -2876,6 +2876,8 @@ export class ApprovalManagementService {
         'PO',
         'APV',
         'DV',
+        CashVoucherReferenceType,
+        RequestForPaymentReferenceType,
         'PCV',
         'PCR',
         'BILL',
@@ -2960,7 +2962,7 @@ export class ApprovalManagementService {
             ? await db.purchaseOrder.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { temporaryId: true, transNo: true } })
             : null;
       const existingPurchaseOfficialNumber = getExistingOfficialPurchaseNumber(sourcePurchaseTransaction);
-      // DV/PCV/PCR keep an already issued number; an unissued one keeps a MANUAL number typed on the draft.
+      // DV/CV/RFP/PCV/PCR keep an already issued number; an unissued one keeps a MANUAL number typed on the draft.
       const sourceFundVoucher =
         header.referenceType === 'DV'
           ? await db.disbursementVoucher.findFirst({
@@ -2977,7 +2979,17 @@ export class ApprovalManagementService {
                   where: { companyId: header.companyId, id: header.referenceId },
                   select: { temporaryTransactionNo: true, transactionNo: true },
                 })
-              : null;
+              : header.referenceType === CashVoucherReferenceType
+                ? await db.cashVoucher.findFirst({
+                    where: { companyId: header.companyId, id: header.referenceId },
+                    select: { temporaryTransactionNo: true, transactionNo: true },
+                  })
+                : header.referenceType === RequestForPaymentReferenceType
+                  ? await db.requestForPayment.findFirst({
+                      where: { companyId: header.companyId, id: header.referenceId },
+                      select: { temporaryTransactionNo: true, transactionNo: true },
+                    })
+                  : null;
       const fundVoucherNumber = typeof sourceFundVoucher?.transactionNo === 'string' ? sourceFundVoucher.transactionNo : undefined;
       const fundVoucherTemporaryNumber = typeof sourceFundVoucher?.temporaryTransactionNo === 'string' ? sourceFundVoucher.temporaryTransactionNo : undefined;
       const existingFundVoucherNumber = fundVoucherNumber && !fundVoucherTemporaryNumber && !fundVoucherNumber.includes('TMP-') ? fundVoucherNumber : undefined;
@@ -3114,6 +3126,8 @@ export class ApprovalManagementService {
                   ServiceQuotationReferenceType,
                   SalesOrderReferenceType,
                   'DV',
+                  CashVoucherReferenceType,
+                  RequestForPaymentReferenceType,
                   'APV',
                   'PCV',
                   'PCR',
@@ -3124,7 +3138,9 @@ export class ApprovalManagementService {
                 ].includes(header.referenceType)
               ? { transactionNo: officialNumber }
               : { transNo: officialNumber }),
-        ...(['DV', 'PCV', 'PCR'].includes(header.referenceType) ? { temporaryTransactionNo: null } : {}),
+        ...(['DV', CashVoucherReferenceType, RequestForPaymentReferenceType, 'PCV', 'PCR'].includes(header.referenceType)
+          ? { temporaryTransactionNo: null }
+          : {}),
         ...(['APV', 'DR'].includes(header.referenceType) ? { temporaryId: null } : {}),
       };
     }
@@ -4528,6 +4544,11 @@ export function getExistingOfficialPurchaseNumber(source: Record<string, unknown
 }
 
 async function findApprovalSourceBranchUnitId(db: ApprovalManagementPrismaClient, header: JournalEntryHeaderPayload) {
+  if (header.referenceType === CashVoucherReferenceType || header.referenceType === RequestForPaymentReferenceType) {
+    const args = { where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } };
+    const voucher = header.referenceType === CashVoucherReferenceType ? await db.cashVoucher.findFirst(args) : await db.requestForPayment.findFirst(args);
+    return typeof voucher?.branchUnitId === 'number' ? voucher.branchUnitId : null;
+  }
   if (['OR', 'AR', 'PVR'].includes(header.referenceType)) {
     const receipt =
       header.referenceType === 'OR'
@@ -4598,6 +4619,13 @@ async function isApprovalSourceNumberIssued(
   scope: 'all' | 'branch',
 ) {
   const branchFilter = scope === 'branch' ? { branchUnitId } : {};
+  if (moduleCode === CashVoucherReferenceType) {
+    return Boolean(await db.cashVoucher.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { id: true } }));
+  }
+  if (moduleCode === RequestForPaymentReferenceType) {
+    // Request for Payment numbers are unique in the whole company.
+    return Boolean(await db.requestForPayment.findFirst({ where: { companyId, transactionNo: transactionNumber }, select: { id: true } }));
+  }
   if (['OR', 'AR', 'PVR'].includes(moduleCode)) {
     const receipt =
       moduleCode === 'OR'

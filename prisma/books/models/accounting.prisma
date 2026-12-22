@@ -127,9 +127,6 @@ model CashVoucherDetail {
 
   responsibilityCenterId       BigInt?   @map("responsibility_center_id")
   responsibilityCenterSnapshot String?   @map("responsibility_center_snapshot") @db.VarChar(150)
-  checkDate                    DateTime? @map("check_date") @db.Date
-  checkNo                      String?   @map("check_no") @db.VarChar(80)
-  checkStatus                  String?   @map("check_status") @db.VarChar(50)
   particulars                  String?   @db.VarChar(500)
   createdAt                    DateTime  @default(now()) @map("created_at")
   updatedAt                    DateTime  @updatedAt @map("updated_at")

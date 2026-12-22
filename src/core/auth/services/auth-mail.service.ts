@@ -7,6 +7,7 @@ import { MailBannerAttachment } from './auth-mail-banner';
 import { MailIconAttachments } from './auth-mail-icons';
 import { MailLogoAttachment } from './auth-mail-logo';
 import {
+  buildAddOnPurchasedMail,
   buildCompanyCreatedMail,
   buildOnboardingCongratulationsMail,
   buildPasswordResetCodeMail,
@@ -27,9 +28,13 @@ type MailJobName =
   | 'workspace-user-activated'
   | 'workspace-user-added'
   | 'workspace-company-invitation'
-  | 'workspace-invitation-declined';
+  | 'workspace-invitation-declined'
+  | 'addon-purchased';
+
+export type AddOnPurchasedMailInput = Parameters<typeof buildAddOnPurchasedMail>[0];
 
 type MailJobData =
+  | ({ type: 'addon-purchased'; email: string } & AddOnPurchasedMailInput)
   | {
       type: 'verification-code';
       email: string;
@@ -255,6 +260,15 @@ export class AuthMailService implements OnModuleInit, OnModuleDestroy {
     await this.sendWorkspaceUserInvitationNow(email, recipientName, invitedByName, companyNames, activationUrl);
   }
 
+  async sendAddOnPurchased(email: string, input: AddOnPurchasedMailInput): Promise<void> {
+    if (this.mailQueue) {
+      await this.enqueueMail('addon-purchased', { type: 'addon-purchased', email, ...input });
+      return;
+    }
+
+    await this.sendAddOnPurchasedNow(email, input);
+  }
+
   async sendWorkspaceUserActivated(
     email: string,
     recipientName: string,
@@ -340,6 +354,9 @@ export class AuthMailService implements OnModuleInit, OnModuleDestroy {
 
   private async processMailJob(job: Job<MailJobData>) {
     switch (job.data.type) {
+      case 'addon-purchased':
+        await this.sendAddOnPurchasedNow(job.data.email, job.data);
+        return;
       case 'verification-code':
         await this.sendVerificationCodeNow(job.data.email, job.data.code);
         return;
@@ -493,6 +510,12 @@ export class AuthMailService implements OnModuleInit, OnModuleDestroy {
     });
 
     this.logger.debug(`Workspace invitation declined email sent for ${email}.`);
+  }
+
+  private async sendAddOnPurchasedNow(email: string, input: AddOnPurchasedMailInput): Promise<void> {
+    await this.sendMail({ to: email, ...buildAddOnPurchasedMail(input) });
+
+    this.logger.debug(`Add-on purchased email sent for ${email}.`);
   }
 
   private async sendWorkspaceUserActivatedNow(

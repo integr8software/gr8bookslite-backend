@@ -19,6 +19,7 @@ import { WorkspaceUserNotificationScope } from '../../../common/constants/user-n
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { normalizeEmail } from '../../../common/utils/email.util';
+import { resolveOwnerRecipients } from '../../../common/utils/owner-recipients.util';
 import { cleanOptional } from '../../../common/utils/string-normalization.util';
 import { CorePrismaService } from '../../../prisma/core-prisma.service';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
@@ -35,6 +36,12 @@ import { mapWorkspaceUserMemberships } from './mappers/workspace-user.mapper';
 import { WorkspaceUserMembershipInclude } from './prisma/workspace-user.include';
 
 const InvitationUnavailableMessage = 'This invitation is no longer available.';
+
+type InvitationRecord = {
+  invitedByUserId: number | null;
+  company: { name: string; createdByUser?: { id: number; name: string; email: string } | null };
+  user: { name: string; email: string };
+};
 
 @Injectable()
 export class WorkspaceUsersService {
@@ -173,6 +180,7 @@ export class WorkspaceUsersService {
       return workspaceUser;
     });
 
+    await this.billingService.notifyAddOnPurchased(user.id, addOnPaymentAttemptIds);
     const memberships = await this.findUserMemberships(createdUser.id, manageableCompanyIds);
     await this.recordUserAssignmentLogs({
       action: 'CREATE',
@@ -267,6 +275,7 @@ export class WorkspaceUsersService {
       );
     });
 
+    await this.billingService.notifyAddOnPurchased(user.id, addOnPaymentAttemptIds);
     const memberships = await this.findUserMemberships(target.id, manageableCompanyIds);
     await this.recordUserAssignmentLogs({
       action: 'CREATE',
@@ -581,7 +590,8 @@ export class WorkspaceUsersService {
   }
 
   async acceptInvitation(user: AuthUser, companyId: number) {
-    const { company } = await this.getInvitation(user.id, companyId);
+    const invitation = await this.getInvitation(user.id, companyId);
+    const { company } = invitation;
 
     await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.membership.updateMany({
@@ -596,6 +606,7 @@ export class WorkspaceUsersService {
 
     await this.recordInvitationLog('UPDATE', user.id, user.id, [companyId], 'Company invitation was accepted.');
     this.signalInvitationChange(user.id);
+    await this.notifyInvitationAccepted(companyId, invitation);
 
     return { message: `You joined ${company.name}.` };
   }
@@ -613,7 +624,11 @@ export class WorkspaceUsersService {
   private async getInvitation(userId: number, companyId: number) {
     const invitation = await this.prisma.membership.findFirst({
       where: { userId, companyId, status: MembershipStatus.INVITED },
-      select: { invitedByUserId: true, company: { select: { name: true } }, user: { select: { name: true, email: true } } },
+      select: {
+        invitedByUserId: true,
+        company: { select: { name: true, createdByUser: { select: { id: true, name: true, email: true } } } },
+        user: { select: { name: true, email: true } },
+      },
     });
 
     if (!invitation) throw new NotFoundException(InvitationUnavailableMessage);
@@ -621,20 +636,44 @@ export class WorkspaceUsersService {
     return invitation;
   }
 
-  /** The decline is already saved, so a delivery failure is only logged. */
-  private async notifyInvitationDeclined(
-    companyId: number,
-    { company, invitedByUserId, user }: { invitedByUserId: number | null; company: { name: string }; user: { name: string; email: string } },
-  ) {
+  /** The owner and the inviter, each only while still an active admin, hear about an answer; with neither, every active admin does. */
+  private async findInvitationAnswerRecipients(companyId: number, { company, invitedByUserId, user }: InvitationRecord) {
+    const admins = (
+      await this.prisma.membership.findMany({
+        where: { companyId, role: MembershipRole.ADMIN, status: MembershipStatus.ACTIVE },
+        select: { user: { select: { id: true, name: true, email: true } } },
+      })
+    ).map((membership) => membership.user);
+
+    return resolveOwnerRecipients({
+      owner: admins.find(({ id }) => id === company.createdByUser?.id),
+      actor: admins.find(({ id }) => id === invitedByUserId),
+      fallback: admins,
+      excludeEmail: user.email,
+    });
+  }
+
+  /** The acceptance is already saved, so a delivery failure is only logged. */
+  private async notifyInvitationAccepted(companyId: number, invitation: InvitationRecord) {
     try {
-      const admins = (
-        await this.prisma.membership.findMany({
-          where: { companyId, role: MembershipRole.ADMIN, status: MembershipStatus.ACTIVE },
-          select: { user: { select: { id: true, name: true, email: true } } },
-        })
-      ).map((membership) => membership.user);
-      const inviter = admins.find(({ id }) => id === invitedByUserId);
-      const recipients = inviter ? [inviter] : admins;
+      const recipients = await this.findInvitationAnswerRecipients(companyId, invitation);
+
+      for (const recipient of recipients) {
+        void this.authMailService
+          .sendWorkspaceUserActivated(recipient.email, recipient.name, invitation.user.name, invitation.user.email, [invitation.company.name])
+          .catch((error: unknown) => this.logger.warn(`Unable to queue accepted invitation email for user ${recipient.id}: ${getErrorMessage(error)}`));
+      }
+    } catch (error) {
+      this.logger.warn(`Unable to notify admins of an accepted invitation to company ${companyId}: ${getErrorMessage(error)}`);
+    }
+  }
+
+  /** The decline is already saved, so a delivery failure is only logged. */
+  private async notifyInvitationDeclined(companyId: number, invitation: InvitationRecord) {
+    const { company, user } = invitation;
+
+    try {
+      const recipients = await this.findInvitationAnswerRecipients(companyId, invitation);
       const usersUrl = new URL('/workspace/users-management', this.resolveFrontendUrl()).toString();
 
       for (const recipient of recipients) {
