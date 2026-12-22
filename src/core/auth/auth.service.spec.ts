@@ -235,6 +235,49 @@ describe('AuthService registration atomicity', () => {
   });
 });
 
+describe('AuthService single active session', () => {
+  async function createLoginHarness(activeSessionExpiresAt: Date | null) {
+    const harness = createRegistrationHarness();
+    await harness.service.register(validRegistration);
+    const persistedUser = harness.users[0];
+    harness.usersService.findForAuthByEmail.mockResolvedValue({
+      id: persistedUser.id,
+      email: persistedUser.email,
+      name: persistedUser.name,
+      passwordHash: persistedUser.passwordHash,
+      systemRole: SystemRole.STANDARD,
+      status: UserStatus.ACTIVE,
+      emailVerifiedAt: new Date(),
+      activeSessionId: activeSessionExpiresAt ? 'other-device' : null,
+      activeSessionExpiresAt,
+      memberships: [],
+    });
+    Object.assign(harness.service, {
+      loginActivatedUser: jest.fn().mockResolvedValue({ accessToken: 'token' }),
+      recordAuthAudit: jest.fn().mockResolvedValue(undefined),
+    });
+    return harness;
+  }
+
+  it('blocks login while another device holds a live session', async () => {
+    const harness = await createLoginHarness(new Date(Date.now() + 60_000));
+
+    await expect(harness.service.login({ email: validRegistration.email, password: validRegistration.password })).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('allows login when the other session is forced out or expired', async () => {
+    const live = await createLoginHarness(new Date(Date.now() + 60_000));
+    await expect(live.service.login({ email: validRegistration.email, password: validRegistration.password, forceLogin: true })).resolves.toMatchObject({
+      accessToken: 'token',
+    });
+
+    const expired = await createLoginHarness(new Date(Date.now() - 60_000));
+    await expect(expired.service.login({ email: validRegistration.email, password: validRegistration.password })).resolves.toMatchObject({
+      accessToken: 'token',
+    });
+  });
+});
+
 describe('AuthService company context resolution', () => {
   const service = Object.create(AuthService.prototype) as {
     resolveDefaultCompanyContext: (user: { systemRole: string; memberships: unknown[] }, requestedCompanyId: number | null) => number | null;
