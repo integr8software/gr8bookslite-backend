@@ -41,6 +41,7 @@ export class CompanyAccessResolver {
       return {
         user,
         membership: null,
+        sessionId: payload.sid,
       };
     }
 
@@ -51,6 +52,7 @@ export class CompanyAccessResolver {
     return {
       user,
       membership,
+      sessionId: payload.sid,
     };
   }
 
