@@ -86,15 +86,6 @@ export class CashVoucherDetailResponseDto extends PaymentVoucherLineSourceRespon
 
   @ApiPropertyOptional({ description: 'Responsibility Center Name / Snapshot', example: 'Admin Dept' })
   responsibilityCenter?: string | null;
-
-  @ApiPropertyOptional({ description: 'Check Date (YYYY-MM-DD)', example: '2026-06-11' })
-  checkDate?: string | null;
-
-  @ApiPropertyOptional({ description: 'Check Number', example: 'CHK-123456' })
-  checkNo?: string | null;
-
-  @ApiPropertyOptional({ description: 'Check Status', example: 'Cleared' })
-  checkStatus?: string | null;
 }
 
 export class CashVoucherRecordResponseDto {
