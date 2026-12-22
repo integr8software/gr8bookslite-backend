@@ -327,11 +327,18 @@ export function mapWorkspaceBillingCompanySubscription(
   const units = company.units ?? [];
   const satelliteCount = units.filter((unit) => unit.type === CompanyUnitType.SATELLITE).length;
   const userCount = company._count?.memberships ?? 0;
-  const memberships = company.memberships ?? [];
+  // The owner's seat is never billed, so it is neither counted nor returnable as a user add-on.
+  const ownerUserId = company.createdByUser?.id ?? null;
+  const allMemberships = company.memberships ?? [];
+  const memberships = allMemberships.filter((membership) => membership.userId !== ownerUserId);
+  // An owner seat scheduled before this rule stays listed so it can be undone.
+  const listedMemberships = allMemberships.filter((membership) => membership.userId !== ownerUserId || membership.cancelAtPeriodEnd);
+  // shortcut: without loaded memberships (companies the caller can't bill) the owner is assumed to be a member; load them if those totals matter.
+  const ownerSeat = ownerUserId && (allMemberships.length === 0 || allMemberships.length !== memberships.length) ? 1 : 0;
   const activeModuleGrants = subscription?.addOns ?? [];
   // The next renewal bills only what is not scheduled to end with the current cycle.
   const renewalBranchCount = branchCount - units.filter((unit) => unit.cancelAtPeriodEnd).length;
-  const renewalUserCount = userCount - memberships.filter((membership) => membership.cancelAtPeriodEnd).length;
+  const renewalUserCount = Math.max(0, userCount - ownerSeat - memberships.filter((membership) => membership.cancelAtPeriodEnd).length);
 
   const prices = subscription?.plan.prices ?? [];
   const selectedPrice = getSubscriptionPlanPriceByCycle(prices, billingCycle) ?? subscription?.planPrice ?? prices[0] ?? null;
@@ -355,7 +362,7 @@ export function mapWorkspaceBillingCompanySubscription(
   );
   const moduleGrantAmounts = calculateModuleAddOns(activeModuleGrants, billingCycle);
   const cancellableAddOns = {
-    users: memberships.map((membership) => ({
+    users: listedMemberships.map((membership) => ({
       userId: membership.userId,
       name: membership.user.name,
       email: membership.user.email,
@@ -475,8 +482,9 @@ export function mapWorkspaceBillingCompanySubscription(
       status: mapInvoiceStatus(invoice.status),
       amountInCents,
       currencyCode: invoice.currency ?? planCurrency,
+      // Free add-ons are zero PAID invoices; nothing was charged, so no payment method is shown.
       paymentMethodDisplay:
-        invoice.status === SubscriptionInvoiceStatus.PAID || paidAttempt
+        amountInCents > 0 && (invoice.status === SubscriptionInvoiceStatus.PAID || paidAttempt)
           ? formatTransactionPaymentMethodDisplay({
               rawPayload: invoice.rawProviderPayload ?? paidAttempt?.rawProviderPayload,
               paymentMethodType: paidAttempt?.paymentMethodType,
@@ -570,7 +578,8 @@ export function mapWorkspaceBillingCompanySubscription(
   // If there are PAID invoices that have no BillingPaymentAttempt row (e.g. webhook-only invoice), include them in payments too
   const invoiceNosWithPaidAttempt = new Set(mappedPayments.filter((p) => p.status === 'PAID' || p.status === 'REFUNDED').map((p) => p.invoiceNo));
   for (const invoice of allInvoices) {
-    if (invoice.status === SubscriptionInvoiceStatus.PAID) {
+    // Zero-amount PAID invoices are free add-ons: no money moved, so they are not payments.
+    if (invoice.status === SubscriptionInvoiceStatus.PAID && (invoice.amountPaidInCents ?? invoice.totalAmountInCents ?? 0) > 0) {
       const invoiceNo = invoice.invoiceNumber ?? invoice.externalInvoiceId ?? `GBN-INV-${invoice.id}`;
       if (!invoiceNosWithPaidAttempt.has(invoiceNo)) {
         const providerDetails = extractProviderPaymentDetails(invoice.rawProviderPayload);

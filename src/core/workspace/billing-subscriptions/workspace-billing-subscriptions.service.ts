@@ -273,6 +273,13 @@ export class WorkspaceBillingSubscriptionsService {
       throw new NotFoundException('User is not a member of this company.');
     }
 
+    if (cancelAtPeriodEnd) {
+      const company = await this.prisma.company.findUnique({ where: { id: companyId }, select: { createdByUserId: true } });
+      if (company?.createdByUserId === userId) {
+        throw new BadRequestException("The company owner's seat is not a billable add-on.");
+      }
+    }
+
     if (cancelAtPeriodEnd && membership.role === MembershipRole.ADMIN) {
       const remainingAdmins = await this.prisma.membership.count({
         where: { companyId, role: MembershipRole.ADMIN, status: MembershipStatus.ACTIVE, cancelAtPeriodEnd: false, userId: { not: userId } },

@@ -193,6 +193,21 @@ describe('WorkspaceUsersService', () => {
       expect(ctx.billingService.notifyAddOnPurchased).toHaveBeenCalledWith(7, [77]);
     });
 
+    it('records a free add-on in the create transaction when no payment is due', async () => {
+      const ctx = createService();
+      arrangeCreate(ctx);
+
+      await ctx.service.create(buildActor(), buildCreateDto());
+
+      expect(ctx.billingService.recordFreeAddOn).toHaveBeenCalledWith(ctx.tx, {
+        companyId: 20,
+        ownerUserId: 7,
+        purpose: BillingPaymentPurpose.ADDITIONAL_USER,
+        itemName: 'New User',
+      });
+      expect(ctx.billingService.claimAddOnPaymentAttempt).not.toHaveBeenCalled();
+    });
+
     it('does not create the user when payment is required but missing', async () => {
       const ctx = createService();
       arrangeCreate(ctx);
@@ -476,6 +491,19 @@ describe('WorkspaceUsersService', () => {
 
       expect(ctx.billingService.claimAddOnPaymentAttempt).toHaveBeenCalledWith(ctx.tx, 77);
       expect(ctx.billingService.notifyAddOnPurchased).toHaveBeenCalledWith(7, [77]);
+      expect(ctx.billingService.recordFreeAddOn).not.toHaveBeenCalled();
+    });
+
+    it('records a free add-on when adding an existing account costs nothing', async () => {
+      const ctx = createService();
+      arrangeAddExisting(ctx, buildTarget());
+
+      await ctx.service.addExisting(buildActor(), buildAddExistingDto());
+
+      expect(ctx.billingService.recordFreeAddOn).toHaveBeenCalledWith(
+        ctx.tx,
+        expect.objectContaining({ companyId: 20, ownerUserId: 7, purpose: BillingPaymentPurpose.ADDITIONAL_USER }),
+      );
     });
 
     it('records the audit description for the existing account', async () => {
@@ -1020,6 +1048,7 @@ function createService() {
   const billingService = {
     requireAddOnPayment: jest.fn().mockResolvedValue(null),
     claimAddOnPaymentAttempt: jest.fn().mockResolvedValue(undefined),
+    recordFreeAddOn: jest.fn().mockResolvedValue(undefined),
     notifyAddOnPurchased: jest.fn().mockResolvedValue(undefined),
     getUsageAddOnAvailability: jest.fn().mockResolvedValue({ branch: true, user: true }),
   };

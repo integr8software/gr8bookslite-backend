@@ -1154,14 +1154,15 @@ export class BillingService {
   private describeAddOnCharge(purpose: BillingPaymentPurpose, from: Date, to: Date) {
     const format = (date: Date) => date.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', timeZone: 'Asia/Manila' });
 
-    const label =
-      purpose === BillingPaymentPurpose.ADDITIONAL_USER
-        ? 'Additional user'
-        : purpose === BillingPaymentPurpose.ADDITIONAL_SATELLITE
-          ? 'Additional satellite'
-          : 'Additional branch';
+    return `${this.describeAddOn(purpose)} (prorated ${format(from)} – ${format(to)})`;
+  }
 
-    return `${label} (prorated ${format(from)} – ${format(to)})`;
+  private describeAddOn(purpose: BillingPaymentPurpose) {
+    return purpose === BillingPaymentPurpose.ADDITIONAL_USER
+      ? 'Additional user'
+      : purpose === BillingPaymentPurpose.ADDITIONAL_SATELLITE
+        ? 'Additional satellite'
+        : 'Additional branch';
   }
 
   /**
@@ -1226,6 +1227,51 @@ export class BillingService {
     if (claimed !== 1) {
       throw new ConflictException('This payment has already been used.');
     }
+  }
+
+  /**
+   * Records an add-on that cost nothing as a PAID zero-amount invoice, so purchase history lists free and paid add-ons.
+   * Run inside the transaction that creates the user/branch.
+   */
+  async recordFreeAddOn(tx: Prisma.TransactionClient, input: { companyId: number; ownerUserId: number; purpose: AddOnPurpose; itemName: string }) {
+    const subscription = await tx.companySubscription.findFirst({
+      where: { companyId: input.companyId },
+      orderBy: [{ startsAt: 'desc' }, { createdAt: 'desc' }],
+      select: { id: true, subscriptionPlanId: true, billingCycle: true, plan: { select: { code: true, name: true, currency: true } } },
+    });
+
+    // shortcut: invoices are listed through a subscription, so a company that never had one gets no record; give invoices a company relation if that case matters.
+    if (!subscription) {
+      return;
+    }
+
+    const now = new Date();
+    const invoice = await tx.subscriptionInvoice.create({
+      data: {
+        companyId: input.companyId,
+        ownerUserId: input.ownerUserId,
+        companySubscriptionId: subscription.id,
+        subscriptionPlanId: subscription.subscriptionPlanId,
+        status: SubscriptionInvoiceStatus.PAID,
+        purpose: input.purpose,
+        billingReason: input.purpose.toLowerCase(),
+        planCode: subscription.plan.code,
+        planName: subscription.plan.name,
+        billingCycle: subscription.billingCycle,
+        description: `${this.describeAddOn(input.purpose)}: ${input.itemName} (no charge)`,
+        unitAmountInCents: 0,
+        subtotalInCents: 0,
+        totalAmountInCents: 0,
+        amountDueInCents: 0,
+        amountPaidInCents: 0,
+        currency: subscription.plan.currency,
+        issuedAt: now,
+        paidAt: now,
+        periodStartAt: now,
+        periodEndAt: now,
+      },
+    });
+    await tx.subscriptionInvoice.update({ where: { id: invoice.id }, data: { invoiceNumber: `GBN-INV-${invoice.id}` } });
   }
 
   /** Emails the owner (and the paying admin) once paid add-ons are used. Runs after commit, so failures are only logged. */
@@ -1422,11 +1468,14 @@ export class BillingService {
    */
   private async countBillableUsage(companyId: number, options: { forRenewal?: boolean } = {}) {
     const renewalOnly = options.forRenewal ? { cancelAtPeriodEnd: false } : {};
+    // The company owner's seat is never billed.
+    const company = await this.prisma.company.findUnique({ where: { id: companyId }, select: { createdByUserId: true } });
+    const notOwner = company?.createdByUserId ? { userId: { not: company.createdByUserId } } : {};
     const [branches, users] = await Promise.all([
       this.prisma.companyUnit.count({
         where: { companyId, isActive: true, type: { in: [CompanyUnitType.BRANCH, CompanyUnitType.SATELLITE] }, ...renewalOnly },
       }),
-      this.prisma.membership.count({ where: { companyId, status: { not: MembershipStatus.REMOVED }, ...renewalOnly } }),
+      this.prisma.membership.count({ where: { companyId, status: { not: MembershipStatus.REMOVED }, ...notOwner, ...renewalOnly } }),
     ]);
 
     return { branches, users };
