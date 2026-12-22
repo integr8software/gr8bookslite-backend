@@ -29,18 +29,4 @@ export class AccountDefaultsController {
   updateAccountDefaults(@CurrentUser() user: AuthUser, @Body() dto: UpdateAccountDefaultsDto) {
     return this.accountDefaultsService.update(user, 'general', dto);
   }
-
-  @Get('accounting-setup/default-accounts')
-  @ApiOperation({ summary: 'Get every default account, tax accounts included, for the Accounting Setup wizard' })
-  @ApiOkResponse({ type: AccountDefaultsResponseDto })
-  findSetupAccountDefaults(@CurrentUser() user: AuthUser) {
-    return this.accountDefaultsService.findAll(user, 'setup');
-  }
-
-  @Put('accounting-setup/default-accounts')
-  @ApiOperation({ summary: 'Save the default accounts, tax accounts included, from the Accounting Setup wizard' })
-  @ApiOkResponse({ type: AccountDefaultsSaveResponseDto })
-  updateSetupAccountDefaults(@CurrentUser() user: AuthUser, @Body() dto: UpdateAccountDefaultsDto) {
-    return this.accountDefaultsService.update(user, 'setup', dto);
-  }
 }

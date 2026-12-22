@@ -5,9 +5,17 @@ import { PartyTransactionModuleCode } from '../parties/constants/parties.constan
 import { syncCompanyParty } from '../parties/seed/company-party.seed';
 import { ensureUserParty } from '../parties/seed/user-party.seed';
 import { findPartyAccountingAccountOptions } from '../parties/utils/party-accounting-account.util';
+import { seedCompanyCashAdvanceTypeDefaults } from '../financial-setup/cash-advance-types/seed/cash-advance-type.seed';
+import { seedCompanyChartAccountDefaults } from '../financial-setup/chart-of-accounts/seed/chart-of-accounts.seed';
+import { seedCompanyCollectionTypes } from '../financial-setup/collection-types/seed/collection-types.seed';
+import { seedCompanyCreditDebitTypesDefaults } from '../financial-setup/credit-debit-types/seed/credit-debit-types.seed';
+import { seedCompanyDisbursementTypes } from '../financial-setup/disbursement-types/seed/disbursement-types.seed';
+import { seedCompanyDiscountsDefaults } from '../financial-setup/discounts/seed/discounts.seed';
+import { seedCompanyItemCategoryDefaults } from '../item-management/item-category/seed/item-category.seed';
 import { seedCompanyItemVariationDefaults } from '../item-management/item-variations/seed/item-variations.seed';
 import { seedCompanyPaymentMethodsDefaults } from '../financial-setup/payment-methods/seed/payment-methods.seed';
 import { seedCompanyResponsibilityCenterDefaults } from '../financial-setup/responsibility-centers/seed/responsibility-center.seed';
+import { seedCompanyServicesDefaults } from '../financial-setup/services/seed/services.seed';
 import { seedCompanyPaymentTermsDefaults } from '../financial-setup/payment-terms/seed/payment-terms.seed';
 import { seedCompanyUnitOfMeasurementDefaults } from '../item-management/unit-of-measurement/seed/unit-of-measurement.seed';
 import { seedCompanyWarehouseMaintenanceDefaults } from '../warehouse-management/warehouses/seed/warehouse-maintenance.seed';
@@ -90,13 +98,20 @@ export class BooksCompanyProvisioningService {
     return this.runProvisioning(async () => {
       await syncCompanyParty(db, input.company, input.headOfficeId, references);
 
-      // The chart of accounts and the records that post to it are seeded later, from Accounting Setup
-      // (standard chart or the company's own). See seedCompanyStandardAccounting.
+      // Create posting accounts and Disbursement Types before Cash Advance Types.
       await seedCompanyPaymentTermsDefaults(db, input.company.id);
       await seedCompanyItemVariationDefaults(db, input.company.id);
       await seedCompanyUnitOfMeasurementDefaults(db, input.company.id);
       await seedCompanyPaymentMethodsDefaults(db, input.company.id);
+      await seedCompanyChartAccountDefaults(db, input.company.id);
+      await seedCompanyServicesDefaults(db, input.company.id);
+      await seedCompanyCreditDebitTypesDefaults(db, input.company.id);
+      await seedCompanyDisbursementTypes(db, input.company.id);
+      await seedCompanyCashAdvanceTypeDefaults(db, input.company.id);
       await ensureUserParty(db, input.company.id, input.userId, input.headOfficeId, userProfile ?? undefined, references);
+      await seedCompanyCollectionTypes(db, input.company.id);
+      await seedCompanyItemCategoryDefaults(db, input.company.id);
+      await seedCompanyDiscountsDefaults(db, input.company.id);
       await seedCompanyResponsibilityCenterDefaults(db, input.company.id);
       await seedCompanyWarehouseMaintenanceDefaults(db, input.company.id, input.headOfficeId);
     });

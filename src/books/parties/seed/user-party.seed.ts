@@ -24,7 +24,6 @@ export async function ensureUserParty(
   }
   if (!user) throw new Error(`User not found for ID ${userId}`);
   const { defaultAccounts } = await findPartyAccountingAccountOptions(tx, companyId);
-  // Before Accounting Setup there is no chart yet; Accounting Setup assigns the employee payable later.
   const employeePayableDisbursementTypeId = defaultAccounts.employeePayableAccount ? BigInt(defaultAccounts.employeePayableAccount) : null;
   const nameParts = user.name.trim().split(/\s+/);
   const lastName = nameParts.length > 1 ? nameParts.pop()! : null;

@@ -481,8 +481,7 @@ export class ChartOfAccountsService {
   }
 
   /**
-   * Blocks a change that would make a mapped required Default Accounts role (tax roles included) invalid:
-   * setup status would fall back to IN_PROGRESS and every Books page would redirect to Accounting Setup.
+   * Blocks a change that would make a mapped required Default Accounts role (tax roles included) invalid.
    */
   private async assertRequiredRolesStillFit(
     tx: Prisma.TransactionClient,
