@@ -8,9 +8,15 @@ Creating a draft validates company, branch, destination bank, receipt status, cu
 
 Deposit slips and supporting documents are saved with the draft and may be updated while it remains Draft. The approval history and audit trail endpoints serve the transaction support panel. The migration `20261210120000_bank_deposit_approval` adds approval statuses, attachment storage, and disapproval metadata.
 
+Bank Deposit uses the `BD` Transaction Number Setup for its `depositNo`. The add form requests a non-reserving preview and the current Auto/Manual input mode. Draft creation is the existing Bank Deposit numbering point: Auto allocates the configured number in the same database transaction as the deposit, while Manual validates the entered number and checks for duplicates in the configured scope. Subsequent submission and approval preserve that number. `depositSlipNo` remains an independent bank-issued reference. Existing draft and posted numbers are not renumbered.
+
+`GET /v1/cash-receipts/bank-deposit/transaction-number?branchUnitId=<id>` returns `{ inputMode, transactionNumber }`. `inputMode` is `AUTO` or `MANUAL`; `transactionNumber` is the next available BD number in Auto mode and an empty string in Manual mode. The preview does not reserve a number.
+
 The Bank Deposit API accepts an 8 MB JSON request body so the attachment component's 5 MB total file allowance can be sent as data URLs. Other API routes retain the general JSON body limit.
 
 The bank-choice response includes the destination GL account code and title. Available receipts include their cash GL account code and title. These read-only fields support a proposed accounting entry preview before saving a draft; the service still derives and rechecks all amounts and accounts during create and post.
+
+Saved deposit item responses resolve the Party Name from each source receipt's party-name snapshot, batched by OR and CR IDs for deposit lists. This supports the read-only accounting entries table without adding a separate editable party field to Bank Deposit.
 
 Branch-scoped users may list, inspect, create, post, and cancel deposits only for their assigned branches. Company-scoped users and reserved admin roles retain their existing company-wide access. Available receipts are read in ordered batches so older eligible receipts remain selectable beyond the first 1,000 journals; draft creation checks only its submitted source receipts.
 

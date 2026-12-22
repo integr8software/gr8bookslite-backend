@@ -15,7 +15,7 @@ export type ProvisionResult = {
   version: string;
 };
 
-export const PlatformProvisionVersion = '2026.12.15.0';
+export const PlatformProvisionVersion = '2026.12.21.1';
 
 const ProvisionSteps = [
   'platform-catalog',

@@ -65,4 +65,38 @@ describe('buildNewAccountSuggestions', () => {
     });
     expect(suggestions).toEqual([{ role: inputVat, existingAccountId: '3', accountCode: '1150200', accountTitle: 'VAT Input Tax' }]);
   });
+
+  it('adds "<title> Group" for a group role when a posting account already has the title', () => {
+    const withPosting = [...chart, account(5, '4000700', 'Sales Discounts', ChartAccountType.REVENUE, ChartAccountLevel.SPECIFIC, 1)];
+    const suggestions = buildNewAccountSuggestions([salesDiscount], withPosting, {
+      accounts: [{ role: salesDiscount, parentId: '1', accountTitle: 'Sales Discounts' }],
+    });
+    expect(suggestions).toEqual([
+      expect.objectContaining({ role: salesDiscount, accountTitle: 'Sales Discounts Group', parentCode: '4000000', isPostingAccount: false }),
+    ]);
+  });
+
+  it('does not offer a posting account that already fills a role, even when AI gives it twice', () => {
+    const inputVat = 'TXM:INPUT_TAX_ACCOUNT';
+    const withholdingVatPayable = 'TXM:WITHHOLDING_VAT_PAYABLE';
+    expect(buildNewAccountSuggestions([inputVat], chart, { accounts: [{ role: inputVat, existingAccountId: '3' }] }, ['3'])).toEqual([]);
+    expect(
+      buildNewAccountSuggestions([inputVat, withholdingVatPayable], chart, {
+        accounts: [
+          { role: inputVat, existingAccountId: '3' },
+          { role: withholdingVatPayable, existingAccountId: '3' },
+        ],
+      }).map((item) => item.role),
+    ).toEqual([inputVat]);
+  });
+
+  it('builds a new Revolving Fund posting account under an asset group', () => {
+    const revolvingFund = 'CD:REVOLVING_FUND';
+    const suggestions = buildNewAccountSuggestions([revolvingFund], chart, {
+      accounts: [{ role: revolvingFund, parentId: '2', accountTitle: 'Revolving Fund' }],
+    });
+    expect(suggestions).toEqual([
+      expect.objectContaining({ role: revolvingFund, accountCode: '1150220', isPostingAccount: true, accountLevel: ChartAccountLevel.SPECIFIC }),
+    ]);
+  });
 });

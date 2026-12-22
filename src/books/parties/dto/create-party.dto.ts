@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayUnique,
   ArrayMinSize,
@@ -22,6 +22,7 @@ import { PartyPurchaseTypeOptions } from '../utils/party-purchase-type.util';
 import { CreatePartyAddressDto } from './create-party-address.dto';
 import { PartyEntityTypeNameOptions } from '../../../common/constants/organization-type.constant';
 import { TinPattern, TinInvalidMessage } from '../../../common/constants/tin.constant';
+import { normalizePartyMobile, normalizePartyTin } from '../utils/party-contact-normalization.util';
 
 export class CreatePartyDto {
   @ApiPropertyOptional({ minimum: 1 })
@@ -207,6 +208,7 @@ export class CreatePartyDto {
   defaultBankAccountNo?: string | null;
 
   @ApiPropertyOptional({ pattern: TinPattern.source, nullable: true })
+  @Transform(({ value }) => normalizePartyTin(value))
   @IsOptional()
   @Matches(TinPattern, {
     message: TinInvalidMessage,
@@ -280,6 +282,7 @@ export class CreatePartyDto {
   email?: string | null;
 
   @ApiPropertyOptional({ pattern: '^\\+63 \\d{3} \\d{3} \\d{4}$', nullable: true })
+  @Transform(({ value }) => normalizePartyMobile(value))
   @IsOptional()
   @Matches(/^\+63 \d{3} \d{3} \d{4}$/, {
     message: 'Contact number must use the format +63 000 000 0000.',

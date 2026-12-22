@@ -1,5 +1,5 @@
 import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
-import { ChartAccount, ChartAccountStatus, DefaultAccountUsageType, Prisma } from '#gr8neo/prisma/books';
+import { ChartAccount, ChartAccountLevel, ChartAccountStatus, DefaultAccountUsageType, Prisma } from '#gr8neo/prisma/books';
 import { BadRequestException } from '@nestjs/common';
 
 import { AccountRoleDefinition, getAccountRoleDefinition } from '../seed/chart-of-accounts-system-groups.seed';
@@ -53,7 +53,7 @@ export const SystemAccountGroups = {
 
 type PrismaClientLike = BooksSeedTransaction;
 
-type RoleAccount = Pick<ChartAccount, 'status' | 'deletedAt' | 'accountType' | 'isPostingAccount'>;
+type RoleAccount = Pick<ChartAccount, 'status' | 'deletedAt' | 'accountType' | 'isPostingAccount' | 'accountLevel'>;
 
 /** Why an account cannot fill a role, or null when it can. */
 export function getAccountRoleIssue(definition: AccountRoleDefinition, account: RoleAccount) {
@@ -74,6 +74,12 @@ export function getAccountRoleIssue(definition: AccountRoleDefinition, account: 
 
   if (!needsPosting && account.isPostingAccount) {
     return 'must be a group account (not a posting account)';
+  }
+
+  // Posting accounts are created under a parent role's group, and a posting account cannot sit directly under a Major account
+  // (QA 2026-12-17: an uploaded chart's "Revenues" Major as Sales Group got item category accounts right under it).
+  if (definition.usageType === DefaultAccountUsageType.PARENT && account.accountLevel === ChartAccountLevel.MAJOR) {
+    return 'must be a group below a Major account';
   }
 
   return null;

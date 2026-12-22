@@ -46,13 +46,27 @@ describe('ChartAccountReplacementService', () => {
 
   it('uses physical setup columns defined by the Books Prisma schema', () => {
     for (const source of setupSources) {
-      // This legacy table exists in the Books migration but has no Prisma model.
-      if (source.table === 'default_accounts') continue;
+      // Every table must exist: default_accounts was dropped (2026-12-14) but stayed listed, which failed every replace at the restore point.
       const model = Prisma.dmmf.datamodel.models.find((entry) => entry.dbName === source.table);
       expect(model).toBeDefined();
       const columns = new Set(model?.fields.filter((field) => field.kind === 'scalar').map((field) => field.dbName ?? field.name));
       for (const column of ['id', 'company_id', ...source.columns]) expect(columns.has(column)).toBe(true);
     }
+  });
+
+  it('handles every account link that Accounting Setup Finish creates', () => {
+    const handled = new Set(setupSources.flatMap((source) => source.columns.map((column) => `${source.table}.${column}`)));
+    for (const link of [
+      'disbursement_types.expense_coa_id',
+      'collection_types.revenue_coa_id',
+      'services_maintenance.revenue_coa_id',
+      'services_maintenance.expense_coa_id',
+      'credit_debit_types.default_coa_id',
+      'cash_advance_types.advance_account_id',
+      'discounts.chart_account_id',
+      'item_categories.inventory_account_id',
+    ])
+      expect(handled.has(link)).toBe(true);
   });
 
   it('backs up and replaces the chart using uploaded account codes', async () => {
@@ -79,13 +93,16 @@ describe('ChartAccountReplacementService', () => {
           accountType: 'EQUITY',
           accountNature: 'CREDIT',
           statementSection: 'Balance Sheet',
-          status: 'ACTIVE',
+          status: 'INACTIVE',
           isPostingAccount: true,
           showTotal: true,
         },
       ],
     } as never);
     expect(result.importedCount).toBe(2);
+    // An inactive uploaded account stays listed as Inactive; it is never soft-deleted.
+    expect(tx.chartAccount.create).toHaveBeenNthCalledWith(2, expect.objectContaining({ data: expect.not.objectContaining({ deletedAt: expect.anything() }) }));
+    expect(tx.chartAccount.create).toHaveBeenNthCalledWith(2, expect.objectContaining({ data: expect.objectContaining({ status: 'INACTIVE' }) }));
     expect(tx.$executeRaw).toHaveBeenCalledWith(['SELECT pg_advisory_xact_lock(42017::int, ', '::int)'], 11);
     expect(calls.some((sql) => sql.startsWith('INSERT INTO chart_account_replacement_backups'))).toBe(true);
     expect(calls.find((sql) => sql.startsWith('INSERT INTO chart_account_replacement_backups'))).toContain('t."cash_over_short_account_id"');

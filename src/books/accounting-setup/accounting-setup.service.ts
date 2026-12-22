@@ -463,7 +463,22 @@ export class AccountingSetupService {
         : this.askGemini(MemoAccountsAiPrompt, {
             accounts: accounts
               .filter((account) => account.isPostingAccount)
-              .map((account) => ({ id: account.id.toString(), code: account.accountCode, title: account.accountTitle, type: account.accountType })),
+              .map((account) => ({
+                id: account.id.toString(),
+                code: account.accountCode,
+                title: account.accountTitle,
+                type: account.accountType,
+                nature: account.accountNature,
+              })),
+            groups: accounts
+              .filter((account) => !account.isPostingAccount)
+              .map((account) => ({
+                id: account.id.toString(),
+                code: account.accountCode,
+                title: account.accountTitle,
+                level: account.accountLevel,
+                type: account.accountType,
+              })),
             memoTypes: MemoTypePrompts,
           })
             .then((answer) => (answer ? sanitizeMemoAccounts(answer, accounts) : []))
@@ -505,6 +520,7 @@ export class AccountingSetupService {
     const companyId = await this.authorize(user);
     const roles = newAccountRolePrompts(dto.roles);
     if (roles.length === 0) return [];
+    const used = dto.usedAccountIds ?? [];
     const accounts = await this.prisma.chartAccount.findMany({
       where: { companyId, deletedAt: null },
       select: {
@@ -532,11 +548,11 @@ export class AccountingSetupService {
             type: account.accountType,
           })),
         postings: accounts
-          .filter((account) => account.isPostingAccount && account.status === ChartAccountStatus.ACTIVE)
+          .filter((account) => account.isPostingAccount && account.status === ChartAccountStatus.ACTIVE && !used.includes(account.id.toString()))
           .map((account) => ({ id: account.id.toString(), code: account.accountCode, title: account.accountTitle, type: account.accountType })),
       });
       // Without AI no account is invented: the user adds one with Add Account Title.
-      return answer ? buildNewAccountSuggestions(dto.roles, accounts, answer) : [];
+      return answer ? buildNewAccountSuggestions(dto.roles, accounts, answer, used) : [];
     } catch (error) {
       this.logger.warn(`Accounting setup new account suggestions by AI failed. ${(error as Error).message}`);
       return [];
@@ -548,6 +564,7 @@ export class AccountingSetupService {
       where: { companyId, status: ChartAccountStatus.ACTIVE, deletedAt: null },
       select: {
         id: true,
+        parentAccountId: true,
         accountCode: true,
         accountTitle: true,
         accountLevel: true,
@@ -932,14 +949,12 @@ export class AccountingSetupService {
         parentCode: account.parentAccountCode ?? null,
         settings,
       });
-      return reason ? [{ row: account.rowNumber, message: `${account.accountCode}: ${reason}` }] : [];
+      // Flagged so the wizard can offer one click to keep the file's own codes (QA 2026-12-17).
+      return reason ? [{ row: account.rowNumber, message: `${account.accountCode}: ${reason}`, codeFormat: true }] : [];
     });
 
-    if (failures.length > 0) {
-      failures.sort((a, b) => a.row - b.row);
-      failures[0].message += ' To keep your own codes, set code mode to typed codes in Module Settings > Chart of Accounts.';
-    }
-    return failures;
+    // The wizard's banner offers Keep my own codes for every flagged row, so no row carries the hint.
+    return failures.sort((a, b) => a.row - b.row);
   }
 
   /** Returns null when no Gemini key is set. */

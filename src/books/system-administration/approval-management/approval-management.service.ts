@@ -28,6 +28,7 @@ import {
   ServiceInvoiceStatus,
 } from '#gr8neo/prisma/books';
 import { Prisma as CorePrisma } from '#gr8neo/prisma/core';
+import { WorkspaceUserNotificationScope } from '../../../common/constants/user-notification.constants';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { hasReservedRoleAccess } from '../../../common/utils/module-access.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
@@ -570,7 +571,7 @@ export class ApprovalManagementService {
       SELECT id::text AS id, title, body, module_scope AS "moduleScope",
         reference_id AS "referenceId", is_read AS "isRead", created_at AS "createdAt"
       FROM user_notifications
-      WHERE company_id = ${companyId} AND user_id = ${user.id}
+      WHERE (company_id = ${companyId} OR module_scope = ${WorkspaceUserNotificationScope}) AND user_id = ${user.id}
       ORDER BY created_at DESC
       LIMIT 100
     `);
@@ -586,7 +587,7 @@ export class ApprovalManagementService {
 
     const updated = await this.prisma.$executeRaw(Prisma.sql`
       UPDATE user_notifications SET is_read = TRUE, read_at = CURRENT_TIMESTAMP
-      WHERE id = ${notificationId}::uuid AND company_id = ${companyId} AND user_id = ${user.id}
+      WHERE id = ${notificationId}::uuid AND (company_id = ${companyId} OR module_scope = ${WorkspaceUserNotificationScope}) AND user_id = ${user.id}
     `);
     if (updated !== 1) throw new NotFoundException('Notification not found.');
     return { message: 'Notification marked as read.' };
@@ -596,7 +597,7 @@ export class ApprovalManagementService {
     const companyId = this.getCompanyContext(user);
     const updated = await this.prisma.$executeRaw(Prisma.sql`
       UPDATE user_notifications SET is_read = TRUE, read_at = CURRENT_TIMESTAMP
-      WHERE company_id = ${companyId} AND user_id = ${user.id} AND is_read = FALSE
+      WHERE (company_id = ${companyId} OR module_scope = ${WorkspaceUserNotificationScope}) AND user_id = ${user.id} AND is_read = FALSE
     `);
     return { updatedCount: updated };
   }

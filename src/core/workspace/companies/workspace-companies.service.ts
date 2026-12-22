@@ -66,8 +66,10 @@ export class WorkspaceCompaniesService {
               memberships: {
                 some: {
                   userId: user.id,
+                  // Members see their company through Books; the workspace list is for companies they administer.
+                  role: MembershipRole.ADMIN,
                   status: {
-                    not: MembershipStatus.REMOVED,
+                    notIn: [MembershipStatus.REMOVED, MembershipStatus.INVITED],
                   },
                 },
               },
@@ -471,7 +473,7 @@ export class WorkspaceCompaniesService {
       },
     });
 
-    if (!membership || membership.status === MembershipStatus.REMOVED) {
+    if (!membership || membership.status === MembershipStatus.REMOVED || membership.status === MembershipStatus.INVITED) {
       throw new NotFoundException('Company not found.');
     }
 
@@ -701,7 +703,7 @@ export class WorkspaceCompaniesService {
       },
     });
 
-    if (!membership || membership.status === MembershipStatus.REMOVED) {
+    if (!membership || membership.status === MembershipStatus.REMOVED || membership.status === MembershipStatus.INVITED) {
       throw new NotFoundException('Company not found.');
     }
   }

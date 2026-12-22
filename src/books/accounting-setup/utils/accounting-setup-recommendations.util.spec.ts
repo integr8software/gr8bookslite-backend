@@ -7,6 +7,7 @@ import {
   sanitizeAiRecommendations,
   sanitizeAiRecords,
   sanitizeMemoAccounts,
+  MemoTypePrompts,
   type SetupAccount,
 } from './accounting-setup-recommendations.util';
 
@@ -18,6 +19,7 @@ const account = (
   accountGroup: string[] | null = null,
 ): SetupAccount => ({
   id: BigInt(id),
+  parentAccountId: null,
   accountCode: `C${id}`,
   accountTitle,
   accountLevel: isPostingAccount ? ChartAccountLevel.SPECIFIC : ChartAccountLevel.SUB1,
@@ -138,21 +140,82 @@ describe('accounting setup recommendations', () => {
 });
 
 describe('sanitizeMemoAccounts', () => {
-  it('keeps known default memo names on posting accounts, once each', () => {
+  const memoChart: SetupAccount[] = [
+    { ...account(10, 'Revenues', ChartAccountType.REVENUE, false), accountCode: '4000000', accountLevel: ChartAccountLevel.MAJOR },
+    {
+      ...account(11, 'Service Revenues - Subscription', ChartAccountType.REVENUE, true),
+      accountCode: '4000001',
+      parentAccountId: 10n,
+      accountNature: AccountNature.CREDIT,
+    },
+    { ...account(12, 'Discounts Given', ChartAccountType.REVENUE, true), accountCode: '4000002', parentAccountId: 10n, accountNature: AccountNature.DEBIT },
+    { ...account(13, 'Rent Expense', ChartAccountType.EXPENSE, true), accountCode: '6000001' },
+  ];
+
+  it('keeps known default memo names on accounts of the standard type and nature, once each', () => {
     expect(
       sanitizeMemoAccounts(
         {
           memoTypes: [
-            { memoKind: 'CREDIT', name: 'Sales Return', accountId: '3' },
-            { memoKind: 'CREDIT', name: 'Sales Return', accountId: '6' },
-            { memoKind: 'DEBIT', name: 'Bank Charge', accountId: '2' },
-            { memoKind: 'DEBIT', name: 'Invented', accountId: '4' },
+            { memoKind: 'CREDIT', name: 'Sales Discount', accountId: '12' },
+            { memoKind: 'CREDIT', name: 'Sales Discount', accountId: '11' },
+            { memoKind: 'CREDIT', name: 'Overbilling Adjustment', accountId: '11' },
+            { memoKind: 'DEBIT', name: 'Invented', accountId: '11' },
             { memoKind: 'DEBIT', name: 'Bank Charge', accountId: '99' },
           ],
         },
-        accounts,
+        memoChart,
       ),
-    ).toEqual([{ memoKind: 'CREDIT', name: 'Sales Return', accountId: '3' }]);
+    ).toEqual([
+      { memoKind: 'CREDIT', name: 'Sales Discount', accountId: '12' },
+      { memoKind: 'CREDIT', name: 'Overbilling Adjustment', accountId: '11' },
+    ]);
+  });
+
+  it('sends each memo type with its standard account; returns, discounts and allowances are contra revenue', () => {
+    const standard = (name: string) => MemoTypePrompts.find((memo) => memo.memoKind === 'CREDIT' && memo.name === name)?.standardAccount;
+    expect(standard('Sales Return')).toEqual({ title: 'Sales Returns', type: ChartAccountType.REVENUE, nature: AccountNature.DEBIT });
+    expect(standard('Sales Discount')?.nature).toBe(AccountNature.DEBIT);
+    expect(standard('Price Adjustment')?.nature).toBe(AccountNature.DEBIT);
+  });
+
+  it('rejects a normal revenue account for contra memo types and a wrong type for a charge', () => {
+    expect(
+      sanitizeMemoAccounts(
+        {
+          memoTypes: [
+            { memoKind: 'CREDIT', name: 'Sales Return', accountId: '11' },
+            { memoKind: 'CREDIT', name: 'Price Adjustment', accountId: '11' },
+            { memoKind: 'DEBIT', name: 'Freight / Delivery Charge', accountId: '13' },
+          ],
+        },
+        memoChart,
+      ),
+    ).toEqual([]);
+  });
+
+  it('suggests one new contra account shared by memo types with the same title', () => {
+    const result = sanitizeMemoAccounts(
+      {
+        memoTypes: [
+          { memoKind: 'CREDIT', name: 'Sales Return', parentId: '10', accountTitle: 'Sales Returns' },
+          { memoKind: 'CREDIT', name: 'Damaged / Defective Goods', parentId: '10', accountTitle: 'sales  returns' },
+          { memoKind: 'DEBIT', name: 'Freight / Delivery Charge', parentId: '13', accountTitle: 'Freight Income' },
+        ],
+      },
+      memoChart,
+    );
+    expect(result).toHaveLength(2);
+    expect(result[0].newAccount).toEqual(
+      expect.objectContaining({
+        parentId: '10',
+        accountCode: '4000003',
+        accountTitle: 'Sales Returns',
+        accountNature: AccountNature.DEBIT,
+        isPostingAccount: true,
+      }),
+    );
+    expect(result[1]).toEqual({ memoKind: 'CREDIT', name: 'Damaged / Defective Goods', newAccount: result[0].newAccount });
   });
 });
 
