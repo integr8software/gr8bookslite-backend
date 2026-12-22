@@ -238,18 +238,17 @@ export class DisbursementVoucherService {
     const normalized = await this.normalizeVoucherInput(companyId, dto);
     const requestedStatus = this.normalizeStatus(dto.status || DisbursementVoucherStatus.DRAFT);
     const targetStatus = await this.resolveCreationStatus(companyId, requestedStatus, normalized.amount);
-    const temporaryTransactionNo =
-      targetStatus !== DisbursementVoucherStatus.DRAFT
-        ? null
-        : await generateTemporaryTransactionNumberForCompanyBranch(
-            this.prisma,
-            {
-              branchUnitId,
-              companyId,
-              moduleCode: DisbursementVoucherModuleCode,
-            },
-            this.core.numberingReferences(),
-          );
+    const temporaryTransactionNo = !this.keepsTemporaryNumber(targetStatus)
+      ? null
+      : await generateTemporaryTransactionNumberForCompanyBranch(
+          this.prisma,
+          {
+            branchUnitId,
+            companyId,
+            moduleCode: DisbursementVoucherModuleCode,
+          },
+          this.core.numberingReferences(),
+        );
     const lineSources = (dto.details ?? []).map(parsePaymentVoucherLineSource);
     const cashAdvanceReimbursementId = parseOptionalPositiveBigIntId(dto.cashAdvanceReimbursementId);
     const fundId = parseOptionalPositiveBigIntId(dto.fundId);
@@ -487,8 +486,8 @@ export class DisbursementVoucherService {
     const requestedStatus = this.normalizeStatus(dto.status || current.status);
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus, normalized.amount);
     const temporaryTransactionNo =
-      targetStatus !== DisbursementVoucherStatus.DRAFT
-        ? null
+      !this.keepsTemporaryNumber(targetStatus) || (targetStatus !== DisbursementVoucherStatus.DRAFT && !current.temporaryTransactionNo)
+        ? null // Posting issues the official number; a resubmitted voucher that already has one keeps it.
         : (current.temporaryTransactionNo ??
           (await generateTemporaryTransactionNumberForCompanyBranch(
             this.prisma,
@@ -880,8 +879,8 @@ export class DisbursementVoucherService {
           });
         }
       }
-      // A draft leaving DRAFT through a status change is issued here, like a submitting update.
-      if (current.temporaryTransactionNo && targetStatus !== DisbursementVoucherStatus.DRAFT && targetStatus !== DisbursementVoucherStatus.CANCELLED) {
+      // A voucher posted through a status change is issued here; For Approval waits for the final approval.
+      if (current.temporaryTransactionNo && !this.keepsTemporaryNumber(targetStatus)) {
         const branchUnitId = current.branchUnitId ?? (await this.resolveBranchUnitId(companyId));
         auditData.transactionNo = await this.resolveTransactionNumberForCreate(tx, {
           branchUnitId,
@@ -1755,6 +1754,16 @@ export class DisbursementVoucherService {
 
   private async resolveCreationStatus(companyId: number, requestedStatus: DisbursementVoucherStatus, amount: Prisma.Decimal.Value) {
     return this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus, amount);
+  }
+
+  /** A voucher keeps its temporary number until it is posted; approval or a direct post issues the official one. */
+  private keepsTemporaryNumber(status: DisbursementVoucherStatus) {
+    return (
+      status === DisbursementVoucherStatus.DRAFT ||
+      status === DisbursementVoucherStatus.FOR_APPROVAL ||
+      status === DisbursementVoucherStatus.DISAPPROVED ||
+      status === DisbursementVoucherStatus.CANCELLED
+    );
   }
 
   private requiresSubmissionValidation(status: DisbursementVoucherStatus) {

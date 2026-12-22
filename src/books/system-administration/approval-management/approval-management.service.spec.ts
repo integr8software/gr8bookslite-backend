@@ -69,7 +69,7 @@ type ApprovalTransactionCreateArgs = {
 };
 
 describe('ApprovalManagementService', () => {
-  function paymentApprovalService(kind: 'DV' | 'CV' | 'AR' | 'CR' | 'OR' | 'JV', status = 'FOR_APPROVAL') {
+  function paymentApprovalService(kind: 'DV' | 'CV' | 'RFP' | 'AR' | 'CR' | 'OR' | 'JV', status = 'FOR_APPROVAL') {
     const source = {
       id: 2n,
       companyId: 7,
@@ -112,6 +112,7 @@ describe('ApprovalManagementService', () => {
       $transaction: jest.fn((task: (tx: unknown) => Promise<unknown>) => task(tx)),
       disbursementVoucher: sourceDelegate,
       cashVoucher: sourceDelegate,
+      requestForPayment: sourceDelegate,
       acknowledgementReceipt: sourceDelegate,
       collectionReceipt: sourceDelegate,
       officialReceipt: sourceDelegate,
@@ -167,6 +168,28 @@ describe('ApprovalManagementService', () => {
     expect(tx.journalEntryHeader.update).toHaveBeenCalledWith({ where: { id: 55n }, data: { status: 'Posted' } });
     expect(settlement.validateLinkedSettlement).toHaveBeenCalledWith(tx, expect.objectContaining({ id: 22 }), kind, 2n);
     if (kind === 'DV') expect(sourceDelegate.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { companyId: 7, deletedAt: null, id: 2n } }));
+  });
+
+  it.each(['DV', 'CV', 'RFP'] as const)('replaces the temporary %s number with the official one on final approval', async (kind) => {
+    const { service, tx, sourceDelegate, pending } = paymentApprovalService(kind);
+    sourceDelegate.findFirst.mockResolvedValue({
+      branchUnitId: 2,
+      temporaryTransactionNo: `${kind}TMP-000002`,
+      transactionNo: `${kind}TMP-000002`,
+    });
+    tx.approvalTransaction.findFirst
+      .mockResolvedValueOnce(pending)
+      .mockResolvedValueOnce(pending)
+      .mockResolvedValueOnce({ ...pending, status: 'Approved', approvers: [{ ...pending.approvers[0], status: 'Approved' }] });
+    jest.mocked(resolveTransactionNumberForCompanyBranch).mockClear();
+    jest.mocked(resolveTransactionNumberForCompanyBranch).mockResolvedValueOnce(`${kind}000011`);
+
+    await service.approveTransaction({ id: 22, companyId: 7 } as AuthUser, kind === 'CV' ? '55' : `${kind}-2`);
+
+    expect(resolveTransactionNumberForCompanyBranch).toHaveBeenCalledWith(tx, expect.objectContaining({ moduleCode: kind }), expect.anything());
+    expect(sourceDelegate.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ temporaryTransactionNo: null, transactionNo: `${kind}000011` }) }),
+    );
   });
 
   it('keeps an already issued DV number on approval instead of allocating another', async () => {

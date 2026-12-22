@@ -40,6 +40,7 @@ It is additive only. RFP has no data yet, so there is no backfill.
 ## Request lifecycle and configuration
 
 - Draft → For Approval (or straight to Approved when no approval workflow is active) → Approved / Disapproved, with Return to Draft, Undo and Cancel. Only Draft can be edited.
+- A request keeps its temporary number (`…TMP-…`) while it is Draft or For Approval. The official number is issued when it is approved (2026-12-21).
 - `assertReady` runs for submitted statuses, including status changes. It checks: payee, date needed no earlier than document date, and at least one line with an amount (line particulars are optional since 30 November 2026, as in CV/DV). It also requires every line to have a Disbursement Type, and an EWT code when its EWT treatment is not None.
 
 ## Amounts and accounting boundaries
