@@ -514,9 +514,10 @@ export class WorkspaceCompaniesService {
     const code = await this.createAvailableUnitCode(companyId, dto.code?.trim() || createUnitCode(dto.name));
 
     // The prorated add-on payment (if any) is consumed together with the create, so a failed create keeps the payment usable.
+    const addOnPurpose = type === CompanyUnitType.SATELLITE ? BillingPaymentPurpose.ADDITIONAL_SATELLITE : BillingPaymentPurpose.ADDITIONAL_BRANCH;
     const addOnPaymentAttemptId = await this.billingService.requireAddOnPayment(user, {
       companyId,
-      purpose: type === CompanyUnitType.SATELLITE ? BillingPaymentPurpose.ADDITIONAL_SATELLITE : BillingPaymentPurpose.ADDITIONAL_BRANCH,
+      purpose: addOnPurpose,
       paymentAttemptId: dto.paymentAttemptId,
     });
 
@@ -544,6 +545,10 @@ export class WorkspaceCompaniesService {
       });
 
       await seedUnitDefaultRoles(tx, companyId, createdUnit.id);
+
+      if (!addOnPaymentAttemptId) {
+        await this.billingService.recordFreeAddOn(tx, { companyId, ownerUserId: user.id, purpose: addOnPurpose, itemName: createdUnit.name });
+      }
 
       return createdUnit;
     });

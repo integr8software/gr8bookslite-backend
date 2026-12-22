@@ -117,6 +117,56 @@ describe('workspace-billing-subscription.mapper', () => {
     expect(mapped.payments.find((payment) => payment.status === 'PAID')).toMatchObject({ id: 7, refundedInCents: 0, refundableInCents: 0 });
   });
 
+  it('shows a free add-on as a zero invoice without a payment row or payment method', () => {
+    const free = buildRefundCompany({
+      billingPaymentAttempts: [],
+      billingPaymentMethods: [
+        { id: 9, externalPaymentMethodId: 'pm_1', type: 'card', brand: 'Visa', last4: '4242', expMonth: 8, expYear: 2028, isDefault: true },
+      ],
+      subscriptions: [
+        {
+          id: 42,
+          status: SubscriptionStatus.ACTIVE,
+          billingCycle: BillingCycle.MONTHLY,
+          billingMode: BillingMode.AUTO,
+          externalPaymentMethodId: 'pm_1',
+          startsAt: new Date('2026-06-01T00:00:00.000Z'),
+          nextBillingAt: new Date('2026-07-01T00:00:00.000Z'),
+          endsAt: new Date('2026-07-01T00:00:00.000Z'),
+          plan: { id: 3, code: 'P', name: 'Plan', currency: 'PHP', prices: [], usageRules: [], discountTiers: [] },
+          planPrice: null,
+          addOns: [],
+          paymentMethods: [],
+          invoices: [
+            {
+              ...buildRefundCompany().billingPaymentAttempts[0].subscriptionInvoice,
+              description: 'Additional user: Ana (no charge)',
+              totalAmountInCents: 0,
+              amountPaidInCents: 0,
+            },
+          ],
+        },
+      ],
+    });
+
+    const mapped = mapWorkspaceBillingCompanySubscription(free as never, fixedNow);
+
+    expect(mapped.invoices).toEqual([expect.objectContaining({ amountInCents: 0, status: 'PAID', paymentMethodDisplay: null })]);
+    expect(mapped.payments).toEqual([]);
+  });
+
+  it('keeps listing an owner seat that was already scheduled for removal so it can be undone', () => {
+    const mapped = mapWorkspaceBillingCompanySubscription(
+      buildRefundCompany({
+        createdByUser: { id: 1, name: 'Ana', email: 'ana@example.com' },
+        memberships: [{ userId: 1, role: 'ADMIN', cancelAtPeriodEnd: true, user: { name: 'Ana', email: 'ana@example.com' } }],
+      }) as never,
+      fixedNow,
+    );
+
+    expect(mapped.cancellableAddOns.users.map((user) => user.userId)).toEqual([1]);
+  });
+
   it('counts satellites from active units', () => {
     const mapped = mapWorkspaceBillingCompanySubscription(
       buildRefundCompany({
@@ -236,8 +286,8 @@ describe('workspace-billing-subscription.mapper', () => {
     expect(mapped.pricing.baseAmountInCents).toBe(59900);
     expect(mapped.pricing.baseListAmountInCents).toBe(79800);
     expect(mapped.pricing.baseDiscountAmountInCents).toBe(19900);
-    expect(mapped.pricing.addOnTotalInCents).toBe(31800);
-    expect(mapped.pricing.totalDueInCents).toBe(91700);
+    expect(mapped.pricing.addOnTotalInCents).toBe(26800); // the owner is one of the 6 users and is not billed
+    expect(mapped.pricing.totalDueInCents).toBe(86700);
     expect(mapped.renewal.state).toBe('OVERDUE');
     expect(mapped.renewal.daysUntil).toBe(-4);
     expect(mapped.paymentMethod?.last4).toBe('4242');
@@ -300,6 +350,60 @@ describe('workspace-billing-subscription.mapper', () => {
     expect(mapped.moduleAddOns).toEqual([{ addOnId: 7, name: 'Advanced Reporting', billingAmountInCents: 1000000 }]);
     expect(mapped.pricing.addOnTotalInCents).toBe(1000000);
     expect(mapped.pricing.totalDueInCents).toBe(1600000);
+  });
+
+  it('does not bill or list the company owner as a user add-on', () => {
+    const mapped = mapWorkspaceBillingCompanySubscription(
+      {
+        id: 10,
+        name: 'Gr8Books HQ',
+        baseCurrencyCode: 'PHP',
+        isActive: true,
+        status: CompanyStatus.ACTIVE,
+        createdAt: new Date('2025-06-01T00:00:00.000Z'),
+        _count: { units: 0, memberships: 2 },
+        units: [],
+        memberships: [
+          { userId: 1, role: 'ADMIN', cancelAtPeriodEnd: false, user: { name: 'Ana', email: 'ana@example.com' } },
+          { userId: 3, role: 'ADMIN', cancelAtPeriodEnd: false, user: { name: 'Cy', email: 'cy@example.com' } },
+        ],
+        createdByUser: { id: 1, name: 'Ana', email: 'ana@example.com' },
+        billingPaymentMethods: [],
+        billingPaymentAttempts: [],
+        subscriptions: [
+          {
+            id: 42,
+            status: SubscriptionStatus.ACTIVE,
+            billingCycle: BillingCycle.MONTHLY,
+            billingMode: BillingMode.MANUAL,
+            externalPaymentMethodId: null,
+            cancelAtPeriodEnd: false,
+            startsAt: new Date('2026-06-01T00:00:00.000Z'),
+            nextBillingAt: new Date('2026-07-01T00:00:00.000Z'),
+            endsAt: new Date('2026-07-01T00:00:00.000Z'),
+            trialEndsAt: null,
+            plan: {
+              id: 3,
+              code: 'PLAN',
+              name: 'Plan',
+              currency: 'PHP',
+              prices: [{ billingCycle: BillingCycle.MONTHLY, priceInCents: 50000, compareAtInCents: null }],
+              usageRules: [{ metric: SubscriptionUsageMetric.USER, freeCount: 0, unitPriceInCents: 5000 }],
+              discountTiers: [],
+            },
+            planPrice: null,
+            addOns: [],
+            paymentMethods: [],
+            invoices: [],
+          },
+        ],
+      } as never,
+      fixedNow,
+    );
+
+    expect(mapped.userCount).toBe(2);
+    expect(mapped.pricing.addOnTotalInCents).toBe(5000);
+    expect(mapped.cancellableAddOns.users.map((user) => user.userId)).toEqual([3]);
   });
 
   it('lists cancellable add-ons and leaves the scheduled ones out of the next renewal total', () => {

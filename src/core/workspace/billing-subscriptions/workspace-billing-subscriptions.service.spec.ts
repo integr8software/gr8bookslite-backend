@@ -452,6 +452,17 @@ describe('WorkspaceBillingSubscriptionsService', () => {
       await expect(service.setUserCancelAtPeriodEnd(superAdminUser, 1, 25, true)).resolves.toBeDefined();
     });
 
+    it("rejects scheduling the owner's seat, which is never billed, but still allows undoing it", async () => {
+      const { service, prisma, memberships } = createAddOnService({});
+      prisma.company.findUnique.mockResolvedValue(buildMockCompany({ createdByUserId: 30 }));
+
+      await expect(service.setUserCancelAtPeriodEnd(companyAdmin, 1, 30, true)).rejects.toThrow(
+        new BadRequestException("The company owner's seat is not a billable add-on."),
+      );
+      expect(memberships.find((m) => m.userId === 30)?.cancelAtPeriodEnd).toBe(false);
+      await expect(service.setUserCancelAtPeriodEnd(companyAdmin, 1, 30, false)).resolves.toBeDefined();
+    });
+
     it('rejects the head office', async () => {
       const { service } = createAddOnService({});
       await expect(service.setUnitCancelAtPeriodEnd(companyAdmin, 1, 1, true)).rejects.toThrow(new BadRequestException('Head office cannot be cancelled.'));

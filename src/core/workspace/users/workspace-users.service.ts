@@ -133,6 +133,7 @@ export class WorkspaceUsersService {
 
     // Each company this user joins may charge a prorated add-on seat; the payment is consumed with the create.
     const addOnPaymentAttemptIds: number[] = [];
+    const freeAddOnCompanyIds: number[] = [];
 
     for (const assignment of assignments) {
       const paymentAttemptId = await this.billingService.requireAddOnPayment(user, {
@@ -143,6 +144,8 @@ export class WorkspaceUsersService {
 
       if (paymentAttemptId) {
         addOnPaymentAttemptIds.push(paymentAttemptId);
+      } else {
+        freeAddOnCompanyIds.push(assignment.companyId);
       }
     }
 
@@ -168,6 +171,7 @@ export class WorkspaceUsersService {
         targetUserId: workspaceUser.id,
         assignments,
       });
+      await this.recordFreeAddOns(tx, user.id, freeAddOnCompanyIds, workspaceUser.name);
 
       await this.syncEmployeeParties(tx, workspaceUser.id, dto, assignments, workspaceUser.status === UserStatus.PENDING_VERIFICATION);
 
@@ -195,6 +199,12 @@ export class WorkspaceUsersService {
     }
 
     return mapWorkspaceUserMemberships(memberships)[0];
+  }
+
+  private async recordFreeAddOns(tx: Prisma.TransactionClient, ownerUserId: number, companyIds: number[], itemName: string) {
+    for (const companyId of companyIds) {
+      await this.billingService.recordFreeAddOn(tx, { companyId, ownerUserId, purpose: BillingPaymentPurpose.ADDITIONAL_USER, itemName });
+    }
   }
 
   async addExisting(user: AuthUser, dto: AddExistingWorkspaceUserDto) {
@@ -236,6 +246,7 @@ export class WorkspaceUsersService {
     }
 
     const addOnPaymentAttemptIds: number[] = [];
+    const freeAddOnCompanyIds: number[] = [];
 
     for (const assignment of assignments) {
       const paymentAttemptId = await this.billingService.requireAddOnPayment(user, {
@@ -246,6 +257,8 @@ export class WorkspaceUsersService {
 
       if (paymentAttemptId) {
         addOnPaymentAttemptIds.push(paymentAttemptId);
+      } else {
+        freeAddOnCompanyIds.push(assignment.companyId);
       }
     }
 
@@ -265,6 +278,7 @@ export class WorkspaceUsersService {
         targetUserId: target.id,
         assignments: memberAssignments,
       });
+      await this.recordFreeAddOns(tx, user.id, freeAddOnCompanyIds, target.name);
 
       await this.syncEmployeeParties(
         tx,

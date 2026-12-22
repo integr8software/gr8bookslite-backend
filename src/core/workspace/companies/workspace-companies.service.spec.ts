@@ -42,6 +42,7 @@ describe('WorkspaceCompaniesService', () => {
     const billingService = {
       requireAddOnPayment: jest.fn().mockResolvedValue(null),
       claimAddOnPaymentAttempt: jest.fn().mockResolvedValue(undefined),
+      recordFreeAddOn: jest.fn().mockResolvedValue(undefined),
       notifyAddOnPurchased: jest.fn().mockResolvedValue(undefined),
     };
     const logoStorageService = {
@@ -238,6 +239,28 @@ describe('WorkspaceCompaniesService', () => {
     });
     expect(billingService.claimAddOnPaymentAttempt).toHaveBeenCalledWith(prisma, 88);
     expect(billingService.notifyAddOnPurchased).toHaveBeenCalledWith(5, [88]);
+    expect(billingService.recordFreeAddOn).not.toHaveBeenCalled();
+  });
+
+  it('records a free add-on when creating a branch costs nothing', async () => {
+    const created = { id: 31, companyId: 20, parentUnitId: 10, type: CompanyUnitType.BRANCH, code: 'NORTH', name: 'North', tin: '987-654-321-00000' };
+    const { billingService, prisma, service } = createService({
+      company: { findUnique: jest.fn().mockResolvedValue({ id: 20, name: 'Acme', tin: '123456789' }) },
+      companyUnit: {
+        findFirst: jest.fn().mockResolvedValueOnce({ id: 10, type: CompanyUnitType.HEAD_OFFICE, tin: '123456789' }).mockResolvedValueOnce(null),
+        create: jest.fn().mockResolvedValue(created),
+      },
+      membership: { findUnique: jest.fn().mockResolvedValue({ role: MembershipRole.ADMIN, status: MembershipStatus.ACTIVE }) },
+    });
+
+    await service.createUnit({ id: 5, role: AppRole.USER } as AuthUser, 20, { type: 'BRANCH', name: 'North', tin: '987-654-321-00000' });
+
+    expect(billingService.recordFreeAddOn).toHaveBeenCalledWith(prisma, {
+      companyId: 20,
+      ownerUserId: 5,
+      purpose: BillingPaymentPurpose.ADDITIONAL_BRANCH,
+      itemName: 'North',
+    });
   });
 
   it('does not create the branch when a payment is required but missing', async () => {
