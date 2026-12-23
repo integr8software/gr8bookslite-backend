@@ -1,7 +1,7 @@
 import { ChartAccountLevel, ChartAccountStatus, type ChartAccount } from '#gr8neo/prisma/books';
 import { StandardDefaultAccountMappings } from '../../financial-setup/chart-of-accounts/seed/chart-of-accounts-system-groups.seed';
 import { getAllowedChildLevels, nextSiblingCode } from '../../financial-setup/chart-of-accounts/utils/chart-account-code.util';
-import { getAccountRoleIssue } from '../../financial-setup/chart-of-accounts/utils/system-account-groups.util';
+import { canSuggestAccount, CashRoleAiRules, isBankForCashRole, isCashRole, suggestedAccountType } from './suggested-account-fit.util';
 
 export type NewAccountChartAccount = Pick<
   ChartAccount,
@@ -31,9 +31,12 @@ the group accounts, and "postings" (id, code, title, type): the posting accounts
 Return JSON only: {"accounts":[{"role":"<role key>","existingAccountId":"<an id>"} or {"role":"<role key>","parentId":"<a groups id>","accountTitle":"<title>"}]}
 Rules: first look for an existing account that already is the role, by meaning even when the wording differs (for example
 "VAT Input Tax" is Input VAT, "Accounts Payables" is the Accounts Payable group, "Advances to Suppliers" is Vendor Advances): a group
-from "groups" for a group role (postingAccount false), a posting account from "postings" for a posting role. Answer its existingAccountId.
+from "groups" for a group role (postingAccount false), a posting account from "postings" for a posting role. Its type must equal the role accountType (any type when null). Answer its existingAccountId.
 A tax role is its exact tax: Creditable Withholding VAT is not Creditable Withholding (income) Tax, and Final Withholding Tax Payable
 is not Expanded Withholding Tax Payable; when only the other tax's account exists, add an account instead.
+${CashRoleAiRules}
+When no such account exists, or it has another type, always add one, never skip it: Revolving Fund under the cash group, Cash Over under the other income group or else
+any revenue group, Cash Short under the other or administrative expense group or else any expense group except cost of sales or income tax.
 A posting account fills one role only: never give the same existingAccountId to two roles; when no free account is the role, add an account.
 Only when none exists, add an account: pick the most specific group whose title fits it best and whose type equals the role accountType (any type when null), for example
 Current Assets (not the top Assets group) for an inventory group,
@@ -47,7 +50,7 @@ export function newAccountRolePrompts(roleKeys: readonly string[]) {
     key: `${role.moduleCode}:${role.accountRole}`,
     label: role.label,
     description: role.description,
-    accountType: role.accountType,
+    accountType: suggestedAccountType(role),
     postingAccount: role.usageType === 'POSTING',
   }));
 }
@@ -86,17 +89,19 @@ export function buildNewAccountSuggestions(
     const posting = role.usageType === 'POSTING';
     // AI found an account that already is the role: it is offered when it fits (active, type, posting or group).
     const picked = typeof item.existingAccountId === 'string' ? byId.get(item.existingAccountId) : undefined;
-    if (picked) {
-      if (!getAccountRoleIssue(role, picked) && isFree(posting, picked)) offer(key, posting, picked);
+    if (picked && canSuggestAccount(role, picked) && isFree(posting, picked)) {
+      offer(key, posting, picked);
       continue;
     }
-    let title = typeof item.accountTitle === 'string' ? item.accountTitle.trim().slice(0, 250) : '';
+    // A wrong pick for a cash role (a bank account, a used account) becomes a new account named after the role, in the same group.
+    if (picked && !isCashRole(role)) continue;
+    let title = picked ? role.label : typeof item.accountTitle === 'string' ? item.accountTitle.trim().slice(0, 250) : '';
     if (!title || usedTitles.has(normalize(title))) continue;
 
     const existing = byTitle.get(normalize(title));
     if (existing) {
       // A title is never used twice; an account that already has it is offered when it fits the role.
-      if (!getAccountRoleIssue(role, existing)) {
+      if (canSuggestAccount(role, existing)) {
         if (isFree(posting, existing)) offer(key, posting, existing);
         continue;
       }
@@ -106,14 +111,38 @@ export function buildNewAccountSuggestions(
       title = groupTitle;
     }
 
-    const parent = typeof item.parentId === 'string' ? byId.get(item.parentId) : undefined;
+    const parentId = picked ? picked.parentAccountId?.toString() : item.parentId;
+    let parent = typeof parentId === 'string' ? byId.get(parentId) : undefined;
+    // A cash fund does not belong in the Cash in Bank group either: use the first group above it.
+    while (parent && isBankForCashRole(role, parent)) parent = byId.get(parent.parentAccountId?.toString() ?? '');
+    // Cash Over and Cash Short: a chart may keep "Other Income" under expenses, so a group of the wrong type is swapped for one that fits.
+    // Cost of sales and income tax groups are never used: a count difference there would distort gross profit or tax.
+    const type = suggestedAccountType(role);
+    const isCostOrTax = (group: NewAccountChartAccount) => /cost of|tax/i.test(group.accountTitle);
+    if (!role.accountType && isCashRole(role) && (!parent || parent.accountType !== type || isCostOrTax(parent))) {
+      const groups = accounts.filter(
+        (account) =>
+          account.accountType === type &&
+          !account.isPostingAccount &&
+          account.status === ChartAccountStatus.ACTIVE &&
+          !account.deletedAt &&
+          !isCostOrTax(account),
+      );
+      parent = groups.find((group) => /other|misc|general/i.test(group.accountTitle)) ?? groups[0];
+    }
     if (!parent?.accountType || parent.isPostingAccount || parent.status !== ChartAccountStatus.ACTIVE || parent.deletedAt) continue;
-    if (role.accountType && parent.accountType !== role.accountType) continue;
     const allowed = getAllowedChildLevels(parent.accountLevel);
     const accountLevel = posting ? ChartAccountLevel.SPECIFIC : allowed.find((level) => level !== ChartAccountLevel.SPECIFIC);
     if (!accountLevel || !allowed.includes(accountLevel)) continue;
-    const candidate = { status: ChartAccountStatus.ACTIVE, deletedAt: null, accountType: parent.accountType, isPostingAccount: posting, accountLevel };
-    if (getAccountRoleIssue(role, candidate)) continue;
+    const candidate = {
+      status: ChartAccountStatus.ACTIVE,
+      deletedAt: null,
+      accountType: parent.accountType,
+      isPostingAccount: posting,
+      accountLevel,
+      accountTitle: title,
+    };
+    if (!canSuggestAccount(role, candidate)) continue;
 
     const siblings = accounts.filter((account) => account.parentAccountId === parent.id).map((account) => account.accountCode);
     const accountCode = nextSiblingCode(parent.accountCode, siblings, taken);
