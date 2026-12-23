@@ -7290,6 +7290,68 @@
         ]
       }
     },
+    "/api/v1/financial-setup/account-defaults/cash-account-selection": {
+      "get": {
+        "operationId": "AccountDefaultsController_getCashAccountSelection_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashAccountSelectionDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get how Cash Vouchers pick their cash account",
+        "tags": [
+          "Account Defaults"
+        ]
+      },
+      "put": {
+        "operationId": "AccountDefaultsController_saveCashAccountSelection_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashAccountSelectionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashAccountSelectionDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save how Cash Vouchers pick their cash account",
+        "tags": [
+          "Account Defaults"
+        ]
+      }
+    },
     "/api/v1/financial-setup/accounting-setup/default-accounts": {
       "get": {
         "operationId": "AccountDefaultsController_findSetupAccountDefaults_v1",
@@ -30225,68 +30287,6 @@
         ]
       }
     },
-    "/api/v1/system-administration/module-settings/cash-voucher": {
-      "get": {
-        "operationId": "CashVoucherSettingsController_getSettings_v1",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AccountDefaultsResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get Cash Voucher settings",
-        "tags": [
-          "Module Settings"
-        ]
-      },
-      "put": {
-        "operationId": "CashVoucherSettingsController_saveSettings_v1",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateAccountDefaultsDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AccountDefaultsSaveResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Save Cash Voucher settings",
-        "tags": [
-          "Module Settings"
-        ]
-      }
-    },
     "/api/v1/cash-disbursements/cash-and-check-release": {
       "get": {
         "operationId": "CashAndCheckReleaseController_findAll_v1",
@@ -46211,6 +46211,23 @@
         "required": [
           "roles",
           "message"
+        ]
+      },
+      "CashAccountSelectionDto": {
+        "type": "object",
+        "properties": {
+          "cashAccountSelection": {
+            "enum": [
+              "single",
+              "multiple"
+            ],
+            "type": "string",
+            "description": "single: vouchers credit the Cash on Hand account only. multiple: vouchers pick any posting account under the Cash on Hand Group.",
+            "example": "single"
+          }
+        },
+        "required": [
+          "cashAccountSelection"
         ]
       },
       "AccountingSetupStatusResponseDto": {
@@ -79336,10 +79353,27 @@
                 "$ref": "#/components/schemas/CashVoucherDefaultAccountDto"
               }
             ]
+          },
+          "cashAccountSelection": {
+            "enum": [
+              "single",
+              "multiple"
+            ],
+            "type": "string",
+            "description": "single: the voucher credits the Cash on Hand account. multiple: the voucher picks one of cashAccounts."
+          },
+          "cashAccounts": {
+            "description": "Active posting accounts under the Cash on Hand Group (multiple mode only).",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashVoucherDefaultAccountDto"
+            }
           }
         },
         "required": [
-          "defaultCashAccount"
+          "defaultCashAccount",
+          "cashAccountSelection",
+          "cashAccounts"
         ]
       },
       "CashVoucherCashReleaseDto": {
