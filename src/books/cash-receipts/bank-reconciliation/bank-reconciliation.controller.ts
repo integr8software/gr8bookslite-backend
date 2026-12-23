@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
@@ -15,12 +15,14 @@ export class BankReconciliationController {
 
   @Get()
   @ApiOperation({ summary: 'List saved bank statement reconciliations for a branch' })
+  @ApiOkResponse({ description: 'Saved bank statement reconciliations retrieved.' })
   list(@CurrentUser() user: AuthUser, @Query('branchUnitId') branchUnitId: string) {
     return this.reconciliations.list(user, Number(branchUnitId));
   }
 
   @Get('book-balance')
   @ApiOperation({ summary: 'Get posted journal balance for a bank account through the BR date' })
+  @ApiOkResponse({ description: 'Posted journal balance for the bank account retrieved.' })
   bookBalance(
     @CurrentUser() user: AuthUser,
     @Query('branchUnitId') branchUnitId: string,
@@ -32,6 +34,7 @@ export class BankReconciliationController {
 
   @Get('released-checks')
   @ApiOperation({ summary: 'List released DV checks for a bank account through the BR date' })
+  @ApiOkResponse({ description: 'Released checks for the bank account retrieved.' })
   releasedChecks(
     @CurrentUser() user: AuthUser,
     @Query('branchUnitId') branchUnitId: string,
@@ -43,30 +46,35 @@ export class BankReconciliationController {
 
   @Get(':id')
   @ApiOperation({ summary: 'Get saved bank statement lines, matches, and audit events' })
+  @ApiOkResponse({ description: 'Saved bank statement reconciliation details retrieved.' })
   one(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.reconciliations.one(user, id);
   }
 
   @Post('statement')
   @ApiOperation({ summary: 'Save a bank statement and clear unique exact deposit matches' })
+  @ApiCreatedResponse({ description: 'Bank statement saved with its parsed lines and match results.' })
   saveStatement(@CurrentUser() user: AuthUser, @Body() dto: SaveBankStatementDto) {
     return this.reconciliations.saveStatement(user, dto);
   }
 
   @Patch(':id/lines/:lineId/clear')
   @ApiOperation({ summary: 'Manually clear a bank statement credit against a posted deposit' })
+  @ApiOkResponse({ description: 'Statement line matched to the posted bank deposit.' })
   clear(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('lineId') lineId: string, @Body() dto: ClearBankStatementLineDto) {
     return this.reconciliations.clear(user, id, lineId, dto);
   }
 
   @Patch(':id/lines/:lineId/unclear')
   @ApiOperation({ summary: 'Unclear a previously matched bank deposit' })
+  @ApiOkResponse({ description: 'Statement line deposit match removed.' })
   unclear(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('lineId') lineId: string) {
     return this.reconciliations.unclear(user, id, lineId);
   }
 
   @Patch(':id/lines/:lineId/confirm-check')
   @ApiOperation({ summary: 'Confirm a released check match and mark it finally cleared' })
+  @ApiOkResponse({ description: 'Released check confirmed and marked as finally cleared.' })
   confirmCheck(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('lineId') lineId: string, @Body() dto: ConfirmBankStatementCheckDto) {
     return this.reconciliations.confirmCheck(user, id, lineId, dto);
   }
