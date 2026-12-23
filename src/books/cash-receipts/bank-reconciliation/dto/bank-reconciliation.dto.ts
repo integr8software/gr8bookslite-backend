@@ -52,7 +52,7 @@ export class SaveBankStatementDto {
   @MaxLength(255)
   statementFileName!: string;
 
-  @ApiProperty({ minimum: 0, maximum: 9999999999999999.99 })
+  @ApiProperty({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER })
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   statementEndingBalance!: number;
@@ -82,3 +82,4 @@ export class ConfirmBankStatementCheckDto {
   @MaxLength(80)
   checkNo!: string;
 }
+

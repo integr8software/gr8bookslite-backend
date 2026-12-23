@@ -167,10 +167,7 @@ describe('BankReconciliationService statement save', () => {
         where: expect.objectContaining({
           companyId: 3,
           branchUnitId: 4,
-          OR: expect.arrayContaining([
-            { creditAccountId: 17n },
-            { paymentDetails: { path: ['bankAccountCode'], equals: 'BANK-COA' } },
-          ]),
+          OR: expect.arrayContaining([{ creditAccountId: 17n }, { paymentDetails: { path: ['bankAccountCode'], equals: 'BANK-COA' } }]),
         }),
       }),
     );
@@ -205,10 +202,7 @@ describe('BankReconciliationService statement save', () => {
     expect(findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          OR: expect.arrayContaining([
-            { creditAccountId: 17n },
-            { paymentDetails: { path: ['bankAccountCode'], equals: 'BANK-COA' } },
-          ]),
+          OR: expect.arrayContaining([{ creditAccountId: 17n }, { paymentDetails: { path: ['bankAccountCode'], equals: 'BANK-COA' } }]),
         }),
       }),
     );
@@ -323,3 +317,4 @@ describe('BankReconciliationService statement save', () => {
     expect(tx.bankReconciliationLine.updateMany).not.toHaveBeenCalled();
   });
 });
+
