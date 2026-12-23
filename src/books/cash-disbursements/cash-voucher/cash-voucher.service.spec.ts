@@ -68,7 +68,6 @@ describe('CashVoucherService', () => {
       { debit: 50, netPayableAmount: 50 },
     ];
 
-    // Only lines with the typed APV id are scaled.
     expect(service.normalizeAccountsPayableVoucherCopiedDetails(details, 100, 'ACCOUNTS_PAYABLE_VOUCHER').map((line) => line.debit)).toEqual([100, 50]);
     expect(service.normalizeAccountsPayableVoucherCopiedDetails(details, 100, 'EMPLOYEE_ADVANCE')).toBe(details);
   });
@@ -244,21 +243,61 @@ describe('CashVoucherService', () => {
 describe('CashVoucherService default cash account', () => {
   const user = { id: 1, companyId: 17, role: AppRole.SUPER_ADMIN, permissions: [] } as never;
 
-  it('uses the Cash on Hand account set in Cash Voucher Settings (CV mapping) first', async () => {
+  it('uses the Cash on Hand account set in Default Accounts (CV mapping) first', async () => {
     const mapped = { id: 21n, accountCode: 'A1111', accountTitle: 'Cash on Hand - Main' };
-    const prisma = { companyAccountMapping: { findFirst: jest.fn().mockResolvedValue({ chartAccount: mapped }) }, chartAccount: { findFirst: jest.fn() } };
+    const prisma = {
+      companyAccountMapping: { findFirst: jest.fn().mockResolvedValue({ chartAccount: mapped }) },
+      chartAccount: { findFirst: jest.fn() },
+      moduleSetting: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
     const service = createService(prisma);
     const account = { accountId: '21', accountCode: 'A1111', accountTitle: 'Cash on Hand - Main' };
 
-    await expect(service.getDefaultAccounts(user)).resolves.toEqual({ defaultCashAccount: account, creditAccount: account });
+    await expect(service.getDefaultAccounts(user)).resolves.toEqual({
+      defaultCashAccount: account,
+      creditAccount: account,
+      cashAccountSelection: 'single',
+      cashAccounts: [],
+    });
     expect(prisma.chartAccount.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('lists the active posting accounts under the Cash on Hand Group in multiple mode', async () => {
+    const mapped = { id: 21n, accountCode: 'A1111', accountTitle: 'Cash on Hand - Main' };
+    const active = 'ACTIVE';
+    const prisma = {
+      companyAccountMapping: {
+        findFirst: jest.fn().mockResolvedValue({ chartAccount: mapped }),
+        findUnique: jest.fn().mockResolvedValue({ chartAccountId: 10n }),
+      },
+      chartAccount: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: 10n, parentAccountId: null, isPostingAccount: false, status: active, accountCode: 'A111', accountTitle: 'Cash on Hand' },
+          { id: 21n, parentAccountId: 10n, isPostingAccount: true, status: active, accountCode: 'A1111', accountTitle: 'Cash on Hand - Main' },
+          { id: 22n, parentAccountId: 10n, isPostingAccount: true, status: active, accountCode: 'A1112', accountTitle: 'Cash on Hand - Branch' },
+          { id: 23n, parentAccountId: 10n, isPostingAccount: true, status: 'INACTIVE', accountCode: 'A1113', accountTitle: 'Old Cash' },
+          { id: 30n, parentAccountId: null, isPostingAccount: true, status: active, accountCode: 'A1201', accountTitle: 'Cash in Bank' },
+        ]),
+      },
+      moduleSetting: { findFirst: jest.fn().mockResolvedValue({ settings: { cashAccountSelection: 'multiple' } }) },
+    };
+    const service = createService(prisma);
+
+    const result = await service.getDefaultAccounts(user);
+
+    expect(result.cashAccountSelection).toBe('multiple');
+    expect(result.cashAccounts.map((item) => item.accountCode)).toEqual(['A1111', 'A1112']);
   });
 
   it('uses only the Cash on Hand mapping, never an account title or code', async () => {
     const chartAccount = { findFirst: jest.fn() };
-    const service = createService({ companyAccountMapping: { findFirst: jest.fn().mockResolvedValue(null) }, chartAccount });
+    const service = createService({
+      companyAccountMapping: { findFirst: jest.fn().mockResolvedValue(null) },
+      chartAccount,
+      moduleSetting: { findFirst: jest.fn() },
+    });
 
-    await expect(service.getDefaultAccounts(user)).rejects.toThrow('Set the Default Cash Account in Cash Voucher Settings.');
+    await expect(service.getDefaultAccounts(user)).rejects.toThrow('Set the Cash on Hand account in Default Accounts.');
     expect(chartAccount.findFirst).not.toHaveBeenCalled();
   });
 });
@@ -399,7 +438,6 @@ describe('Cash Voucher status change and Request for Payment balance', () => {
     const { service, internals, rfp, voucher } = setup();
     internals.findVoucherOrThrow = async () => voucher(CashVoucherStatus.FOR_APPROVAL);
     rfp.validateCopiedDetails.mockRejectedValue(new Error('should not run'));
-    // The partial mock may fail after the RFP step; only the RFP check matters here.
     await service.updateStatus({} as never, '5', { status: 'CANCELLED' }).catch(() => undefined);
     expect(rfp.validateCopiedDetails).not.toHaveBeenCalled();
   });

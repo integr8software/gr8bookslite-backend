@@ -7,6 +7,8 @@ export function mapServiceInvoice(invoice: ServiceInvoiceWithDetails, userNames:
     transactionNo: invoice.transactionNo,
     documentDate: toDateValue(invoice.documentDate),
     dueDate: toDateValue(invoice.dueDate),
+    dateFrom: invoice.dateFrom ? toDateValue(invoice.dateFrom) : null,
+    dateTo: invoice.dateTo ? toDateValue(invoice.dateTo) : null,
     invoiceNo: invoice.invoiceNo ?? null,
     referenceNo: invoice.referenceNo ?? null,
     customerPoNo: invoice.customerPoNo ?? null,
