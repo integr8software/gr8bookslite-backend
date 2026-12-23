@@ -9,6 +9,7 @@ import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CreateBankDepositDto } from './dto/bank-deposit.dto';
 import { selectCashReceiptDebit } from './utils/bank-deposit-eligibility';
+import { findCashOnHandPostingAccounts } from '../../financial-setup/chart-of-accounts/utils/cash-on-hand-accounts.util';
 import { resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';
 import {
   resolveTransactionNumberForCompanyBranch,
@@ -505,33 +506,7 @@ export class BankDepositService {
   }
 
   private async cashAccountIds(db: Db, companyId: number) {
-    const mapping = await db.companyAccountMapping.findUnique({
-      where: { companyId_moduleCode_accountRole: { companyId, moduleCode: 'BM', accountRole: 'CASH_ON_HAND_PARENT' } },
-    });
-    const parentId = mapping?.chartAccountId;
-    if (!parentId) throw new BadRequestException('Set the Cash on Hand Group account in Default Accounts.');
-    const accounts = await db.chartAccount.findMany({
-      where: { companyId, deletedAt: null },
-      select: { id: true, parentAccountId: true, isPostingAccount: true, status: true },
-    });
-    const children = new Map<string, bigint[]>();
-    const byId = new Map(accounts.map((account) => [account.id.toString(), account]));
-    if (byId.get(parentId.toString())?.status !== ChartAccountStatus.ACTIVE) {
-      throw new BadRequestException('Cash on Hand account group must be active in Chart of Accounts.');
-    }
-    for (const account of accounts) {
-      const key = account.parentAccountId?.toString();
-      if (key) children.set(key, [...(children.get(key) ?? []), account.id]);
-    }
-    const result = new Set<string>();
-    const stack = [parentId];
-    while (stack.length) {
-      const id = stack.pop()!;
-      const account = byId.get(id.toString());
-      if (account?.isPostingAccount && account.status === ChartAccountStatus.ACTIVE) result.add(id.toString());
-      stack.push(...(children.get(id.toString()) ?? []));
-    }
-    return result;
+    return new Set((await findCashOnHandPostingAccounts(db, companyId)).map((account) => account.id.toString()));
   }
 
   private async authorize(user: AuthUser, action: PermissionAction) {

@@ -83,7 +83,9 @@ export class CashVoucherCashReleaseService {
       throw new BadRequestException('Enter the release date and who the cash was released to.');
     }
     const releasedAt = status === 'RELEASED' ? parseManilaDateTime(dto.releasedAt!, 'releasedAt') : null;
-    if (releasedAt && voucher.postedAt && releasedAt < voucher.postedAt) {
+    // The release input has minute precision, so a release in the same minute as posting is allowed.
+    const postedMinute = voucher.postedAt ? Math.floor(voucher.postedAt.getTime() / 60_000) * 60_000 : null;
+    if (releasedAt && postedMinute !== null && releasedAt.getTime() < postedMinute) {
       throw new BadRequestException('The release date cannot be before the Cash Voucher was posted.');
     }
     const remarks = cleanOptional(dto.remarks) ?? null;
