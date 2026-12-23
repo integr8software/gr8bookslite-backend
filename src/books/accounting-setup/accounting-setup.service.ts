@@ -46,9 +46,6 @@ import type {
 } from './dto/accounting-setup.dto';
 import {
   AccountingSetupAiPrompt,
-  MemoTypePrompts,
-  MemoAccountsAiPrompt,
-  sanitizeMemoAccounts,
   recommendByGroupTags,
   recordsFromRows,
   sanitizeAiRecommendations,
@@ -457,36 +454,6 @@ export class AccountingSetupService {
       this.prisma.companyAccountMapping.findMany({ where: { companyId }, select: { moduleCode: true, accountRole: true, chartAccountId: true } }),
     ]);
 
-    // The memo accounts are asked for at the same time, in their own request; either may fail alone.
-    const memoAccounts =
-      accounts.length === 0
-        ? Promise.resolve([])
-        : this.askGemini(MemoAccountsAiPrompt, {
-            accounts: accounts
-              .filter((account) => account.isPostingAccount)
-              .map((account) => ({
-                id: account.id.toString(),
-                code: account.accountCode,
-                title: account.accountTitle,
-                type: account.accountType,
-                nature: account.accountNature,
-              })),
-            groups: accounts
-              .filter((account) => !account.isPostingAccount)
-              .map((account) => ({
-                id: account.id.toString(),
-                code: account.accountCode,
-                title: account.accountTitle,
-                level: account.accountLevel,
-                type: account.accountType,
-              })),
-            memoTypes: MemoTypePrompts,
-          })
-            .then((answer) => (answer ? sanitizeMemoAccounts(answer, accounts) : []))
-            .catch((error: Error) => {
-              this.logger.warn(`Accounting setup memo account suggestions by AI failed. ${error.message}`);
-              return [];
-            });
     try {
       const answer =
         accounts.length === 0
@@ -509,11 +476,11 @@ export class AccountingSetupService {
                 postingAccount: role.usageType === 'POSTING',
               })),
             });
-      if (answer) return { ...sanitizeAiRecommendations(answer, accounts, savedMappings), memoAccounts: await memoAccounts };
+      if (answer) return sanitizeAiRecommendations(answer, accounts, savedMappings);
     } catch (error) {
       this.logger.warn(`Accounting setup AI recommendations failed; using account group tags. ${(error as Error).message}`);
     }
-    return { ...recommendByGroupTags(accounts, savedMappings), memoAccounts: await memoAccounts };
+    return recommendByGroupTags(accounts, savedMappings);
   }
 
   /** One-click accounts for empty Default Accounts roles (decision 2026-12-16): AI picks parent and title; codes and checks are ours. */

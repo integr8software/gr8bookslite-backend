@@ -270,28 +270,6 @@ export class AccountingSetupRecommendationsResponseDto {
   @ApiProperty({ type: [AccountDefaultMappingDto] })
   mappings!: AccountDefaultMappingDto[];
   records!: SetupRecordsDto;
-  @ApiPropertyOptional({ type: () => [SetupMemoAccountSuggestionDto] })
-  memoAccounts?: SetupMemoAccountSuggestionDto[];
-}
-
-export class SetupMemoNewAccountDto {
-  @ApiProperty() parentId!: string;
-  @ApiProperty() parentCode!: string;
-  @ApiProperty() parentTitle!: string;
-  @ApiProperty() accountCode!: string;
-  @ApiProperty() accountTitle!: string;
-  @ApiProperty() accountType!: string;
-  @ApiProperty() accountLevel!: string;
-  @ApiProperty() accountNature!: string;
-  @ApiProperty() isPostingAccount!: boolean;
-}
-
-/** AI's account for a default Credit or Debit Type, matched by memo kind and name. */
-export class SetupMemoAccountSuggestionDto {
-  @ApiProperty({ enum: MemoKind }) memoKind!: MemoKind;
-  @ApiProperty() name!: string;
-  @ApiPropertyOptional() accountId?: string;
-  @ApiPropertyOptional({ type: () => SetupMemoNewAccountDto }) newAccount?: SetupMemoNewAccountDto;
 }
 
 export class CompleteAccountingSetupDto {
