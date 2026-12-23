@@ -149,13 +149,7 @@ describe('DisbursementVoucherCheckReleaseService', () => {
     });
     const transaction = Object.assign(tx, { disbursementVoucher: { findFirst: transactionFindFirst } });
 
-    await service.applyStatus(
-      user,
-      7,
-      41n,
-      { checkNo: '000123', status: 'CLEARED', clearedAt: '2026-11-25' },
-      transaction as never,
-    );
+    await service.applyStatus(user, 7, 41n, { checkNo: '000123', status: 'CLEARED', clearedAt: '2026-11-25' }, transaction as never);
 
     expect(transactionFindFirst).toHaveBeenCalled();
     expect(tx.disbursementVoucherCheckRelease.update).toHaveBeenCalledWith({
