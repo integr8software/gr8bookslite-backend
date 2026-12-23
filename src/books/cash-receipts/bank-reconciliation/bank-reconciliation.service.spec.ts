@@ -39,6 +39,7 @@ describe('BankReconciliationService statement save', () => {
             bankAccountId: 9n,
             endingDate: new Date('2026-12-21'),
             statementFileName: 'statement.csv',
+            statementEndingBalance: 500,
             createdAt: new Date('2026-12-21'),
             bankAccount: { bankName: 'AUB', accountNumber: '123' },
             lines: [],
@@ -55,6 +56,7 @@ describe('BankReconciliationService statement save', () => {
       bankAccountId: '9',
       endingDate: '2026-12-21',
       statementFileName: 'statement.csv',
+      statementEndingBalance: 500,
       lines: [
         { row: 2, date: '2026-12-21', reference: 'SLIP-101', description: 'Credit', debit: 0, credit: 20000 },
         { row: 3, date: '2026-12-21', reference: 'OTHER', description: 'Credit', debit: 0, credit: 20000 },
@@ -66,6 +68,7 @@ describe('BankReconciliationService statement save', () => {
         where: expect.objectContaining({ companyId: 3, branchUnitId: 4, bankAccountId: 9n, status: 'POSTED' }),
       }),
     );
+    expect(tx.bankReconciliation.create.mock.calls[0][0].data.statementEndingBalance.toString()).toBe('500');
     expect(tx.bankReconciliationLine.createMany).toHaveBeenCalledWith({
       data: [
         expect.objectContaining({ rowNo: 2, status: 'CLEARED', bankDepositId: 11n, clearedByUserId: 7 }),
@@ -151,7 +154,7 @@ describe('BankReconciliationService statement save', () => {
     const findMany = jest.fn().mockResolvedValue(voucherRows);
     const provider = {
       persistence: {
-        bankAccount: { findFirst: jest.fn().mockResolvedValue({ coaId: 17n }) },
+        bankAccount: { findFirst: jest.fn().mockResolvedValue({ coaId: 17n, coa: { accountCode: 'BANK-COA' } }) },
         disbursementVoucher: { findMany },
       },
     };
@@ -164,7 +167,48 @@ describe('BankReconciliationService statement save', () => {
         where: expect.objectContaining({
           companyId: 3,
           branchUnitId: 4,
-          creditAccountId: 17n,
+          OR: expect.arrayContaining([
+            { creditAccountId: 17n },
+            { paymentDetails: { path: ['bankAccountCode'], equals: 'BANK-COA' } },
+          ]),
+        }),
+      }),
+    );
+  });
+
+  it('includes a released check when an older DV stores its bank account only in payment details', async () => {
+    const findMany = jest.fn().mockResolvedValue([
+      {
+        id: 21n,
+        transactionNo: 'DV000021',
+        amount: 2000,
+        documentDate: new Date('2026-12-23'),
+        creditAccountId: null,
+        partyNameSnapshot: 'Test Payee',
+        paymentDetails: { bankAccountCode: 'BANK-COA', checkNo: 'TEST-SBR-0001', checkDate: '2026-12-23' },
+        details: [],
+        checkReleases: [{ checkNo: 'TEST-SBR-0001', status: 'RELEASED', releasedAt: new Date('2026-12-23T08:02:00.000Z') }],
+      },
+    ]);
+    const provider = {
+      persistence: {
+        bankAccount: { findFirst: jest.fn().mockResolvedValue({ coaId: 17n, coa: { accountCode: 'BANK-COA' } }) },
+        disbursementVoucher: { findMany },
+      },
+    };
+    const core = { assertCompanyAccess: jest.fn(), findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 4 }) };
+    const service = new BankReconciliationService(provider as never, core as never, {} as never);
+
+    await expect(service.releasedCheckCandidates(user, 4, '9', '2026-12-23')).resolves.toMatchObject([
+      { id: 'DV:21:TEST-SBR-0001', voucherNo: 'DV000021', checkNo: 'TEST-SBR-0001', amount: 2000 },
+    ]);
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          OR: expect.arrayContaining([
+            { creditAccountId: 17n },
+            { paymentDetails: { path: ['bankAccountCode'], equals: 'BANK-COA' } },
+          ]),
         }),
       }),
     );
@@ -216,6 +260,7 @@ describe('BankReconciliationService statement save', () => {
             bankAccountId: 9n,
             endingDate: new Date('2026-12-21'),
             statementFileName: 'statement.csv',
+            statementEndingBalance: 500,
             createdAt: new Date('2026-12-21'),
             bankAccount: { bankName: 'AUB', accountNumber: '123' },
             lines: [],

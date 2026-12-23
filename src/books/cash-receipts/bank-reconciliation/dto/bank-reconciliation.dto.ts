@@ -52,6 +52,11 @@ export class SaveBankStatementDto {
   @MaxLength(255)
   statementFileName!: string;
 
+  @ApiProperty({ minimum: 0, maximum: 9999999999999999.99 })
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  statementEndingBalance!: number;
+
   @ApiProperty({ type: [BankStatementLineDto] })
   @IsArray()
   @ArrayMinSize(1)

@@ -48,6 +48,7 @@ export class BankReconciliationService {
       bankName: row.bankAccount.bankName,
       accountNumber: row.bankAccount.accountNumber,
       endingDate: row.endingDate.toISOString().slice(0, 10),
+      statementEndingBalance: Number(row.statementEndingBalance),
       statementFileName: row.statementFileName,
       lineCount: row._count.lines,
       createdAt: row.createdAt.toISOString(),
@@ -97,7 +98,10 @@ export class BankReconciliationService {
     const bankAccountId = parsePositiveBigIntId(bankAccountIdText);
     const endingDate = this.date(endingDateText);
     const endExclusive = new Date(endingDate.getTime() + 86_400_000);
-    const bank = await this.db.bankAccount.findFirst({ where: { id: bankAccountId, companyId }, select: { coaId: true } });
+    const bank = await this.db.bankAccount.findFirst({
+      where: { id: bankAccountId, companyId },
+      select: { coaId: true, coa: { select: { accountCode: true } } },
+    });
     if (!bank) throw new NotFoundException('Bank account not found.');
     const vouchers = await this.db.disbursementVoucher.findMany({
       where: {
@@ -105,7 +109,12 @@ export class BankReconciliationService {
         branchUnitId,
         deletedAt: null,
         status: { in: CheckReleasableStatuses },
-        creditAccountId: bank.coaId,
+        OR: [
+          { creditAccountId: bank.coaId },
+          // Older DVs can have the selected bank only in paymentDetails, while
+          // their header creditAccountId was left null by the form payload.
+          { paymentDetails: { path: ['bankAccountCode'], equals: bank.coa.accountCode } },
+        ],
         documentDate: { lte: endingDate },
       },
       select: {
@@ -170,6 +179,8 @@ export class BankReconciliationService {
     const bankAccountId = parsePositiveBigIntId(dto.bankAccountId);
     const endingDate = this.date(dto.endingDate);
     if (!dto.statementFileName.trim()) throw new BadRequestException('Statement file name is required.');
+    if (!Number.isFinite(dto.statementEndingBalance) || dto.statementEndingBalance < 0)
+      throw new BadRequestException('Statement ending balance must be a valid non-negative amount.');
     const rows = new Set<number>();
     const lines = dto.lines.map((line) => {
       const statementDate = this.date(line.date);
@@ -230,6 +241,7 @@ export class BankReconciliationService {
             branchUnitId: dto.branchUnitId,
             bankAccountId,
             endingDate,
+            statementEndingBalance: new Prisma.Decimal(dto.statementEndingBalance),
             statementFileName: dto.statementFileName.trim(),
             statementHash,
             createdByUserId: user.id,
@@ -470,6 +482,7 @@ export class BankReconciliationService {
       accountNumber: row.bankAccount.accountNumber,
       branchUnitId: row.branchUnitId,
       endingDate: row.endingDate.toISOString().slice(0, 10),
+      statementEndingBalance: Number(row.statementEndingBalance),
       statementFileName: row.statementFileName,
       createdAt: row.createdAt.toISOString(),
       lines: row.lines.map((line) => ({

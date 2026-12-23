@@ -4,6 +4,7 @@ model BankReconciliation {
   branchUnitId      Int                      @map("branch_unit_id")
   bankAccountId     BigInt                   @map("bank_account_id")
   endingDate        DateTime                 @map("ending_date") @db.Date
+  statementEndingBalance Decimal              @default(0) @map("statement_ending_balance") @db.Decimal(18, 2)
   statementFileName String                   @map("statement_file_name") @db.VarChar(255)
   statementHash     String                   @map("statement_hash") @db.VarChar(64)
   createdByUserId   Int                      @map("created_by_user_id")
