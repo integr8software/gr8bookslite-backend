@@ -397,6 +397,13 @@ For backend changes, cover the relevant items:
 - Without an active approval rule they are posted (DV, CV) or approved (RFP) on save and get the official number at once.
 - Other modules still record the saving user's own approval after the save (`canSelfApprove`).
 
+## Approve now or later for the sole or last approver (2026-12-22)
+
+- Applies to Disbursement Voucher, Cash Voucher, Official Receipt, Collection Receipt, Acknowledgement Receipt and Journal Voucher. It changes the 2026-12-21 rule above for DV and CV.
+- When `GET submission-preview` returns `completesOnSave` (the saving user is the only remaining approver), the save confirmation has two buttons. **Save and Approve** saves the document and then records the user's approval through `POST transactions/:id/approve`, so it posts. **Save** (or **Submit for Approval**) leaves it For Approval for later approval in Approval Management.
+- An intermediate approver who is not the last one sees no choice. DV and CV still wait in Approval Management. JV still records that approval after the save.
+- No backend change: the frontend uses the existing preview and approve endpoints. Workflow-step saves (tracker clicks) keep a single Save.
+
 ## Approver eligibility (2026-12-22)
 
 - The Approver Setup user list (`GET approver-setups/users`) returns only active company members who can open Approval Management: company admins, or members whose roles and overrides grant any action on the `AM` permission. This is the same rule that shows Approval Management in the sidebar.
