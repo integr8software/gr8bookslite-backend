@@ -1,11 +1,8 @@
 import { ChartAccountType, type ChartAccount } from '#gr8neo/prisma/books';
 import { StandardDefaultAccountMappings } from '../../financial-setup/chart-of-accounts/seed/chart-of-accounts-system-groups.seed';
 import { getSystemTagsForMapping } from '../../financial-setup/chart-of-accounts/seed/chart-of-accounts.seed';
-import {
-  getAccountRoleIssue,
-  normalizeAccountGroupTags,
-  SystemAccountGroupTags,
-} from '../../financial-setup/chart-of-accounts/utils/system-account-groups.util';
+import { normalizeAccountGroupTags, SystemAccountGroupTags } from '../../financial-setup/chart-of-accounts/utils/system-account-groups.util';
+import { canSuggestAccount, CashRoleAiRules, isCashRole } from './suggested-account-fit.util';
 
 export type SetupAccount = Pick<
   ChartAccount,
@@ -24,6 +21,8 @@ export type SetupAccount = Pick<
 
 export type SetupRecommendations = {
   source: 'AI' | 'GROUPS';
+  /** AI is set up but did not answer after every try, so the wizard offers Try again. */
+  aiFailed?: boolean;
   mappings: Array<{ moduleCode: string; accountRole: string; chartAccountId: string }>;
   records: {
     disbursementTypes: Array<{ name: string; expenseCoaId: string }>;
@@ -78,7 +77,7 @@ const SalesRevenueTags = [
 export function recommendByGroupTags(accounts: SetupAccount[], savedMappings: readonly SetupMapping[] = []): SetupRecommendations {
   const mappings = StandardDefaultAccountMappings.flatMap((role) => {
     const tags = getSystemTagsForMapping(role.moduleCode, role.accountRole);
-    const account = tags.length > 0 ? accounts.find((candidate) => !getAccountRoleIssue(role, candidate) && hasGroupTag(candidate, tags)) : undefined;
+    const account = tags.length > 0 ? accounts.find((candidate) => canSuggestAccount(role, candidate) && hasGroupTag(candidate, tags)) : undefined;
     return account ? [{ moduleCode: role.moduleCode, accountRole: role.accountRole, chartAccountId: account.id.toString() }] : [];
   });
   const posting = (type: ChartAccountType) => accounts.filter((account) => account.isPostingAccount && account.accountType === type).slice(0, RecordLimit);
@@ -115,7 +114,9 @@ Return JSON only, in this shape:
  "services":[{"name":"<service name>","accountId":"<posting REVENUE account id>"}]}
 Rules: map a role only to an account whose type matches the role accountType (any type when null) and whose posting flag equals postingAccount.
 For a posting role, match by meaning even when the wording differs (for example "Creditable Withholding Tax" fits Creditable Withholding
-Income Tax, "VAT Input Tax" fits Input VAT); skip it when no account clearly fits. For a group role (postingAccount false), pick the most
+Income Tax, "VAT Input Tax" fits Input VAT); skip it when no account clearly fits.
+${CashRoleAiRules}
+For a group role (postingAccount false), pick the most
 specific group whose title names the role, for example the "Accounts Receivable" group (not Current Assets) for the Accounts Receivable
 group and the "Accounts Payable" group (not Current Liabilities) for the Accounts Payable group. Without such a group, pick the closest
 group of its type, for example the revenue group for a sales group, the cost of sales or expense group for a cost of sales or expense group,
@@ -142,11 +143,14 @@ export type AiAnswer = {
 export function sanitizeAiRecommendations(answer: AiAnswer, accounts: SetupAccount[], savedMappings: readonly SetupMapping[] = []): SetupRecommendations {
   const byId = new Map(accounts.map((account) => [account.id.toString(), account]));
   const fallback = recommendByGroupTags(accounts, savedMappings);
+  const usedByCashRoles = new Set<string>();
   const mappings = StandardDefaultAccountMappings.flatMap((role) => {
     const key = `${role.moduleCode}:${role.accountRole}`;
     const suggested = answer.mappings?.find((mapping) => mapping.role === key);
     const account = suggested?.accountId ? byId.get(suggested.accountId) : undefined;
-    if (account && !getAccountRoleIssue(role, account)) {
+    // Each cash role has its own account: Petty Cash Fund is not offered again for Revolving Fund.
+    if (account && canSuggestAccount(role, account) && !(isCashRole(role) && usedByCashRoles.has(account.id.toString()))) {
+      if (isCashRole(role)) usedByCashRoles.add(account.id.toString());
       return [{ moduleCode: role.moduleCode, accountRole: role.accountRole, chartAccountId: account.id.toString() }];
     }
     return fallback.mappings.filter((mapping) => mapping.moduleCode === role.moduleCode && mapping.accountRole === role.accountRole);

@@ -1,3 +1,4 @@
+import { StandardDefaultAccountMappings } from '../financial-setup/chart-of-accounts/seed/chart-of-accounts-system-groups.seed';
 import { Prisma } from '#gr8neo/prisma/books';
 import { getStandardChartSeedAccounts } from '../financial-setup/chart-of-accounts/seed/chart-of-accounts.seed';
 import { DefaultChartCodeSettings, toChartCodeSettings } from '../financial-setup/chart-of-accounts/settings/chart-code-settings';
@@ -575,5 +576,57 @@ describe('AccountingSetupService.resolvePartyAddresses', () => {
       { addressLine1: '201 W SFDM', barangay: 'Masambong', cityMunicipality: 'Quezon City', province: 'NCR, Second District' },
       null,
     ]);
+  });
+});
+
+describe('AccountingSetupService AI retry', () => {
+  const user = {} as never;
+  const ok = (text: string) => ({ ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text }] } }] }) });
+  const failed = (status: number) => ({ ok: false, status });
+  const { fetch: realFetch, setTimeout: realSetTimeout } = globalThis;
+  let fetchMock: jest.Mock;
+
+  function build() {
+    const args = Array.from({ length: 13 }, () => ({}) as never);
+    args[0] = { persistence: { chartAccount: { findMany: jest.fn().mockResolvedValue([]) } } } as never;
+    args[6] = { get: () => 'key' } as never;
+    const service = new (AccountingSetupService as unknown as new (...values: never[]) => AccountingSetupService)(...args);
+    (service as unknown as { authorize: jest.Mock }).authorize = jest.fn().mockResolvedValue(1);
+    return service;
+  }
+
+  beforeEach(() => {
+    fetchMock = jest.fn();
+    globalThis.fetch = fetchMock;
+    // Waits between tries run at once.
+    globalThis.setTimeout = ((run: () => void) => run()) as never;
+  });
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    globalThis.setTimeout = realSetTimeout;
+  });
+
+  it('asks again after a busy answer and an unreadable one, then uses the good answer', async () => {
+    fetchMock.mockResolvedValueOnce(failed(503)).mockResolvedValueOnce(ok('{"categories": [')).mockResolvedValueOnce(ok('{"categories": []}'));
+    expect(await build().suggestItemCategories(user, {})).toMatchObject({ source: 'AI' });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('stops after 3 tries and says AI failed beside the fallback', async () => {
+    fetchMock.mockRejectedValue(new Error('timeout'));
+    expect(await build().suggestItemCategories(user, {})).toEqual({ source: 'TITLES', categories: [], aiFailed: true });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not repeat a refused request', async () => {
+    fetchMock.mockResolvedValue(failed(400));
+    expect(await build().suggestItemCategories(user, {})).toMatchObject({ aiFailed: true });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a failed new account request instead of an empty list', async () => {
+    fetchMock.mockResolvedValue(failed(500));
+    const [role] = StandardDefaultAccountMappings;
+    await expect(build().suggestNewAccounts(user, { roles: [`${role.moduleCode}:${role.accountRole}`] })).rejects.toThrow('AI did not answer');
   });
 });

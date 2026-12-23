@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, HttpException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { isPrismaForeignKeyError } from '../../common/utils/prisma-error.util';
 import { ConfigService } from '@nestjs/config';
 import { ChartAccountStatus, CreditDebitMemoKind, Prisma, ServiceAccountSetupMode, ServiceMaintenanceType } from '#gr8neo/prisma/books';
@@ -64,6 +64,7 @@ import { findPartyAccountingAccountOptions } from '../parties/utils/party-accoun
 import { validateChartAccountImport, type ChartAccountImportRow, type ValidChartAccountImportRow } from './utils/chart-account-import.util';
 import { addMissingSubGroups, transformChartWorkbookRows } from './utils/chart-workbook-transform.util';
 import { buildNewAccountSuggestions, NewAccountAiPrompt, newAccountRolePrompts, type NewAccountSuggestion } from './utils/new-account-suggestions.util';
+import { suggestedAccountType } from './utils/suggested-account-fit.util';
 import { ChartReviewAiPrompt, findOrphanRows, suggestChartFixes, suggestChartMapping, type AiChartReview } from './utils/chart-preview-suggestions.util';
 import {
   mapWorkbookByHeaders,
@@ -88,6 +89,10 @@ const AccountingSetupSettingsModuleCode = 'ACCOUNTING_SETUP';
 /** Largest wizard draft kept, under the 5 MB body limit of the accounting-setup routes (app.setup.ts). */
 const DraftByteLimit = 4 * 1024 * 1024;
 const GeminiModel = 'gemini-2.5-flash';
+// 3 tries of 30 s plus the waits stay under the wizard's 100 s limit for AI requests (AccountingSetupApi.ts).
+const GeminiAttempts = 3;
+const GeminiAttemptTimeoutMs = 30_000;
+const GeminiRetryDelayMs = 1_000;
 // Seeding or importing a whole chart takes longer than a single maintenance save.
 const SetupTransactionOptions = { maxWait: 10_000, timeout: 120_000 };
 /** Longest cell text taken from an uploaded workbook. */
@@ -119,6 +124,9 @@ function toSetupResults(value: unknown): Record<string, SetupRowResult> {
 
 /** Keeps only the uploading step's kind of an AI answer. */
 const onlyKind = (answer: Omit<AiAnswer, 'mappings'>, kind?: SetupRecordKind): Omit<AiAnswer, 'mappings'> => (kind ? { [kind]: answer[kind] ?? [] } : answer);
+
+/** Gemini refused the request itself, so trying again cannot help. */
+class GeminiRefusedError extends Error {}
 
 @Injectable()
 export class AccountingSetupService {
@@ -209,6 +217,7 @@ export class AccountingSetupService {
     const titles = accounts.map((account) => account.accountTitle);
     const rows = (dto.rows ?? []).slice(0, UploadedRecordLimit).map((row) => (Array.isArray(row) ? row.slice(0, 100).map(cellText) : []));
 
+    let aiFailed = false;
     try {
       // Only titles and types are sent, never codes, ids or amounts.
       const answer = await this.askGemini(ItemCategoryAiPrompt, {
@@ -219,10 +228,11 @@ export class AccountingSetupService {
       if (answer) return { source: 'AI' as const, categories: sanitizeAiCategories(answer, titles) };
     } catch (error) {
       this.logger.warn(`Accounting setup item category suggestions by AI failed; reading account titles instead. ${(error as Error).message}`);
+      aiFailed = true;
     }
     return rows.length > 0
-      ? { source: 'LIST' as const, categories: categoriesFromList(rows) }
-      : { source: 'TITLES' as const, categories: suggestCategoriesFromTitles(titles) };
+      ? { source: 'LIST' as const, categories: categoriesFromList(rows), aiFailed }
+      : { source: 'TITLES' as const, categories: suggestCategoriesFromTitles(titles), aiFailed };
   }
 
   /** For each top-level category name: the accounts it would reuse and the ones Finish would create (accountId null). */
@@ -472,13 +482,14 @@ export class AccountingSetupService {
                 key: `${role.moduleCode}:${role.accountRole}`,
                 label: role.label,
                 description: role.description,
-                accountType: role.accountType,
+                accountType: suggestedAccountType(role),
                 postingAccount: role.usageType === 'POSTING',
               })),
             });
       if (answer) return sanitizeAiRecommendations(answer, accounts, savedMappings);
     } catch (error) {
       this.logger.warn(`Accounting setup AI recommendations failed; using account group tags. ${(error as Error).message}`);
+      return { ...recommendByGroupTags(accounts, savedMappings), aiFailed: true };
     }
     return recommendByGroupTags(accounts, savedMappings);
   }
@@ -523,7 +534,8 @@ export class AccountingSetupService {
       return answer ? buildNewAccountSuggestions(dto.roles, accounts, answer, used) : [];
     } catch (error) {
       this.logger.warn(`Accounting setup new account suggestions by AI failed. ${(error as Error).message}`);
-      return [];
+      // An empty list would read as "nothing fits"; the form shows this error with Try again.
+      throw new ServiceUnavailableException('AI did not answer. Try again, or choose the accounts yourself.');
     }
   }
 
@@ -926,10 +938,23 @@ export class AccountingSetupService {
     return failures.sort((a, b) => a.row - b.row);
   }
 
-  /** Returns null when no Gemini key is set. */
+  /** Returns null when no Gemini key is set. A failed try is repeated; the last error is thrown. */
   private async askGemini(prompt: string, payload: unknown) {
     const apiKey = this.config.get<string>('GEMINI_API_KEY')?.trim();
     if (!apiKey) return null;
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await this.requestGemini(apiKey, prompt, payload);
+      } catch (error) {
+        // A refused request (bad key, bad input) fails the same way every time.
+        if (attempt >= GeminiAttempts || error instanceof GeminiRefusedError) throw error;
+        this.logger.warn(`Accounting setup AI try ${attempt} of ${GeminiAttempts} failed; trying again. ${(error as Error).message}`);
+        await new Promise((resolve) => setTimeout(resolve, GeminiRetryDelayMs * attempt));
+      }
+    }
+  }
+
+  private async requestGemini(apiKey: string, prompt: string, payload: unknown) {
     const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GeminiModel}:generateContent?key=${apiKey}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -938,14 +963,19 @@ export class AccountingSetupService {
         contents: [{ role: 'user', parts: [{ text: JSON.stringify(payload) }] }],
         generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
       }),
+      signal: AbortSignal.timeout(GeminiAttemptTimeoutMs),
     });
 
     if (!response.ok) {
-      throw new Error(`Gemini responded ${response.status}.`);
+      const message = `Gemini responded ${response.status}.`;
+      const canRetry = response.status >= 500 || response.status === 429 || response.status === 408;
+      throw canRetry ? new Error(message) : new GeminiRefusedError(message);
     }
 
     const body = (await response.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+    const text = body.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!text) throw new Error('Gemini sent an empty answer.');
     // Each caller sanitizes the answer against its own input, so its shape is only assumed here.
-    return JSON.parse(body.candidates?.[0]?.content?.parts?.[0]?.text ?? '{}') as Record<string, never>;
+    return JSON.parse(text) as Record<string, never>;
   }
 }

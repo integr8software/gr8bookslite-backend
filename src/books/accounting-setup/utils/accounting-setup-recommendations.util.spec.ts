@@ -53,6 +53,44 @@ describe('accounting setup recommendations', () => {
     expect(result.records.services).toEqual([{ name: 'Consulting', revenueCoaId: '3' }]);
   });
 
+  it('never prefills a bank account for a cash fund, or an expense account for Cash Over', () => {
+    const cash = [
+      account(20, 'Cash in Bank - PNB', ChartAccountType.ASSET, true),
+      account(21, 'Petty Cash Fund', ChartAccountType.ASSET, true),
+      account(22, 'Cash Over and Short', ChartAccountType.EXPENSE, true),
+    ];
+    const { mappings } = sanitizeAiRecommendations(
+      {
+        mappings: [
+          { role: 'CD:REVOLVING_FUND', accountId: '20' },
+          { role: 'CD:PETTY_CASH_FUND', accountId: '21' },
+          { role: 'CD:CASH_OVER', accountId: '22' },
+          { role: 'CD:CASH_SHORT', accountId: '22' },
+        ],
+      },
+      cash,
+    );
+    expect(mappings).toEqual([
+      { moduleCode: 'CD', accountRole: 'PETTY_CASH_FUND', chartAccountId: '21' },
+      { moduleCode: 'CD', accountRole: 'CASH_SHORT', chartAccountId: '22' },
+    ]);
+  });
+
+  it('keeps Petty Cash Fund out of Revolving Fund, and Bank Charges out of Cash Short', () => {
+    const cash = [account(21, 'Petty Cash Fund', ChartAccountType.ASSET, true), account(23, 'Bank Charges', ChartAccountType.EXPENSE, true)];
+    const { mappings } = sanitizeAiRecommendations(
+      {
+        mappings: [
+          { role: 'CD:PETTY_CASH_FUND', accountId: '21' },
+          { role: 'CD:REVOLVING_FUND', accountId: '21' },
+          { role: 'CD:CASH_SHORT', accountId: '23' },
+        ],
+      },
+      cash,
+    );
+    expect(mappings).toEqual([{ moduleCode: 'CD', accountRole: 'PETTY_CASH_FUND', chartAccountId: '21' }]);
+  });
+
   it('drops AI suggestions with unknown accounts or accounts that do not fit, and falls back to group tags', () => {
     const result = sanitizeAiRecommendations(
       {

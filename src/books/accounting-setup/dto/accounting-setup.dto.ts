@@ -267,6 +267,7 @@ export class NewAccountSuggestionDto {
 export class AccountingSetupRecommendationsResponseDto {
   @ApiProperty({ enum: ['AI', 'GROUPS'] })
   source!: 'AI' | 'GROUPS';
+  @ApiPropertyOptional({ description: 'AI is set up but did not answer after every try; the suggestions come from the fallback.' }) aiFailed?: boolean;
   @ApiProperty({ type: [AccountDefaultMappingDto] })
   mappings!: AccountDefaultMappingDto[];
   records!: SetupRecordsDto;
@@ -602,6 +603,7 @@ export class ItemCategorySuggestionDto {
 export class SuggestItemCategoriesResponseDto {
   @ApiProperty({ enum: ['AI', 'TITLES', 'LIST'] })
   source!: 'AI' | 'TITLES' | 'LIST';
+  @ApiPropertyOptional({ description: 'AI is set up but did not answer after every try; the suggestions come from the fallback.' }) aiFailed?: boolean;
   @ApiProperty({ type: [ItemCategorySuggestionDto] })
   categories!: ItemCategorySuggestionDto[];
 }
