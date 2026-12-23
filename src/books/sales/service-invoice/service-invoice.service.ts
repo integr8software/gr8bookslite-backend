@@ -246,6 +246,8 @@ export class ServiceInvoiceService {
             createdByUserId: user.id,
             currencyCode: normalized.currencyCode,
             customerPoNo: cleanOptional(dto.customerPoNo),
+            dateFrom: normalized.dateFrom,
+            dateTo: normalized.dateTo,
             discountAmount: normalized.discountAmount,
             documentDate: normalized.documentDate,
             dueDate: this.resolveDueDate(normalized, references.term),
@@ -348,6 +350,8 @@ export class ServiceInvoiceService {
             contactPersonSnapshot: cleanOptional(fullDto.contactPerson),
             currencyCode: normalized.currencyCode,
             customerPoNo: cleanOptional(fullDto.customerPoNo),
+            dateFrom: normalized.dateFrom,
+            dateTo: normalized.dateTo,
             discountAmount: normalized.discountAmount,
             documentDate: normalized.documentDate,
             dueDate: this.resolveDueDate(normalized, references.term),
@@ -1064,8 +1068,17 @@ export class ServiceInvoiceService {
       throw new BadRequestException('Currency is required.');
     }
 
+    const dateFrom = dto.dateFrom ? this.parseDate(dto.dateFrom, 'dateFrom') : null;
+    const dateTo = dto.dateTo ? this.parseDate(dto.dateTo, 'dateTo') : null;
+
+    if (dateFrom && dateTo && dateTo < dateFrom) {
+      throw new BadRequestException('Date To cannot be earlier than Date From.');
+    }
+
     return {
       currencyCode,
+      dateFrom,
+      dateTo,
       discountAmount: roundToDecimal(dto.discountAmount, 2),
       documentDate: this.parseDate(dto.documentDate, 'documentDate'),
       dueDate: this.parseDate(dto.dueDate, 'dueDate'),
