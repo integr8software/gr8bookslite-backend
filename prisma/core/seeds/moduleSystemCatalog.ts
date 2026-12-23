@@ -174,6 +174,8 @@ const AccountingBaseSidebarTemplate = [
   },
 ] as const satisfies readonly ModuleSystemSidebarSeedItem[];
 
+const DeliveryReceiptLink = link('inventory-delivery-receipt', 'DR', 'inventory');
+
 export const AccountingAndInventorySidebarTemplate = [
   AccountingBaseSidebarTemplate[0],
   {
@@ -250,7 +252,7 @@ export const AccountingAndInventorySidebarTemplate = [
     label: 'Inventory',
     iconName: 'inventory',
     children: [
-      link('inventory-delivery-receipt', 'DR', 'inventory'),
+      DeliveryReceiptLink,
       link('inventory-pick-list', 'PL', 'clipboard'),
       link('inventory-goods-issue', 'GI', 'inventory'),
       link('inventory-goods-receipt', 'GR', 'inventory'),
@@ -312,10 +314,14 @@ function withoutModules(items: readonly ModuleSystemSidebarSeedItem[], codes: Re
   });
 }
 
+function withDeliveryReceipt(salesItems: readonly ModuleSystemSidebarSeedItem[]) {
+  return salesItems.flatMap((item) => (item.itemType === 'LINK' && item.code === 'SO' ? [item, DeliveryReceiptLink] : [item]));
+}
+
 export const AccountingSidebarTemplate: readonly ModuleSystemSidebarSeedItem[] = withoutModules(
   AccountingAndInventorySidebarTemplate,
-  InventoryOnlyModuleCodes,
-);
+  new Set([...InventoryOnlyModuleCodes, 'DR']),
+).map((item) => (item.itemType === 'SECTION' && item.key === 'sales' ? { ...item, children: withDeliveryReceipt(item.children) } : item));
 
 export const PayrollSidebarTemplate = [
   link('payroll-dashboard', 'PRD', 'dashboard', 'Dashboard'),
