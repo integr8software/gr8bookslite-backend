@@ -29,6 +29,16 @@ export class CreateServiceInvoiceDto {
   @IsDateString()
   dueDate!: string;
 
+  @ApiPropertyOptional({ description: 'Start of the service period covered by the invoice.', nullable: true })
+  @IsOptional()
+  @IsDateString()
+  dateFrom?: string | null;
+
+  @ApiPropertyOptional({ description: 'End of the service period covered by the invoice.', nullable: true })
+  @IsOptional()
+  @IsDateString()
+  dateTo?: string | null;
+
   @IsOptional()
   @IsString()
   @MaxLength(120)
