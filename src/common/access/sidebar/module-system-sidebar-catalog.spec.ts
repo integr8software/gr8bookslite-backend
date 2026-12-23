@@ -80,6 +80,13 @@ describe('module system sidebar catalog', () => {
     expect(collectModuleCodes(AccountingAndInventorySidebarTemplate)).toHaveLength(103);
   });
 
+  it('lists Delivery Receipt under Sales in Accounting only, and under Inventory in the combined system', () => {
+    expect(getSection(AccountingSidebarTemplate, 'inventory')).toBeUndefined();
+    expect(getLinkCodes(getSection(AccountingSidebarTemplate, 'sales')?.children ?? []).slice(0, 4)).toEqual(['SQ', 'SO', 'DR', 'SI']);
+    expect(getLinkCodes(getSection(AccountingAndInventorySidebarTemplate, 'sales')?.children ?? [])).not.toContain('DR');
+    expect(getLinkCodes(getSection(AccountingAndInventorySidebarTemplate, 'inventory')?.children ?? [])).toContain('DR');
+  });
+
   it('seeds accounting default roles only against Accounting modules', () => {
     const accountingCodes = new Set(collectModuleCodes(AccountingSidebarTemplate));
 

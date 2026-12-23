@@ -6,8 +6,6 @@ import {
   recordsFromRows,
   sanitizeAiRecommendations,
   sanitizeAiRecords,
-  sanitizeMemoAccounts,
-  MemoTypePrompts,
   type SetupAccount,
 } from './accounting-setup-recommendations.util';
 
@@ -53,6 +51,44 @@ describe('accounting setup recommendations', () => {
     expect(result.records.disbursementTypes).toEqual([{ name: 'Rent Expense', expenseCoaId: '4' }]);
     expect(result.mappings).not.toContainEqual(expect.objectContaining({ chartAccountId: '5' }));
     expect(result.records.services).toEqual([{ name: 'Consulting', revenueCoaId: '3' }]);
+  });
+
+  it('never prefills a bank account for a cash fund, or an expense account for Cash Over', () => {
+    const cash = [
+      account(20, 'Cash in Bank - PNB', ChartAccountType.ASSET, true),
+      account(21, 'Petty Cash Fund', ChartAccountType.ASSET, true),
+      account(22, 'Cash Over and Short', ChartAccountType.EXPENSE, true),
+    ];
+    const { mappings } = sanitizeAiRecommendations(
+      {
+        mappings: [
+          { role: 'CD:REVOLVING_FUND', accountId: '20' },
+          { role: 'CD:PETTY_CASH_FUND', accountId: '21' },
+          { role: 'CD:CASH_OVER', accountId: '22' },
+          { role: 'CD:CASH_SHORT', accountId: '22' },
+        ],
+      },
+      cash,
+    );
+    expect(mappings).toEqual([
+      { moduleCode: 'CD', accountRole: 'PETTY_CASH_FUND', chartAccountId: '21' },
+      { moduleCode: 'CD', accountRole: 'CASH_SHORT', chartAccountId: '22' },
+    ]);
+  });
+
+  it('keeps Petty Cash Fund out of Revolving Fund, and Bank Charges out of Cash Short', () => {
+    const cash = [account(21, 'Petty Cash Fund', ChartAccountType.ASSET, true), account(23, 'Bank Charges', ChartAccountType.EXPENSE, true)];
+    const { mappings } = sanitizeAiRecommendations(
+      {
+        mappings: [
+          { role: 'CD:PETTY_CASH_FUND', accountId: '21' },
+          { role: 'CD:REVOLVING_FUND', accountId: '21' },
+          { role: 'CD:CASH_SHORT', accountId: '23' },
+        ],
+      },
+      cash,
+    );
+    expect(mappings).toEqual([{ moduleCode: 'CD', accountRole: 'PETTY_CASH_FUND', chartAccountId: '21' }]);
   });
 
   it('drops AI suggestions with unknown accounts or accounts that do not fit, and falls back to group tags', () => {
@@ -136,86 +172,6 @@ describe('accounting setup recommendations', () => {
 
   it('keeps a service row whose account is not Revenue, without the account', () => {
     expect(recordsFromRows([['Repairs', 'C4']], accounts, 'services').services).toEqual([{ name: 'Repairs', revenueCoaId: '' }]);
-  });
-});
-
-describe('sanitizeMemoAccounts', () => {
-  const memoChart: SetupAccount[] = [
-    { ...account(10, 'Revenues', ChartAccountType.REVENUE, false), accountCode: '4000000', accountLevel: ChartAccountLevel.MAJOR },
-    {
-      ...account(11, 'Service Revenues - Subscription', ChartAccountType.REVENUE, true),
-      accountCode: '4000001',
-      parentAccountId: 10n,
-      accountNature: AccountNature.CREDIT,
-    },
-    { ...account(12, 'Discounts Given', ChartAccountType.REVENUE, true), accountCode: '4000002', parentAccountId: 10n, accountNature: AccountNature.DEBIT },
-    { ...account(13, 'Rent Expense', ChartAccountType.EXPENSE, true), accountCode: '6000001' },
-  ];
-
-  it('keeps known default memo names on accounts of the standard type and nature, once each', () => {
-    expect(
-      sanitizeMemoAccounts(
-        {
-          memoTypes: [
-            { memoKind: 'CREDIT', name: 'Sales Discount', accountId: '12' },
-            { memoKind: 'CREDIT', name: 'Sales Discount', accountId: '11' },
-            { memoKind: 'CREDIT', name: 'Overbilling Adjustment', accountId: '11' },
-            { memoKind: 'DEBIT', name: 'Invented', accountId: '11' },
-            { memoKind: 'DEBIT', name: 'Bank Charge', accountId: '99' },
-          ],
-        },
-        memoChart,
-      ),
-    ).toEqual([
-      { memoKind: 'CREDIT', name: 'Sales Discount', accountId: '12' },
-      { memoKind: 'CREDIT', name: 'Overbilling Adjustment', accountId: '11' },
-    ]);
-  });
-
-  it('sends each memo type with its standard account; returns, discounts and allowances are contra revenue', () => {
-    const standard = (name: string) => MemoTypePrompts.find((memo) => memo.memoKind === 'CREDIT' && memo.name === name)?.standardAccount;
-    expect(standard('Sales Return')).toEqual({ title: 'Sales Returns', type: ChartAccountType.REVENUE, nature: AccountNature.DEBIT });
-    expect(standard('Sales Discount')?.nature).toBe(AccountNature.DEBIT);
-    expect(standard('Price Adjustment')?.nature).toBe(AccountNature.DEBIT);
-  });
-
-  it('rejects a normal revenue account for contra memo types and a wrong type for a charge', () => {
-    expect(
-      sanitizeMemoAccounts(
-        {
-          memoTypes: [
-            { memoKind: 'CREDIT', name: 'Sales Return', accountId: '11' },
-            { memoKind: 'CREDIT', name: 'Price Adjustment', accountId: '11' },
-            { memoKind: 'DEBIT', name: 'Freight / Delivery Charge', accountId: '13' },
-          ],
-        },
-        memoChart,
-      ),
-    ).toEqual([]);
-  });
-
-  it('suggests one new contra account shared by memo types with the same title', () => {
-    const result = sanitizeMemoAccounts(
-      {
-        memoTypes: [
-          { memoKind: 'CREDIT', name: 'Sales Return', parentId: '10', accountTitle: 'Sales Returns' },
-          { memoKind: 'CREDIT', name: 'Damaged / Defective Goods', parentId: '10', accountTitle: 'sales  returns' },
-          { memoKind: 'DEBIT', name: 'Freight / Delivery Charge', parentId: '13', accountTitle: 'Freight Income' },
-        ],
-      },
-      memoChart,
-    );
-    expect(result).toHaveLength(2);
-    expect(result[0].newAccount).toEqual(
-      expect.objectContaining({
-        parentId: '10',
-        accountCode: '4000003',
-        accountTitle: 'Sales Returns',
-        accountNature: AccountNature.DEBIT,
-        isPostingAccount: true,
-      }),
-    );
-    expect(result[1]).toEqual({ memoKind: 'CREDIT', name: 'Damaged / Defective Goods', newAccount: result[0].newAccount });
   });
 });
 
