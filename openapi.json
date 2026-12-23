@@ -47180,6 +47180,10 @@
             ],
             "type": "string"
           },
+          "aiFailed": {
+            "type": "boolean",
+            "description": "AI is set up but did not answer after every try; the suggestions come from the fallback."
+          },
           "categories": {
             "type": "array",
             "items": {
@@ -47288,74 +47292,6 @@
           "importedCount"
         ]
       },
-      "SetupMemoNewAccountDto": {
-        "type": "object",
-        "properties": {
-          "parentId": {
-            "type": "string"
-          },
-          "parentCode": {
-            "type": "string"
-          },
-          "parentTitle": {
-            "type": "string"
-          },
-          "accountCode": {
-            "type": "string"
-          },
-          "accountTitle": {
-            "type": "string"
-          },
-          "accountType": {
-            "type": "string"
-          },
-          "accountLevel": {
-            "type": "string"
-          },
-          "accountNature": {
-            "type": "string"
-          },
-          "isPostingAccount": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "parentId",
-          "parentCode",
-          "parentTitle",
-          "accountCode",
-          "accountTitle",
-          "accountType",
-          "accountLevel",
-          "accountNature",
-          "isPostingAccount"
-        ]
-      },
-      "SetupMemoAccountSuggestionDto": {
-        "type": "object",
-        "properties": {
-          "memoKind": {
-            "enum": [
-              "CREDIT",
-              "DEBIT"
-            ],
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "accountId": {
-            "type": "string"
-          },
-          "newAccount": {
-            "$ref": "#/components/schemas/SetupMemoNewAccountDto"
-          }
-        },
-        "required": [
-          "memoKind",
-          "name"
-        ]
-      },
       "AccountingSetupRecommendationsResponseDto": {
         "type": "object",
         "properties": {
@@ -47366,16 +47302,14 @@
             ],
             "type": "string"
           },
+          "aiFailed": {
+            "type": "boolean",
+            "description": "AI is set up but did not answer after every try; the suggestions come from the fallback."
+          },
           "mappings": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AccountDefaultMappingDto"
-            }
-          },
-          "memoAccounts": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SetupMemoAccountSuggestionDto"
             }
           },
           "records": {
@@ -68116,6 +68050,14 @@
           "dueDate": {
             "type": "string"
           },
+          "dateFrom": {
+            "type": "string",
+            "nullable": true
+          },
+          "dateTo": {
+            "type": "string",
+            "nullable": true
+          },
           "invoiceNo": {
             "type": "string",
             "nullable": true
@@ -68647,6 +68589,16 @@
             "type": "boolean",
             "description": "Save and submit: the invoice becomes FOR_APPROVAL when an active SVI approval rule matches its amount. Omitted or false keeps it DRAFT."
           },
+          "dateFrom": {
+            "type": "string",
+            "nullable": true,
+            "description": "Start of the service period covered by the invoice."
+          },
+          "dateTo": {
+            "type": "string",
+            "nullable": true,
+            "description": "End of the service period covered by the invoice."
+          },
           "customerPoNo": {
             "type": "string",
             "nullable": true,
@@ -68859,6 +68811,16 @@
           "submitForApproval": {
             "type": "boolean",
             "description": "Save and submit: the invoice becomes FOR_APPROVAL when an active SVI approval rule matches its amount. Omitted or false keeps it DRAFT."
+          },
+          "dateFrom": {
+            "type": "string",
+            "nullable": true,
+            "description": "Start of the service period covered by the invoice."
+          },
+          "dateTo": {
+            "type": "string",
+            "nullable": true,
+            "description": "End of the service period covered by the invoice."
           },
           "customerPoNo": {
             "type": "string",
