@@ -318,6 +318,7 @@ model BankDeposit {
   updatedAt       DateTime          @updatedAt @map("updated_at")
   bankAccount     BankAccount       @relation(fields: [bankAccountId], references: [id], onDelete: Restrict)
   items           BankDepositItem[]
+  reconciliationLines BankReconciliationLine[]
 
   @@unique([companyId, branchUnitId, depositNo], map: "bank_deposits_company_branch_no_key")
   @@index([companyId, branchUnitId, status])

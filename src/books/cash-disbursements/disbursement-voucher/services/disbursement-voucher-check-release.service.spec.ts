@@ -32,6 +32,7 @@ function setup(overrides: Record<string, unknown> = {}, releases: Array<Record<s
   const requestForPayment = { syncForVoucher: jest.fn() };
   return {
     tx,
+    prisma,
     settlement,
     requestForPayment,
     service: new DisbursementVoucherCheckReleaseService(
@@ -129,6 +130,33 @@ describe('DisbursementVoucherCheckReleaseService', () => {
       where: { id: 1n },
       data: expect.objectContaining({ status: 'CLEARED', clearedAt: new Date('2026-11-25T00:00:00+08:00'), clearedByUserId: 5 }),
     });
+  });
+
+  it('uses the caller transaction when a bank reconciliation clears a check', async () => {
+    const released = [{ id: 1n, checkNo: '000123', status: 'RELEASED', releasedAt: new Date('2026-11-21'), releasedTo: 'Ana', lastCorrectionReason: null }];
+    const { prisma, tx, service } = setup({}, released);
+    const transactionFindFirst = jest.fn().mockResolvedValue({
+      id: 41n,
+      transactionNo: 'DV000041',
+      status: 'POSTED',
+      amount: '1500.00',
+      documentDate: new Date('2026-11-20T00:00:00.000Z'),
+      creditAccountId: 900n,
+      partyNameSnapshot: 'Ana Custodian',
+      paymentDetails: { checkNo: '000123', bankName: 'BDO' },
+      details: [],
+      checkReleases: released,
+    });
+    const transaction = Object.assign(tx, { disbursementVoucher: { findFirst: transactionFindFirst } });
+
+    await service.applyStatus(user, 7, 41n, { checkNo: '000123', status: 'CLEARED', clearedAt: '2026-11-25' }, transaction as never);
+
+    expect(transactionFindFirst).toHaveBeenCalled();
+    expect(tx.disbursementVoucherCheckRelease.update).toHaveBeenCalledWith({
+      where: { id: 1n },
+      data: expect.objectContaining({ status: 'CLEARED' }),
+    });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
   it('rejects a release or clearing date in the future', async () => {

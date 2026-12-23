@@ -419,6 +419,7 @@ model BankAccount {
   officialReceipts        OfficialReceipt[]        @relation("OfficialReceiptFromBank")
   collectionReceipts      CollectionReceipt[]      @relation("CollectionReceiptFromBank")
   bankDeposits            BankDeposit[]
+  bankReconciliations     BankReconciliation[]
   acknowledgementReceipts AcknowledgementReceipt[] @relation("AcknowledgementReceiptFromBank")
   provisionalReceipts     ProvisionalReceipt[]     @relation("ProvisionalReceiptFromBank")
 

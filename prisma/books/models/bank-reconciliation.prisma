@@ -1,0 +1,69 @@
+model BankReconciliation {
+  id                BigInt                   @id @default(autoincrement())
+  companyId         Int                      @map("company_id")
+  branchUnitId      Int                      @map("branch_unit_id")
+  bankAccountId     BigInt                   @map("bank_account_id")
+  endingDate        DateTime                 @map("ending_date") @db.Date
+  statementEndingBalance Decimal              @default(0) @map("statement_ending_balance") @db.Decimal(18, 2)
+  statementFileName String                   @map("statement_file_name") @db.VarChar(255)
+  statementHash     String                   @map("statement_hash") @db.VarChar(64)
+  createdByUserId   Int                      @map("created_by_user_id")
+  createdAt         DateTime                 @default(now()) @map("created_at")
+  bankAccount       BankAccount              @relation(fields: [bankAccountId], references: [id], onDelete: Restrict)
+  lines             BankReconciliationLine[]
+  events            BankReconciliationEvent[]
+
+  @@unique([companyId, branchUnitId, bankAccountId, statementHash], map: "bank_reconciliations_statement_key")
+  @@index([companyId, branchUnitId, bankAccountId, endingDate])
+  @@map("bank_reconciliations")
+}
+
+enum BankReconciliationLineStatus {
+  CLEARED
+  REVIEW
+  UNMATCHED
+  UNSUPPORTED
+}
+
+model BankReconciliationLine {
+  id               BigInt                       @id @default(autoincrement())
+  reconciliationId BigInt                       @map("reconciliation_id")
+  rowNo            Int                          @map("row_no")
+  statementDate    DateTime                     @map("statement_date") @db.Date
+  reference        String                       @db.VarChar(160)
+  description      String                       @db.VarChar(500)
+  debit            Decimal                      @db.Decimal(18, 2)
+  credit           Decimal                      @db.Decimal(18, 2)
+  status           BankReconciliationLineStatus
+  bankDepositId    BigInt?                      @unique(map: "bank_reconciliation_lines_deposit_key") @map("bank_deposit_id")
+  checkVoucherId   BigInt?                      @map("check_voucher_id")
+  checkNo          String?                      @map("check_no") @db.VarChar(80)
+  clearedByUserId  Int?                         @map("cleared_by_user_id")
+  clearedAt        DateTime?                    @map("cleared_at")
+  reconciliation   BankReconciliation           @relation(fields: [reconciliationId], references: [id], onDelete: Restrict)
+  bankDeposit      BankDeposit?                 @relation(fields: [bankDepositId], references: [id], onDelete: Restrict)
+  checkVoucher     DisbursementVoucher?         @relation(fields: [checkVoucherId], references: [id], onDelete: Restrict)
+  events           BankReconciliationEvent[]
+
+  @@unique([reconciliationId, rowNo])
+  @@unique([checkVoucherId, checkNo], map: "bank_reconciliation_lines_check_key")
+  @@index([reconciliationId, status])
+  @@map("bank_reconciliation_lines")
+}
+
+model BankReconciliationEvent {
+  id               BigInt                  @id @default(autoincrement())
+  reconciliationId BigInt                  @map("reconciliation_id")
+  lineId           BigInt?                 @map("line_id")
+  action           String                  @db.VarChar(40)
+  actorUserId      Int                     @map("actor_user_id")
+  bankDepositId    BigInt?                 @map("bank_deposit_id")
+  checkVoucherId   BigInt?                 @map("check_voucher_id")
+  checkNo          String?                 @map("check_no") @db.VarChar(80)
+  createdAt        DateTime                @default(now()) @map("created_at")
+  reconciliation   BankReconciliation      @relation(fields: [reconciliationId], references: [id], onDelete: Restrict)
+  line             BankReconciliationLine? @relation(fields: [lineId], references: [id], onDelete: Restrict)
+
+  @@index([reconciliationId, createdAt])
+  @@map("bank_reconciliation_events")
+}
