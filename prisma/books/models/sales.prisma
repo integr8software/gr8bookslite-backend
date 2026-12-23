@@ -8,6 +8,9 @@ model ServiceInvoice {
   transactionNo                                               String                     @map("transaction_no") @db.VarChar(80)
   documentDate                                                DateTime                   @map("document_date") @db.Date
   dueDate                                                     DateTime                   @map("due_date") @db.Date
+  /// Service period covered by the invoice.
+  dateFrom                                                    DateTime?                  @map("date_from") @db.Date
+  dateTo                                                      DateTime?                  @map("date_to") @db.Date
   invoiceNo                                                   String?                    @map("invoice_no") @db.VarChar(120)
   referenceNo                                                 String?                    @map("reference_no") @db.VarChar(120)
   customerPoNo                                                String?                    @map("customer_po_no") @db.VarChar(120)

@@ -99,4 +99,86 @@ describe('buildNewAccountSuggestions', () => {
       expect.objectContaining({ role: revolvingFund, accountCode: '1150220', isPostingAccount: true, accountLevel: ChartAccountLevel.SPECIFIC }),
     ]);
   });
+
+  describe('cash roles', () => {
+    const revolvingFund = 'CD:REVOLVING_FUND';
+    const cashOver = 'CD:CASH_OVER';
+    const cashShort = 'CD:CASH_SHORT';
+    const cashChart = [
+      account(10, '1110000', 'Cash and Cash Equivalents', ChartAccountType.ASSET, ChartAccountLevel.SUB2, null),
+      account(11, '1110100', 'Cash in Bank - PNB', ChartAccountType.ASSET, ChartAccountLevel.SPECIFIC, 10),
+      account(12, '4100000', 'Other Income', ChartAccountType.REVENUE, ChartAccountLevel.SUB2, null),
+      account(13, '6100000', 'Other Expenses', ChartAccountType.EXPENSE, ChartAccountLevel.SUB2, null),
+      account(14, '6100100', 'Cash Over and Short', ChartAccountType.EXPENSE, ChartAccountLevel.SPECIFIC, 13),
+    ];
+
+    it('replaces a bank account picked for Revolving Fund with a new account in the same group', () => {
+      expect(buildNewAccountSuggestions([revolvingFund], cashChart, { accounts: [{ role: revolvingFund, existingAccountId: '11' }] })).toEqual([
+        expect.objectContaining({ role: revolvingFund, accountTitle: 'Revolving Fund', parentId: '10', isPostingAccount: true }),
+      ]);
+    });
+
+    it('puts the new fund above a Cash in Bank group, not inside it', () => {
+      const withBankGroup = [
+        cashChart[0],
+        account(16, '1110100', 'Cash in Bank', ChartAccountType.ASSET, ChartAccountLevel.SUB3, 10),
+        account(17, '1110101', 'Cash in Bank - PNB', ChartAccountType.ASSET, ChartAccountLevel.SPECIFIC, 16),
+      ];
+      expect(buildNewAccountSuggestions([revolvingFund], withBankGroup, { accounts: [{ role: revolvingFund, existingAccountId: '17' }] })).toEqual([
+        expect.objectContaining({ role: revolvingFund, accountTitle: 'Revolving Fund', parentId: '10' }),
+      ]);
+    });
+
+    it('offers the existing Revolving Fund account when AI picked a bank account instead', () => {
+      const withFund = [...cashChart, account(15, '1110200', 'Revolving Fund', ChartAccountType.ASSET, ChartAccountLevel.SPECIFIC, 10)];
+      expect(buildNewAccountSuggestions([revolvingFund], withFund, { accounts: [{ role: revolvingFund, existingAccountId: '11' }] })).toEqual([
+        expect.objectContaining({ role: revolvingFund, existingAccountId: '15' }),
+      ]);
+    });
+
+    it('adds Cash Over under revenue and Cash Short under expense', () => {
+      const suggestions = buildNewAccountSuggestions([cashOver, cashShort], cashChart, {
+        accounts: [
+          { role: cashOver, parentId: '12', accountTitle: 'Cash Over' },
+          { role: cashShort, parentId: '13', accountTitle: 'Cash Short' },
+        ],
+      });
+      expect(suggestions).toEqual([
+        expect.objectContaining({ role: cashOver, accountType: ChartAccountType.REVENUE, parentId: '12' }),
+        expect.objectContaining({ role: cashShort, accountType: ChartAccountType.EXPENSE, parentId: '13' }),
+      ]);
+    });
+
+    it('turns an income account kept under an expense group into a new Cash Short account', () => {
+      const mixed = [...cashChart, account(18, '6100200', 'Other Income', ChartAccountType.EXPENSE, ChartAccountLevel.SPECIFIC, 13)];
+      expect(buildNewAccountSuggestions([cashShort], mixed, { accounts: [{ role: cashShort, existingAccountId: '18' }] })).toEqual([
+        expect.objectContaining({ role: cashShort, accountTitle: 'Cash Short', parentId: '13' }),
+      ]);
+    });
+
+    it('moves Cash Over out of an expense account and Cash Short out of a revenue group', () => {
+      const suggestions = buildNewAccountSuggestions([cashOver, cashShort], cashChart, {
+        accounts: [
+          { role: cashOver, existingAccountId: '14' },
+          { role: cashShort, parentId: '12', accountTitle: 'Cash Short' },
+        ],
+      });
+      expect(suggestions).toEqual([
+        expect.objectContaining({ role: cashOver, accountTitle: 'Cash Over', parentId: '12', accountType: ChartAccountType.REVENUE }),
+        expect.objectContaining({ role: cashShort, parentId: '13', accountType: ChartAccountType.EXPENSE }),
+      ]);
+    });
+
+    it('never puts Cash Short under cost of sales', () => {
+      const withCost = [account(19, '5000000', 'Cost Of Sales/Services - General', ChartAccountType.EXPENSE, ChartAccountLevel.SUB1, null), ...cashChart];
+      expect(buildNewAccountSuggestions([cashShort], withCost, { accounts: [{ role: cashShort, parentId: '19', accountTitle: 'Cash Short' }] })).toEqual([
+        expect.objectContaining({ role: cashShort, parentId: '13' }),
+      ]);
+    });
+
+    it('drops Cash Over when the chart has no revenue group', () => {
+      const noRevenue = cashChart.filter((item) => item.accountType !== ChartAccountType.REVENUE);
+      expect(buildNewAccountSuggestions([cashOver], noRevenue, { accounts: [{ role: cashOver, existingAccountId: '14' }] })).toEqual([]);
+    });
+  });
 });
