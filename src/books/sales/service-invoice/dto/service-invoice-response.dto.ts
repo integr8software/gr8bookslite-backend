@@ -142,6 +142,12 @@ export class ServiceInvoiceResponseDto {
   dueDate!: string;
 
   @ApiPropertyOptional({ nullable: true })
+  dateFrom!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  dateTo!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
   invoiceNo!: string | null;
 
   @ApiPropertyOptional({ nullable: true })
