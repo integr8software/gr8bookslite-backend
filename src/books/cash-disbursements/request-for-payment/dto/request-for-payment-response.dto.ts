@@ -2,7 +2,8 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PaymentTypeClassification, RequestForPaymentStatus } from '#gr8neo/prisma/books';
 import { NavigablePaginationMetaDto } from '../../../../common/dto/pagination-meta.dto';
 import { RequestForPaymentDetailResponseDto } from './request-for-payment-detail-response.dto';
-import { RequestForPaymentNextScheduleDto, RequestForPaymentScheduleDto } from './request-for-payment-schedule.dto';
+import { RequestForPaymentNextScheduleDto } from './request-for-payment-next-schedule-response.dto';
+import { RequestForPaymentScheduleDto } from './request-for-payment-schedule.dto';
 
 export class RequestForPaymentVoucherReferenceDto {
   @ApiProperty({ description: 'Voucher type', enum: ['CV', 'DV', 'PCV'], example: 'DV' })

@@ -1,6 +1,7 @@
 import type { Prisma } from '#gr8neo/prisma/books';
 import { roundMoney } from '../../../../common/utils/money.util';
-import type { RequestForPaymentNextScheduleDto, RequestForPaymentScheduleDto } from '../dto/request-for-payment-schedule.dto';
+import type { RequestForPaymentNextScheduleDto } from '../dto/request-for-payment-next-schedule-response.dto';
+import type { RequestForPaymentScheduleDto } from '../dto/request-for-payment-schedule.dto';
 import type { RequestForPaymentLineConsumption } from './request-for-payment-balance.util';
 
 export function readRequestForPaymentSchedules(value: Prisma.JsonValue | null | undefined): RequestForPaymentScheduleDto[] {

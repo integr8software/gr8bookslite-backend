@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PaymentTypeClassification } from '#gr8neo/prisma/books';
-import { RequestForPaymentNextScheduleDto } from '../../dto/request-for-payment-schedule.dto';
+import { RequestForPaymentNextScheduleDto } from '../../dto/request-for-payment-next-schedule-response.dto';
 
 export class RequestForPaymentVoucherCandidateLineDto {
   @ApiProperty({ example: '34' })
