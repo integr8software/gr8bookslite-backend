@@ -98,3 +98,31 @@ describe('getRequestForPaymentLineConsumption', () => {
     expect((await consumptionFor(postedDv(released))).get('11')).toEqual({ reserved: 500, paid: 500 });
   });
 });
+
+describe('getRequestForPaymentLineConsumption by Payment Schedule row', () => {
+  it('totals Disbursement Voucher lines per row and leaves lines without a row unlinked', async () => {
+    const line = (requestForPaymentScheduleId: string | null, netPayableAmount: number) => ({
+      requestForPaymentDetailId: 1n,
+      requestForPaymentScheduleId,
+      netPayableAmount,
+      voucher: { status: 'DRAFT' },
+    });
+    const none = { findMany: jest.fn().mockResolvedValue([]) };
+    const client = {
+      cashVoucherDetail: none,
+      pettyCashVoucherDetail: none,
+      disbursementVoucherDetail: { findMany: jest.fn().mockResolvedValue([line('a', 100), line('a', 50), line('b', 30), line(null, 20)]) },
+    };
+
+    const result = await getRequestForPaymentLineConsumption(client as never, 1, [9n]);
+
+    expect(result.get('1')).toEqual({
+      reserved: 200,
+      paid: 0,
+      schedules: new Map([
+        ['a', 150],
+        ['b', 30],
+      ]),
+    });
+  });
+});

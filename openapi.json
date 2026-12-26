@@ -78495,11 +78495,11 @@
             "type": "string"
           },
           "type": {
-            "type": "string",
             "enum": [
               "Lodgment",
               "Release"
-            ]
+            ],
+            "type": "string"
           },
           "remarks": {
             "type": "string"
@@ -78515,14 +78515,14 @@
             "type": "number"
           },
           "status": {
-            "type": "string",
             "enum": [
               "Draft",
               "For Approval",
               "Posted",
               "Disapproved",
               "Cancelled"
-            ]
+            ],
+            "type": "string"
           },
           "details": {
             "type": "array",
@@ -78801,11 +78801,11 @@
             "description": "Customer party ID. A lodgment needs an active customer."
           },
           "type": {
-            "type": "string",
             "enum": [
               "Lodgment",
               "Release"
-            ]
+            ],
+            "type": "string"
           },
           "remarks": {
             "type": "string",
@@ -78857,11 +78857,11 @@
             "description": "Customer party ID. A lodgment needs an active customer."
           },
           "type": {
-            "type": "string",
             "enum": [
               "Lodgment",
               "Release"
-            ]
+            ],
+            "type": "string"
           },
           "remarks": {
             "type": "string",
@@ -81792,6 +81792,11 @@
             "nullable": true,
             "description": "Check Status",
             "example": "Cleared"
+          },
+          "requestForPaymentScheduleId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Payment Schedule row of the copied Request for Payment this line pays"
           }
         },
         "required": [
@@ -82600,6 +82605,12 @@
             "maxLength": 50,
             "description": "Check Status",
             "example": "Cleared"
+          },
+          "requestForPaymentScheduleId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100,
+            "description": "Payment Schedule row of the copied Request for Payment this line pays"
           }
         },
         "required": [
@@ -88515,6 +88526,70 @@
           "status"
         ]
       },
+      "RequestForPaymentScheduleDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 100,
+            "pattern": "\\S"
+          },
+          "installmentNo": {
+            "type": "number",
+            "minimum": 1
+          },
+          "dueDate": {
+            "type": "string",
+            "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+            "description": "Check due date (YYYY-MM-DD)",
+            "example": "2027-01-30"
+          },
+          "percentage": {
+            "type": "number",
+            "minimum": 0
+          },
+          "amount": {
+            "type": "number",
+            "minimum": 0
+          },
+          "remarks": {
+            "type": "string",
+            "maxLength": 250
+          }
+        },
+        "required": [
+          "id",
+          "installmentNo",
+          "dueDate",
+          "percentage",
+          "amount",
+          "remarks"
+        ]
+      },
+      "RequestForPaymentNextScheduleDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Payment Schedule row ID"
+          },
+          "dueDate": {
+            "type": "string",
+            "description": "Check due date (YYYY-MM-DD)",
+            "example": "2027-01-30"
+          },
+          "amount": {
+            "type": "number",
+            "description": "Amount of the row not yet taken by vouchers",
+            "example": 10000
+          }
+        },
+        "required": [
+          "id",
+          "dueDate",
+          "amount"
+        ]
+      },
       "RequestForPaymentVoucherReferenceDto": {
         "type": "object",
         "properties": {
@@ -88857,6 +88932,23 @@
             "type": "string",
             "description": "Classification of the Payment Type (CASH routes to a Cash Voucher)"
           },
+          "paymentSchedules": {
+            "description": "Scheduled checks",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequestForPaymentScheduleDto"
+            }
+          },
+          "nextPaymentSchedule": {
+            "nullable": true,
+            "description": "Scheduled check the next Disbursement Voucher pays",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RequestForPaymentNextScheduleDto"
+              }
+            ]
+          },
           "allowedVoucherTypes": {
             "type": "array",
             "items": {
@@ -89013,6 +89105,7 @@
           "dateNeeded",
           "partyCode",
           "partyName",
+          "paymentSchedules",
           "allowedVoucherTypes",
           "reservedAmount",
           "paidAmount",
@@ -89314,6 +89407,16 @@
             "type": "number",
             "description": "Still available to pay"
           },
+          "nextPaymentSchedule": {
+            "nullable": true,
+            "description": "Scheduled check the next Disbursement Voucher pays",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RequestForPaymentNextScheduleDto"
+              }
+            ]
+          },
           "details": {
             "type": "array",
             "items": {
@@ -89564,6 +89667,13 @@
             "maxLength": 255,
             "example": "Check Payment"
           },
+          "paymentSchedules": {
+            "description": "Scheduled checks. Kept only for a Payment Method of type Check.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequestForPaymentScheduleDto"
+            }
+          },
           "bankId": {
             "type": "string",
             "example": "1"
@@ -89710,6 +89820,13 @@
             "type": "string",
             "maxLength": 255,
             "example": "Check Payment"
+          },
+          "paymentSchedules": {
+            "description": "Scheduled checks. Kept only for a Payment Method of type Check.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequestForPaymentScheduleDto"
+            }
           },
           "bankId": {
             "type": "string",

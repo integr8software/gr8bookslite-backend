@@ -28,6 +28,8 @@ type RequestForPaymentServiceInternals = {
     dateNeeded: Date;
     amount: Prisma.Decimal;
     status: RequestForPaymentStatus;
+    currencyCode?: string;
+    paymentSchedules?: Prisma.JsonValue;
     details: Array<{
       lineNumber?: number;
       amount: Prisma.Decimal;
@@ -132,6 +134,11 @@ describe('RequestForPaymentService', () => {
       ],
     };
     expect(() => service.assertReady(complete)).not.toThrow();
+    const row = { id: 'row-1', installmentNo: 1, dueDate: '2026-10-14', percentage: 100, amount: 5000, remarks: '' };
+    expect(() => service.assertReady({ ...complete, currencyCode: 'PHP', paymentSchedules: [row] })).not.toThrow();
+    expect(() => service.assertReady({ ...complete, currencyCode: 'PHP', paymentSchedules: [{ ...row, amount: 4000 }] })).toThrow(
+      'must equal the net payable amount',
+    );
     expect(() => service.assertReady({ ...complete, details: [{ ...complete.details[0], disbursementTypeId: null }] })).toThrow(
       'Select a Disbursement Type on line 1',
     );

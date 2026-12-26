@@ -3,6 +3,7 @@ import { RequestForPaymentStatus } from '#gr8neo/prisma/books';
 import { Type } from 'class-transformer';
 import { IsArray, IsDateString, IsEnum, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
 import { RequestForPaymentDetailDto } from './request-for-payment-detail.dto';
+import { RequestForPaymentScheduleDto } from './request-for-payment-schedule.dto';
 
 export class CreateRequestForPaymentDto {
   @ApiPropertyOptional({ example: 1 })
@@ -67,6 +68,13 @@ export class CreateRequestForPaymentDto {
   @IsString()
   @MaxLength(255)
   paymentTypeName?: string;
+
+  @ApiPropertyOptional({ description: 'Scheduled checks. Kept only for a Payment Method of type Check.', type: () => [RequestForPaymentScheduleDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => RequestForPaymentScheduleDto)
+  paymentSchedules?: RequestForPaymentScheduleDto[];
 
   @ApiPropertyOptional({ example: '1' })
   @IsOptional()

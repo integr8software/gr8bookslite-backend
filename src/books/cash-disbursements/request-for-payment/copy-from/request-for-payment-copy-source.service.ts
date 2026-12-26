@@ -16,6 +16,7 @@ import {
   summarizeRequestForPaymentBalance,
   type RequestForPaymentConsumerType,
 } from '../utils/request-for-payment-balance.util';
+import { getNextRequestForPaymentSchedule, readRequestForPaymentSchedules } from '../utils/request-for-payment-schedule.util';
 import { getAllowedVoucherTypes } from '../utils/request-for-payment-voucher-rules.util';
 import { GetRequestForPaymentVoucherCandidatesQueryDto } from './dto/get-request-for-payment-voucher-candidates-query.dto';
 import type { RequestForPaymentVoucherCandidatesResponseDto } from './dto/request-for-payment-voucher-candidate-response.dto';
@@ -32,12 +33,13 @@ const DefaultCandidateLimit = 50;
 type PrismaClientLike = BooksPrismaService['persistence'] | Prisma.TransactionClient;
 
 /** A voucher line that pays one Request for Payment line. */
-export type RequestForPaymentVoucherLine = { requestForPaymentDetailId: bigint; amount: number; lineNumber?: number };
+export type RequestForPaymentVoucherLine = { requestForPaymentDetailId: bigint; amount: number; lineNumber?: number; scheduleId?: string | null };
 
 /** CV/DV detail input: the copied RFP line is the typed requestForPaymentDetailId. */
 export type PaymentVoucherCopiedLine = {
   lineNumber?: number;
   requestForPaymentDetailId?: string | null;
+  requestForPaymentScheduleId?: string | null;
   netPayableAmount?: number | Prisma.Decimal | null;
   debit?: number | Prisma.Decimal | null;
   grossAmount?: number | Prisma.Decimal | null;
@@ -145,6 +147,10 @@ export class RequestForPaymentCopySourceService {
           reservedAmount: balance.reservedAmount,
           paidAmount: balance.paidAmount,
           availableAmount: balance.balanceAmount,
+          nextPaymentSchedule: getNextRequestForPaymentSchedule(
+            readRequestForPaymentSchedules(record.paymentSchedules),
+            record.details.flatMap((detail) => consumption.get(detail.id.toString()) ?? []),
+          ),
           details: record.details.map((detail) => ({
             id: detail.id.toString(),
             lineNumber: detail.lineNumber,
@@ -255,6 +261,12 @@ export class RequestForPaymentCopySourceService {
         throw new BadRequestException(`Request for Payment ${request.transactionNo} uses ${request.currencyCode}, not ${input.currencyCode}.`);
       }
 
+      const scheduleIds = new Set(readRequestForPaymentSchedules(request.paymentSchedules).map((row) => row.id));
+      const requestLineIds = new Set(request.details.map((detail) => detail.id));
+      if (input.lines.some((line) => line.scheduleId && requestLineIds.has(line.requestForPaymentDetailId) && !scheduleIds.has(line.scheduleId))) {
+        throw new BadRequestException(`The selected Payment Schedule row does not belong to Request for Payment ${request.transactionNo}.`);
+      }
+
       const balance = summarizeRequestForPaymentBalance(request.details, consumption);
       for (const detail of request.details) {
         const requested = requestedByLine.get(detail.id.toString());
@@ -329,11 +341,18 @@ export class RequestForPaymentCopySourceService {
 
 /** A saved CV/DV detail as the RFP validation reads it (header-only updates and status changes re-check stored lines). */
 export function toPaymentVoucherCopiedLines(
-  details: { lineNumber: number; requestForPaymentDetailId: bigint | null; netPayableAmount: Prisma.Decimal; debit: Prisma.Decimal }[],
+  details: {
+    lineNumber: number;
+    requestForPaymentDetailId: bigint | null;
+    requestForPaymentScheduleId?: string | null;
+    netPayableAmount: Prisma.Decimal;
+    debit: Prisma.Decimal;
+  }[],
 ): PaymentVoucherCopiedLine[] {
   return details.map((detail) => ({
     lineNumber: detail.lineNumber,
     requestForPaymentDetailId: detail.requestForPaymentDetailId?.toString() ?? null,
+    requestForPaymentScheduleId: detail.requestForPaymentScheduleId ?? null,
     netPayableAmount: detail.netPayableAmount,
     debit: detail.debit,
   }));
@@ -352,6 +371,7 @@ export function getPaymentVoucherRequestForPaymentLines(details: PaymentVoucherC
     if (!requestForPaymentDetailId) return [];
     // Same amount CV/DV store as the line's netPayableAmount, so validation and the reservation agree.
     const amount = roundMoney(Number(line.netPayableAmount || line.debit || 0));
-    return amount > 0 ? [{ requestForPaymentDetailId, amount, lineNumber: line.lineNumber || index + 1 }] : [];
+    const scheduleId = line.requestForPaymentScheduleId?.trim();
+    return amount > 0 ? [{ requestForPaymentDetailId, amount, lineNumber: line.lineNumber || index + 1, ...(scheduleId ? { scheduleId } : {}) }] : [];
   });
 }

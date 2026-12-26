@@ -306,6 +306,7 @@ model DisbursementVoucherDetail {
 
   accountsPayableVoucherId     BigInt? @map("accounts_payable_voucher_id")
   requestForPaymentDetailId    BigInt? @map("request_for_payment_detail_id")
+  requestForPaymentScheduleId  String? @map("request_for_payment_schedule_id") @db.VarChar(100)
   cashAdvanceId                BigInt? @map("cash_advance_id")
   advancesToSupplierId         BigInt? @map("advances_to_supplier_id")
   pettyCashReplenishmentId     BigInt? @map("petty_cash_replenishment_id")
@@ -1236,6 +1237,7 @@ model RequestForPayment {
 
   paymentTypeId           BigInt? @map("payment_type_id")
   paymentTypeNameSnapshot String? @map("payment_type_name_snapshot") @db.VarChar(255)
+  paymentSchedules        Json?   @map("payment_schedules") @db.JsonB
 
   bankId                BigInt? @map("bank_id")
   bankAccountNoSnapshot String? @map("bank_account_no_snapshot") @db.VarChar(80)
