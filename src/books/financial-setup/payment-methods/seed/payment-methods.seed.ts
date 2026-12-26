@@ -41,6 +41,12 @@ export const PaymentMethodsSeedRecords = [
     sortOrder: 50,
   },
   {
+    name: 'Post-Dated Check (PDC)',
+    description: 'Post-dated check payment requiring bank and check details.',
+    classification: PaymentTypeClassification.CHECK,
+    sortOrder: 55,
+  },
+  {
     name: "Manager's Check",
     description: "Bank-issued manager's check payment.",
     classification: PaymentTypeClassification.CHECK,
@@ -60,20 +66,29 @@ export const PaymentMethodsSeedRecords = [
   },
 ] as const;
 
-export async function seedCompanyPaymentMethodsDefaults(tx: PaymentTypeWriteClient, companyId: number) {
+const PostDatedCheckNamePattern = /^(?:pdc|post-?datedcheck(?:\(pdc\))?)$/;
+
+function isPostDatedCheckName(name: string) {
+  return PostDatedCheckNamePattern.test(name.toLowerCase().replace(/\s+/g, ''));
+}
+
+export async function findMissingPaymentMethodsDefaults(tx: Pick<PaymentTypeWriteClient, 'paymentType'>, companyId: number) {
   const paymentTypeFindManyArgs1 = {
-    where: {
-      companyId,
-      name: {
-        in: PaymentMethodsSeedRecords.map((paymentType) => paymentType.name),
-      },
-    },
+    where: { companyId },
     select: { name: true },
   } satisfies Prisma.PaymentTypeFindManyArgs;
   const findManyPaymentType1 = tx.paymentType.findMany<typeof paymentTypeFindManyArgs1>;
   const existingPaymentTypes = await findManyPaymentType1(paymentTypeFindManyArgs1);
-  const existingNames = new Set(existingPaymentTypes.map((paymentType) => paymentType.name));
-  const missingPaymentTypes = PaymentMethodsSeedRecords.filter((paymentType) => !existingNames.has(paymentType.name));
+  const existingNames = new Set<string>(existingPaymentTypes.map((paymentType) => paymentType.name));
+  const hasPostDatedCheck = existingPaymentTypes.some((paymentType) => isPostDatedCheckName(paymentType.name));
+
+  return PaymentMethodsSeedRecords.filter(
+    (paymentType) => !existingNames.has(paymentType.name) && !(hasPostDatedCheck && isPostDatedCheckName(paymentType.name)),
+  );
+}
+
+export async function seedCompanyPaymentMethodsDefaults(tx: PaymentTypeWriteClient, companyId: number) {
+  const missingPaymentTypes = await findMissingPaymentMethodsDefaults(tx, companyId);
 
   if (missingPaymentTypes.length === 0) {
     return 0;

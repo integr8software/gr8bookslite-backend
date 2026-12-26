@@ -7,7 +7,11 @@ import { seedCompanyCollectionTypes } from '../../src/books/financial-setup/coll
 import { StandardCollectionTypeTemplates } from '../../src/books/financial-setup/collection-types/seed/collection-type-defaults.seed';
 import { seedCompanyDisbursementTypes } from '../../src/books/financial-setup/disbursement-types/seed/disbursement-types.seed';
 import { StandardDisbursementTypeTemplates } from '../../src/books/financial-setup/disbursement-types/seed/disbursement-type-defaults.seed';
-import { PaymentMethodsSeedRecords, seedCompanyPaymentMethodsDefaults } from '../../src/books/financial-setup/payment-methods/seed/payment-methods.seed';
+import {
+  findMissingPaymentMethodsDefaults,
+  PaymentMethodsSeedRecords,
+  seedCompanyPaymentMethodsDefaults,
+} from '../../src/books/financial-setup/payment-methods/seed/payment-methods.seed';
 import { DiscountsSeedRecords, seedCompanyDiscountsDefaults } from '../../src/books/financial-setup/discounts/seed/discounts.seed';
 import { ServicesSeedRecords, seedCompanyServicesDefaults } from '../../src/books/financial-setup/services/seed/services.seed';
 import {
@@ -718,22 +722,13 @@ export const CompanyBootstrapHandlers: CompanyBootstrapHandler[] = [
     key: 'payment-types',
     label: 'Payment types bootstrap',
     async inspect(companyId, tx) {
-      const existingPaymentTypes = await tx.paymentType.findMany({
-        where: {
-          companyId,
-          name: {
-            in: PaymentMethodsSeedRecords.map((paymentType) => paymentType.name),
-          },
-        },
-        select: { name: true },
-      });
-      const existingNames = new Set(existingPaymentTypes.map((paymentType) => paymentType.name));
-      const missingPaymentTypes = PaymentMethodsSeedRecords.filter((paymentType) => !existingNames.has(paymentType.name));
+      const missingPaymentTypes = await findMissingPaymentMethodsDefaults(tx, companyId);
+      const existingCount = PaymentMethodsSeedRecords.length - missingPaymentTypes.length;
 
       return missingPaymentTypes.length === 0
-        ? ok('Payment types exist.', { count: existingPaymentTypes.length })
+        ? ok('Payment types exist.', { count: existingCount })
         : missing('Default payment types are incomplete.', [`Seed ${missingPaymentTypes.length} missing default payment type records.`], {
-            count: existingPaymentTypes.length,
+            count: existingCount,
             expectedCount: PaymentMethodsSeedRecords.length,
             missingNames: missingPaymentTypes.map((paymentType) => paymentType.name),
           });
