@@ -39,7 +39,7 @@ export type RequestForPaymentConsumerType = 'CV' | 'DV' | 'PCV';
 /** The voucher being saved; its own earlier allocations are not counted against it. */
 export type RequestForPaymentConsumer = { type: RequestForPaymentConsumerType; id?: bigint | null };
 
-export type RequestForPaymentLineConsumption = { reserved: number; paid: number };
+export type RequestForPaymentLineConsumption = { reserved: number; paid: number; schedules?: Map<string, number> };
 
 type ReadClient = Pick<Prisma.TransactionClient, 'cashVoucherDetail' | 'disbursementVoucherDetail' | 'pettyCashVoucherDetail'>;
 
@@ -70,7 +70,12 @@ export async function getRequestForPaymentLineConsumption(
         requestForPaymentDetail: sourceLine,
         voucher: { deletedAt: null, status: { in: RfpReservingDisbursementVoucherStatuses }, ...excludeId('DV') },
       },
-      select: { requestForPaymentDetailId: true, netPayableAmount: true, voucher: { select: { status: true, ...DisbursementVoucherCheckReleaseSelect } } },
+      select: {
+        requestForPaymentDetailId: true,
+        requestForPaymentScheduleId: true,
+        netPayableAmount: true,
+        voucher: { select: { status: true, ...DisbursementVoucherCheckReleaseSelect } },
+      },
     }),
     client.pettyCashVoucherDetail.findMany({
       where: {
@@ -82,14 +87,18 @@ export async function getRequestForPaymentLineConsumption(
     }),
   ]);
 
-  const add = (lineId: bigint | null, amount: Prisma.Decimal | number, paid: boolean) => {
+  const add = (lineId: bigint | null, amount: Prisma.Decimal | number, paid: boolean, scheduleId?: string | null) => {
     if (!lineId) return;
     const key = lineId.toString();
     const current = consumption.get(key) ?? { reserved: 0, paid: 0 };
     const value = Number(amount);
+    const schedules = scheduleId
+      ? new Map(current.schedules).set(scheduleId, roundMoney((current.schedules?.get(scheduleId) ?? 0) + value))
+      : current.schedules;
     consumption.set(key, {
       reserved: roundMoney(current.reserved + value),
       paid: paid ? roundMoney(current.paid + value) : current.paid,
+      ...(schedules ? { schedules } : {}),
     });
   };
   for (const line of cashLines) {
@@ -99,7 +108,7 @@ export async function getRequestForPaymentLineConsumption(
   for (const line of disbursementLines) {
     // A posted DV pays the request only once every check is released (a DV without checks counts as released).
     const paid = PaidDisbursementVoucherStatuses.includes(line.voucher.status) && getDisbursementVoucherCheckReleaseState(line.voucher).allReleased;
-    add(line.requestForPaymentDetailId, line.netPayableAmount, paid);
+    add(line.requestForPaymentDetailId, line.netPayableAmount, paid, line.requestForPaymentScheduleId);
   }
   for (const line of pettyCashLines) {
     add(line.requestForPaymentDetailId, line.netPayableAmount, PaidPettyCashVoucherStatuses.includes(line.pettyCashVoucher.status));

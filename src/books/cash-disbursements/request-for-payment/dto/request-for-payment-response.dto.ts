@@ -2,6 +2,8 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PaymentTypeClassification, RequestForPaymentStatus } from '#gr8neo/prisma/books';
 import { NavigablePaginationMetaDto } from '../../../../common/dto/pagination-meta.dto';
 import { RequestForPaymentDetailResponseDto } from './request-for-payment-detail-response.dto';
+import { RequestForPaymentNextScheduleDto } from './request-for-payment-next-schedule-response.dto';
+import { RequestForPaymentScheduleDto } from './request-for-payment-schedule.dto';
 
 export class RequestForPaymentVoucherReferenceDto {
   @ApiProperty({ description: 'Voucher type', enum: ['CV', 'DV', 'PCV'], example: 'DV' })
@@ -71,6 +73,12 @@ export class RequestForPaymentResponseDto {
 
   @ApiPropertyOptional({ description: 'Classification of the Payment Type (CASH routes to a Cash Voucher)', enum: PaymentTypeClassification })
   paymentTypeClassification?: PaymentTypeClassification | null;
+
+  @ApiProperty({ description: 'Scheduled checks', type: () => [RequestForPaymentScheduleDto] })
+  paymentSchedules: RequestForPaymentScheduleDto[];
+
+  @ApiPropertyOptional({ description: 'Scheduled check the next Disbursement Voucher pays', type: () => RequestForPaymentNextScheduleDto, nullable: true })
+  nextPaymentSchedule?: RequestForPaymentNextScheduleDto | null;
 
   @ApiProperty({ description: 'Vouchers that may pay the request', type: [String], enum: ['CV', 'DV'], example: ['DV'] })
   allowedVoucherTypes: Array<'CV' | 'DV'>;

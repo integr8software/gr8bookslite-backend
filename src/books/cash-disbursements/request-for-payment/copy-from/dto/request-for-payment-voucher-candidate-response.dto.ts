@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PaymentTypeClassification } from '#gr8neo/prisma/books';
+import { RequestForPaymentNextScheduleDto } from '../../dto/request-for-payment-next-schedule-response.dto';
 
 export class RequestForPaymentVoucherCandidateLineDto {
   @ApiProperty({ example: '34' })
@@ -183,6 +184,9 @@ export class RequestForPaymentVoucherCandidateDto {
 
   @ApiProperty({ description: 'Still available to pay' })
   availableAmount: number;
+
+  @ApiPropertyOptional({ description: 'Scheduled check the next Disbursement Voucher pays', type: () => RequestForPaymentNextScheduleDto, nullable: true })
+  nextPaymentSchedule?: RequestForPaymentNextScheduleDto | null;
 
   @ApiProperty({ type: () => [RequestForPaymentVoucherCandidateLineDto] })
   details: RequestForPaymentVoucherCandidateLineDto[];

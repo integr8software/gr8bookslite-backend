@@ -1217,6 +1217,7 @@ export class DisbursementVoucherService {
           checkDate: line.input.checkDate ? new Date(line.input.checkDate) : null,
           checkNo: cleanOptional(line.input.checkNo),
           checkStatus: cleanOptional(line.input.checkStatus),
+          requestForPaymentScheduleId: line.input.requestForPaymentDetailId ? cleanOptional(line.input.requestForPaymentScheduleId) : null,
           ...parsePaymentVoucherLineSource(line.input),
         })),
       ),
