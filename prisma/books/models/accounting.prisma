@@ -1897,6 +1897,77 @@ model JournalEntryDetail {
   @@map("journal_entry_detail")
 }
 
+model PostDatedCheckRegistry {
+  id           BigInt @id @default(autoincrement())
+  companyId    Int    @map("company_id")
+  branchUnitId Int    @map("branch_unit_id")
+
+  registryNo   String             @map("registry_no") @db.VarChar(80)
+  temporaryId  String?            @map("temporary_id") @db.VarChar(100)
+  registryDate DateTime           @map("registry_date") @db.Date
+  type         PostDatedCheckType
+
+  partyId           BigInt @map("party_id")
+  partyCodeSnapshot String @map("party_code_snapshot") @db.VarChar(80)
+  partyNameSnapshot String @map("party_name_snapshot") @db.VarChar(500)
+
+  totalAmount Decimal              @map("total_amount") @db.Decimal(18, 2)
+  remarks     String?              @db.VarChar(500)
+  status      PostDatedCheckStatus @default(DRAFT)
+  attachments Json                 @default("[]")
+
+  createdByUserId     Int?      @map("created_by_user_id")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedByUserId     Int?      @map("updated_by_user_id")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+  submittedByUserId   Int?      @map("submitted_by_user_id")
+  submittedAt         DateTime? @map("submitted_at")
+  disapprovedByUserId Int?      @map("disapproved_by_user_id")
+  disapprovedAt       DateTime? @map("disapproved_at")
+  cancelledByUserId   Int?      @map("cancelled_by_user_id")
+  cancelledAt         DateTime? @map("cancelled_at")
+  postedByUserId      Int?      @map("posted_by_user_id")
+  postedAt            DateTime? @map("posted_at")
+
+  party   Party                  @relation(fields: [partyId], references: [id], onDelete: Restrict)
+  details PostDatedCheckDetail[]
+
+  @@unique([companyId, branchUnitId, registryNo], map: "post_dated_check_registries_company_branch_registry_no_key")
+  @@unique([companyId, branchUnitId, temporaryId], map: "post_dated_check_registries_company_branch_temporary_id_key")
+  @@index([companyId, branchUnitId, status], map: "post_dated_check_registries_scope_status_idx")
+  @@index([companyId, branchUnitId, partyId], map: "post_dated_check_registries_scope_party_idx")
+  @@index([partyId], map: "post_dated_check_registries_party_id_idx")
+  @@map("post_dated_check_registries")
+}
+
+model PostDatedCheckDetail {
+  id           BigInt @id @default(autoincrement())
+  registryId   BigInt @map("registry_id")
+  companyId    Int    @map("company_id")
+  branchUnitId Int    @map("branch_unit_id")
+  lineNumber   Int    @map("line_number")
+
+  pdcDate     DateTime @map("pdc_date") @db.Date
+  pdcBank     String   @map("pdc_bank") @db.VarChar(120)
+  pdcNo       String   @map("pdc_no") @db.VarChar(120)
+  referenceNo String?  @map("reference_no") @db.VarChar(120)
+  amount      Decimal  @db.Decimal(18, 2)
+
+  sourceDetailId       BigInt? @map("source_detail_id")
+  activeSourceDetailId BigInt? @map("active_source_detail_id")
+  activeCheckKey       String? @map("active_check_key")
+
+  registry     PostDatedCheckRegistry @relation(fields: [registryId], references: [id], onDelete: Restrict)
+  sourceDetail PostDatedCheckDetail?  @relation("PostDatedCheckRelease", fields: [sourceDetailId], references: [id], onDelete: Restrict)
+  releases     PostDatedCheckDetail[] @relation("PostDatedCheckRelease")
+
+  @@unique([registryId, lineNumber], map: "post_dated_check_details_registry_line_key")
+  @@unique([activeSourceDetailId], map: "post_dated_check_details_active_source_key")
+  @@unique([companyId, activeCheckKey], map: "post_dated_check_details_company_active_check_key")
+  @@index([sourceDetailId], map: "post_dated_check_details_source_detail_id_idx")
+  @@map("post_dated_check_details")
+}
+
 enum CashAdvanceStatus {
   DRAFT
   FOR_APPROVAL
@@ -2006,4 +2077,17 @@ enum DisbursementVoucherStatus {
   DISAPPROVED
   CANCELLED
   CLOSED
+}
+
+enum PostDatedCheckStatus {
+  DRAFT
+  FOR_APPROVAL
+  DISAPPROVED
+  POSTED
+  CANCELLED
+}
+
+enum PostDatedCheckType {
+  LODGMENT
+  RELEASE
 }

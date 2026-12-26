@@ -103,6 +103,8 @@ Important source-reference behavior:
 7. Existing `ApprovalRule` rows for the company/module scope are deleted.
 8. New `ApprovalRule` rows are created for the posted routing rules.
 
+Approval history is kept when rules are deleted, either by this request or by deleting their approver setup. `approval_transactions.rule_id` becomes `NULL`, and the record keeps its approvers and its stored `rule_name`, `module_name`, and `is_sequential`. In inbox history, `ruleId` is then `deleted:<rule name>`, so the Rule filter still groups these records. Transactions that are still pending restart from the first approver under the new rule.
+
 If no routing rules are supplied inside the service flow, the backend creates an `Otherwise` default route using all stages in sequence. The DTO currently requires at least one routing rule, so normal frontend saves always post at least one.
 
 ### Frontend Workflow Payload

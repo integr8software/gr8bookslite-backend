@@ -18,15 +18,17 @@ export const OCR_TEXTRACT_SUMMARY_FIELD_TYPES = [
 ] as const;
 
 type TextractSummaryFieldType = (typeof OCR_TEXTRACT_SUMMARY_FIELD_TYPES)[number];
-type RegisteredModuleCode = 'APV' | 'SI' | 'BI' | 'PCV' | 'CV' | 'GR' | 'RFP' | 'PR' | 'PO' | 'OR' | 'CR' | 'PVR' | 'AR';
-const REGISTERED_MODULE_CODES: readonly RegisteredModuleCode[] = ['APV', 'SI', 'BI', 'PCV', 'CV', 'GR', 'RFP', 'PR', 'PO', 'OR', 'CR', 'PVR', 'AR'];
+type RegisteredModuleCode = 'APV' | 'SI' | 'BI' | 'PCV' | 'CV' | 'GR' | 'RFP' | 'PR' | 'PO' | 'OR' | 'CR' | 'PVR' | 'AR' | 'PDCW';
+const REGISTERED_MODULE_CODES: readonly RegisteredModuleCode[] = ['APV', 'SI', 'BI', 'PCV', 'CV', 'GR', 'RFP', 'PR', 'PO', 'OR', 'CR', 'PVR', 'AR', 'PDCW'];
 type NormalizedOcrFieldKey =
   | 'invoiceNumber'
   | 'receiptNumber'
+  | 'checkNumber'
   | 'drNumber'
   | 'statementNumber'
   | 'invoiceDate'
   | 'receiptDate'
+  | 'checkDate'
   | 'deliveryDate'
   | 'statementDate'
   | 'prDate'
@@ -152,6 +154,11 @@ export const OCR_NORMALIZER_MODULE_FIELD_MAPPINGS: Record<RegisteredModuleCode, 
     INVOICE_RECEIPT_DATE: 'receiptDate',
     CUSTOMER_NAME: 'customerName',
     RECEIVER_NAME: 'customerName',
+    TOTAL: 'totalAmount',
+  },
+  PDCW: {
+    INVOICE_RECEIPT_ID: 'checkNumber',
+    INVOICE_RECEIPT_DATE: 'checkDate',
     TOTAL: 'totalAmount',
   },
 };

@@ -132,24 +132,20 @@ describe('TransactionNumberSequencesService', () => {
     expect(purchaseOrderCount).toHaveBeenCalled();
   });
 
-  it('checks a Collection Receipt number before allowing a reset', async () => {
-    const collectionReceiptCount = jest.fn<(args: { where: Record<string, unknown> }) => Promise<number>>().mockResolvedValue(1);
-    const prisma = {
-      collectionReceipt: { count: collectionReceiptCount },
-    } as any;
+  it.each([
+    ['CR', 'collectionReceipt', 'transactionNo'],
+    ['PDCW', 'postDatedCheckRegistry', 'registryNo'],
+  ])('checks issued %s numbers of the branch before allowing a reset', async (moduleCode, delegate, numberField) => {
+    const count = jest.fn<(args: { where: Record<string, unknown> }) => Promise<number>>().mockResolvedValue(1);
+    const prisma = { [delegate]: { count } } as any;
     const service = new TransactionNumberSequencesService(...booksPersistence(prisma));
 
     const serviceWithCounter = service as unknown as {
       countIssuedNumber: (client: any, companyId: number, moduleCode: string, branchUnitIds: number[], candidate: string) => Promise<number>;
     };
-    await expect(serviceWithCounter.countIssuedNumber(prisma, 7, 'CR', [3], 'CR-000001')).resolves.toBe(1);
-    expect(collectionReceiptCount).toHaveBeenCalledWith({
-      where: {
-        branchUnitId: { in: [3] },
-        companyId: 7,
-        transactionNo: 'CR-000001',
-      },
-    });
+    const candidate = `${moduleCode}-000001`;
+    await expect(serviceWithCounter.countIssuedNumber(prisma, 7, moduleCode, [3], candidate)).resolves.toBe(1);
+    expect(count).toHaveBeenCalledWith({ where: { branchUnitId: { in: [3] }, companyId: 7, [numberField]: candidate } });
   });
 
   it('preserves the highest temporary counter when updating a shared receipt setup', async () => {

@@ -28918,6 +28918,518 @@
         ]
       }
     },
+    "/api/v1/cash-receipts/post-dated-check": {
+      "get": {
+        "operationId": "PostDatedCheckController_list_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostDatedCheckListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List post-dated check registries and permissions for a branch",
+        "tags": [
+          "Post-Dated Check"
+        ]
+      },
+      "post": {
+        "operationId": "PostDatedCheckController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePostDatedCheckDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostDatedCheckResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a draft registry and reserve its checks",
+        "tags": [
+          "Post-Dated Check"
+        ]
+      }
+    },
+    "/api/v1/cash-receipts/post-dated-check/monitoring": {
+      "get": {
+        "operationId": "PostDatedCheckController_monitoring_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostDatedCheckMonitoringResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List checks of posted lodgments and permissions for a branch",
+        "tags": [
+          "Post-Dated Check"
+        ]
+      }
+    },
+    "/api/v1/cash-receipts/post-dated-check/permissions": {
+      "get": {
+        "operationId": "PostDatedCheckController_permissions_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostDatedCheckPermissionsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get registry permissions for a branch",
+        "tags": [
+          "Post-Dated Check"
+        ]
+      }
+    },
+    "/api/v1/cash-receipts/post-dated-check/parties": {
+      "get": {
+        "operationId": "PostDatedCheckController_parties_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "type",
+            "required": false,
+            "in": "query",
+            "description": "Release also lists inactive customers with checks on hand.",
+            "schema": {
+              "enum": [
+                "Lodgment",
+                "Release"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PostDatedCheckPartyResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List active customers",
+        "tags": [
+          "Post-Dated Check"
+        ]
+      }
+    },
+    "/api/v1/cash-receipts/post-dated-check/transaction-number": {
+      "get": {
+        "operationId": "PostDatedCheckController_transactionNumber_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostDatedCheckNumberSuggestionResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Preview the next registry number and input mode",
+        "tags": [
+          "Post-Dated Check"
+        ]
+      }
+    },
+    "/api/v1/cash-receipts/post-dated-check/available-checks": {
+      "get": {
+        "operationId": "PostDatedCheckController_availableChecks_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "partyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "excludeRegistryId",
+            "required": false,
+            "in": "query",
+            "description": "Draft release being edited; its own checks stay listed.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Posted lodgment lines; id is the original lodgment detail ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PostDatedCheckDetailResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List lodged checks of a customer that can be released",
+        "tags": [
+          "Post-Dated Check"
+        ]
+      }
+    },
+    "/api/v1/cash-receipts/post-dated-check/{id}/approval-history": {
+      "get": {
+        "operationId": "PostDatedCheckController_approvalHistory_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesApprovalHistoryResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get registry approval history",
+        "tags": [
+          "Post-Dated Check"
+        ]
+      }
+    },
+    "/api/v1/cash-receipts/post-dated-check/{id}/audit-trail": {
+      "get": {
+        "operationId": "PostDatedCheckController_auditTrail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesAuditTrailResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get registry audit trail",
+        "tags": [
+          "Post-Dated Check"
+        ]
+      }
+    },
+    "/api/v1/cash-receipts/post-dated-check/{id}": {
+      "get": {
+        "operationId": "PostDatedCheckController_one_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Registry ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostDatedCheckResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a post-dated check registry",
+        "tags": [
+          "Post-Dated Check"
+        ]
+      },
+      "patch": {
+        "operationId": "PostDatedCheckController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePostDatedCheckDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostDatedCheckResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Replace the contents of a draft registry",
+        "tags": [
+          "Post-Dated Check"
+        ]
+      }
+    },
+    "/api/v1/cash-receipts/post-dated-check/{id}/submit": {
+      "patch": {
+        "operationId": "PostDatedCheckController_submit_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostDatedCheckResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Submit a draft for approval, or post when no approval rule applies. No journal is created.",
+        "tags": [
+          "Post-Dated Check"
+        ]
+      }
+    },
+    "/api/v1/cash-receipts/post-dated-check/{id}/cancel": {
+      "patch": {
+        "operationId": "PostDatedCheckController_cancel_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostDatedCheckResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel a draft and free its reserved checks",
+        "tags": [
+          "Post-Dated Check"
+        ]
+      }
+    },
     "/api/v1/cash-disbursements/advances-to-suppliers": {
       "get": {
         "operationId": "AdvancesToSuppliersController_findAll_v1",
@@ -77912,6 +78424,475 @@
         },
         "required": [
           "status"
+        ]
+      },
+      "PostDatedCheckDetailResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "lineNumber": {
+            "type": "number"
+          },
+          "pdcDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "pdcBank": {
+            "type": "string"
+          },
+          "pdcNo": {
+            "type": "string"
+          },
+          "referenceNo": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "sourceDetailId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Original lodgment detail ID; null on lodgment lines."
+          }
+        },
+        "required": [
+          "id",
+          "lineNumber",
+          "pdcDate",
+          "pdcBank",
+          "pdcNo",
+          "referenceNo",
+          "amount",
+          "sourceDetailId"
+        ]
+      },
+      "PostDatedCheckResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "branchUnitId": {
+            "type": "number"
+          },
+          "registryNo": {
+            "type": "string",
+            "description": "Temporary number until posting in AUTO mode."
+          },
+          "registryDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "partyId": {
+            "type": "string"
+          },
+          "partyCode": {
+            "type": "string"
+          },
+          "partyName": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "Lodgment",
+              "Release"
+            ]
+          },
+          "remarks": {
+            "type": "string"
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Left out of the registry list."
+          },
+          "totalAmount": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Draft",
+              "For Approval",
+              "Posted",
+              "Disapproved",
+              "Cancelled"
+            ]
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PostDatedCheckDetailResponseDto"
+            }
+          },
+          "createdBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "branchUnitId",
+          "registryNo",
+          "registryDate",
+          "partyId",
+          "partyCode",
+          "partyName",
+          "type",
+          "remarks",
+          "totalAmount",
+          "status",
+          "details",
+          "createdBy",
+          "createdAt",
+          "updatedBy",
+          "updatedAt"
+        ]
+      },
+      "PostDatedCheckPermissionsResponseDto": {
+        "type": "object",
+        "properties": {
+          "canView": {
+            "type": "boolean"
+          },
+          "canCreate": {
+            "type": "boolean"
+          },
+          "canUpdate": {
+            "type": "boolean"
+          },
+          "canCancel": {
+            "type": "boolean"
+          },
+          "canExport": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "canView",
+          "canCreate",
+          "canUpdate",
+          "canCancel",
+          "canExport"
+        ]
+      },
+      "PostDatedCheckListResponseDto": {
+        "type": "object",
+        "properties": {
+          "registries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PostDatedCheckResponseDto"
+            }
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/PostDatedCheckPermissionsResponseDto"
+          }
+        },
+        "required": [
+          "registries",
+          "permissions"
+        ]
+      },
+      "PostDatedCheckMonitoringRowResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Lodgment detail ID."
+          },
+          "pdcDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "pdcBank": {
+            "type": "string"
+          },
+          "pdcNo": {
+            "type": "string"
+          },
+          "referenceNo": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "partyCode": {
+            "type": "string"
+          },
+          "partyName": {
+            "type": "string"
+          },
+          "lodgmentId": {
+            "type": "string"
+          },
+          "lodgmentNo": {
+            "type": "string"
+          },
+          "releaseId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Posted release of the check; null while it is on hand."
+          },
+          "releaseNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdBy": {
+            "type": "string",
+            "nullable": true,
+            "description": "Audit fields come from the lodgment registry."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "pdcDate",
+          "pdcBank",
+          "pdcNo",
+          "referenceNo",
+          "amount",
+          "partyCode",
+          "partyName",
+          "lodgmentId",
+          "lodgmentNo",
+          "releaseId",
+          "releaseNo",
+          "createdBy",
+          "createdAt",
+          "updatedBy",
+          "updatedAt"
+        ]
+      },
+      "PostDatedCheckMonitoringResponseDto": {
+        "type": "object",
+        "properties": {
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PostDatedCheckMonitoringRowResponseDto"
+            }
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/PostDatedCheckPermissionsResponseDto"
+          }
+        },
+        "required": [
+          "checks",
+          "permissions"
+        ]
+      },
+      "PostDatedCheckPartyResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "partyCode": {
+            "type": "string"
+          },
+          "partyName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "partyCode",
+          "partyName"
+        ]
+      },
+      "PostDatedCheckNumberSuggestionResponseDto": {
+        "type": "object",
+        "properties": {
+          "inputMode": {
+            "enum": [
+              "AUTO",
+              "MANUAL"
+            ],
+            "type": "string"
+          },
+          "transactionNumber": {
+            "type": "string",
+            "description": "Next temporary PDCW number in AUTO mode; empty in MANUAL mode. Not reserved."
+          }
+        },
+        "required": [
+          "inputMode",
+          "transactionNumber"
+        ]
+      },
+      "PostDatedCheckDetailInputDto": {
+        "type": "object",
+        "properties": {
+          "pdcDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Lodgment: required check date, YYYY-MM-DD."
+          },
+          "pdcBank": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Lodgment: required issuing bank."
+          },
+          "pdcNo": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Lodgment: required check number. Leading zeros are preserved."
+          },
+          "referenceNo": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Lodgment: optional manual invoice reference. It is not linked to an invoice."
+          },
+          "amount": {
+            "type": "number",
+            "description": "Lodgment: required positive amount with at most two decimals."
+          },
+          "sourceDetailId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Release: required original lodgment detail ID. Ignored for a Lodgment."
+          }
+        }
+      },
+      "CreatePostDatedCheckDto": {
+        "type": "object",
+        "properties": {
+          "registryNo": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Used only when PDCW numbering is Manual: required on create, and can change while the registry is a draft."
+          },
+          "registryDate": {
+            "type": "string",
+            "format": "date",
+            "description": "YYYY-MM-DD"
+          },
+          "partyId": {
+            "type": "string",
+            "description": "Customer party ID. A lodgment needs an active customer."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "Lodgment",
+              "Release"
+            ]
+          },
+          "remarks": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Files with their base64 content. Omit to keep the saved files."
+          },
+          "details": {
+            "minItems": 1,
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PostDatedCheckDetailInputDto"
+            }
+          },
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "registryDate",
+          "partyId",
+          "type",
+          "details",
+          "branchUnitId"
+        ]
+      },
+      "UpdatePostDatedCheckDto": {
+        "type": "object",
+        "properties": {
+          "registryNo": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Used only when PDCW numbering is Manual: required on create, and can change while the registry is a draft."
+          },
+          "registryDate": {
+            "type": "string",
+            "format": "date",
+            "description": "YYYY-MM-DD"
+          },
+          "partyId": {
+            "type": "string",
+            "description": "Customer party ID. A lodgment needs an active customer."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "Lodgment",
+              "Release"
+            ]
+          },
+          "remarks": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Files with their base64 content. Omit to keep the saved files."
+          },
+          "details": {
+            "minItems": 1,
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PostDatedCheckDetailInputDto"
+            }
+          },
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "When sent, must match the branch of the draft."
+          }
+        },
+        "required": [
+          "registryDate",
+          "partyId",
+          "type",
+          "details"
         ]
       },
       "AdvanceToSupplierResponseDto": {
