@@ -77,6 +77,8 @@ CR, OR, AR and PVR are issued only by final approval in Approval Management:
 - Submitting without an active approval workflow whose rule and approver match is rejected. The receipt stays a Draft with its temporary ID (AUTO) and is never posted automatically.
 - Final approval posts the receipt and allocates the permanent number from the module's transaction number setup.
 - The receipt status endpoints reject a direct move to Posted.
+- Submitting a receipt saves `submittedAt` and `submittedByUserId`. So does editing a posted CR, because the edit submits it again. Both fields are cleared when the receipt returns to Draft: returned for revision, Uncancel, or Undo Disapproval.
+- The approval record of a receipt is stored under `<module>-<record id>` (for example `OR-8`), never under its transaction number, which changes at issuance. Approval history and the direct disapproval check look it up by that key.
 - Editing a posted CR also needs a matching workflow; without one the edit is rejected.
 
 ## Sequence integrity: last committed save and concurrent requests

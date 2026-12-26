@@ -135,7 +135,7 @@ export class ProvisionalReceiptService {
     this.ensureCan(user, companyId, PermissionAction.VIEW);
     const receipt = await this.findReceiptOrThrow(companyId, parsePositiveBigIntId(id));
     const approval = await this.prisma.approvalTransaction.findFirst({
-      where: { companyId, moduleScope: ProvisionalReceiptModuleCode, referenceNo: receipt.transactionNo },
+      where: { companyId, moduleScope: ProvisionalReceiptModuleCode, referenceNo: `${ProvisionalReceiptReferenceType}-${receipt.id}` },
       include: { approvers: { orderBy: { sequence: 'asc' } } },
     });
     const approverUserIds = approval?.approvers.map((item) => item.userId) ?? [];
@@ -144,7 +144,8 @@ export class ProvisionalReceiptService {
     return {
       history: {
         createdAt: receipt.createdAt.toISOString(),
-        submittedAt: approval?.createdAt.toISOString() ?? null,
+        // Receipts submitted before submittedAt was saved show when their approval record was created.
+        submittedAt: (receipt.submittedAt ?? (receipt.status === ProvisionalReceiptStatus.DRAFT ? null : approval?.createdAt))?.toISOString() ?? null,
         status: receipt.status,
         postedAt: receipt.postedAt?.toISOString() ?? null,
         disapprovedAt: receipt.disapprovedAt?.toISOString() ?? null,
@@ -1092,13 +1093,13 @@ export class ProvisionalReceiptService {
   /** Approve and Disapprove of a submitted receipt belong to its approver in Approval Management. */
   private async assertNotDecidedOutsideApproval(
     companyId: number,
-    current: { status: ProvisionalReceiptStatus; transactionNo: string },
+    current: { id: bigint; status: ProvisionalReceiptStatus },
     targetStatus: ProvisionalReceiptStatus,
   ) {
     if (current.status !== ProvisionalReceiptStatus.FOR_APPROVAL) return;
     if (targetStatus !== ProvisionalReceiptStatus.POSTED && targetStatus !== ProvisionalReceiptStatus.DISAPPROVED) return;
     const approval = await this.prisma.approvalTransaction.findFirst({
-      where: { companyId, moduleScope: ProvisionalReceiptModuleCode, referenceNo: current.transactionNo },
+      where: { companyId, moduleScope: ProvisionalReceiptModuleCode, referenceNo: `${ProvisionalReceiptReferenceType}-${current.id}` },
       select: { id: true },
     });
     if (approval) throw new BadRequestException('Approve or disapprove this Provisional Receipt through Approval Management.');
@@ -1145,8 +1146,12 @@ export class ProvisionalReceiptService {
   private getStatusAuditData(targetStatus: ProvisionalReceiptStatus, userId: number): Prisma.ProvisionalReceiptUncheckedUpdateInput {
     const now = new Date();
 
+    if (targetStatus === ProvisionalReceiptStatus.DRAFT) {
+      return { submittedAt: null, submittedByUserId: null };
+    }
+
     if (targetStatus === ProvisionalReceiptStatus.FOR_APPROVAL) {
-      return { approvedAt: now, approvedByUserId: userId };
+      return { approvedAt: null, approvedByUserId: null, submittedAt: now, submittedByUserId: userId };
     }
 
     if (targetStatus === ProvisionalReceiptStatus.DISAPPROVED) {
