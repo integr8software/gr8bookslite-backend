@@ -5,6 +5,7 @@ import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import type { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { resolveTransactionNumberForCompanyBranch } from '../transaction-number-sequences/transaction-number-sequence.helper';
 import { ApprovalRulePayload } from './mappers/approval-workflow.mapper';
+import { isSequentialApprovalRule } from './utils/approval-rule-match.util';
 import { ApprovalManagementService, getExistingOfficialPurchaseNumber } from './approval-management.service';
 import { CashAdvanceSettingsService } from '../../cash-disbursements/cash-advance/settings/cash-advance-settings.service';
 import type { RealtimeService } from '../../../core/realtime/realtime.service';
@@ -47,6 +48,11 @@ function createService(
     settlement as CashAdvanceSettlementService,
     realtime as RealtimeService,
   );
+}
+
+/** The rule details stored on an approval record. */
+function ruleDetails(rule: ApprovalRulePayload) {
+  return { ruleId: rule.id, ruleName: rule.routeName, moduleName: rule.moduleName, isSequential: isSequentialApprovalRule(rule) };
 }
 
 type ApprovalTransactionApproverCreateInput = {
@@ -99,7 +105,7 @@ describe('ApprovalManagementService', () => {
       moduleScope: kind,
       referenceNo: `${kind}-2`,
       status: 'For Approval',
-      rule,
+      ...ruleDetails(rule),
       createdAt: source.createdAt,
       approvers: [{ userId: 22, sequence: 1, status: 'Pending', user: { id: 22, name: 'Approver' }, approvedAt: null, remarks: null }],
     };
@@ -140,13 +146,13 @@ describe('ApprovalManagementService', () => {
       autoCloseAfterLiquidation: jest.fn().mockResolvedValue(undefined),
     };
     const service = createService(tx, {}, true, settlement);
-    return { service, tx, sourceDelegate, pending, settlement };
+    return { service, tx, sourceDelegate, pending, rule, settlement };
   }
 
   it('blocks a later level-based approver until the first stage approves', async () => {
-    const { service, pending } = paymentApprovalService('CV');
-    pending.rule.approverSetup.type = 'Level-based';
-    pending.rule.approverSetup.approvers.push({ userId: 33, sequence: 2, user: { id: 33, name: 'Next Approver' } });
+    const { service, pending, rule } = paymentApprovalService('CV');
+    rule.approverSetup.type = 'Level-based';
+    rule.approverSetup.approvers.push({ userId: 33, sequence: 2, user: { id: 33, name: 'Next Approver' } });
     pending.approvers.push({ ...pending.approvers[0], userId: 33, sequence: 2, user: { id: 33, name: 'Next Approver' } });
 
     await expect(service.approveTransaction({ id: 33, companyId: 7 } as AuthUser, '55')).rejects.toThrow('Waiting for Approver to approve first.');
@@ -505,7 +511,7 @@ describe('ApprovalManagementService', () => {
         id: 'si-progress-1',
         moduleScope: args.data.moduleScope,
         referenceNo: args.data.referenceNo,
-        rule: invoiceRule,
+        ...ruleDetails(invoiceRule),
         status: args.data.status,
       }),
     );
@@ -592,7 +598,7 @@ describe('ApprovalManagementService', () => {
         id: 'approval-progress-1',
         moduleScope: args.data.moduleScope,
         referenceNo: args.data.referenceNo,
-        rule: args.data.ruleId === fallbackRule.id ? fallbackRule : selectedRule,
+        ...ruleDetails(args.data.ruleId === fallbackRule.id ? fallbackRule : selectedRule),
         status: args.data.status,
       }),
     );
@@ -600,6 +606,7 @@ describe('ApprovalManagementService', () => {
       accountsPayableVoucher: { findMany: jest.fn().mockResolvedValue([]) },
       advancesToSupplier: { findMany: jest.fn().mockResolvedValue([]) },
       approvalRule: { findMany: jest.fn().mockResolvedValue([fallbackRule, laterMatchingRule, selectedRule]) },
+      approvalTransactionApprover: { deleteMany: jest.fn(), createMany: jest.fn() },
       approvalTransaction: {
         create: approvalTransactionCreate,
         findFirst: jest.fn().mockResolvedValue(null),
@@ -624,7 +631,7 @@ describe('ApprovalManagementService', () => {
       amount: new Prisma.Decimal('1500'),
       moduleScope: 'JV',
       referenceNo: 'JV-5',
-      ruleId: 'rule-condition-2',
+      ...ruleDetails(selectedRule),
       status: 'For Approval',
       approvers: {
         create: [
@@ -674,6 +681,30 @@ describe('ApprovalManagementService', () => {
     const nextApprover = await service.findTransactions({ companyId: 7, id: 33 } as AuthUser);
     expect(nextApprover.transactions).toEqual([expect.objectContaining({ id: '900', canUpdateStatus: true, currentApproverId: 33 })]);
 
+    // Saving the workflow deleted the rule of this record: history stays, and a pending record restarts under the new rule.
+    const orphaned = { ...createdProgress, ruleId: null };
+    prisma.approvalTransaction.findMany.mockResolvedValue([{ ...orphaned, status: 'Approved', updatedAt: new Date('2026-09-05T00:00:00.000Z') }]);
+    const afterSave = await service.findTransactions({ companyId: 7, id: 99, role: AppRole.SUPER_ADMIN } as AuthUser, true);
+    expect(afterSave.historyTransactions).toEqual([
+      expect.objectContaining({
+        ruleId: 'deleted:Condition 2',
+        ruleName: 'Condition 2',
+        moduleName: 'Journal Voucher',
+        isSequential: true,
+        status: 'Approved',
+      }),
+    ]);
+    expect(prisma.approvalTransactionApprover.deleteMany).not.toHaveBeenCalled();
+    prisma.approvalTransaction.findFirst.mockResolvedValue(orphaned);
+    await service.findTransactions({ companyId: 7, id: 22 } as AuthUser);
+    expect(prisma.approvalTransaction.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ data: { amount: header.totalDebit, ...ruleDetails(selectedRule), status: 'For Approval' } }),
+    );
+    expect(prisma.approvalTransactionApprover.deleteMany).toHaveBeenCalledWith({ where: { transactionId: 'approval-progress-1' } });
+    expect(prisma.approvalTransactionApprover.createMany).toHaveBeenCalledWith({
+      data: [expect.objectContaining({ userId: 22, status: 'Pending' }), expect.objectContaining({ userId: 33, status: 'Pending' })],
+    });
+
     fallbackRule.approverSetup.type = 'Level-based';
     prisma.approvalRule.findMany.mockResolvedValue([fallbackRule]);
     prisma.approvalTransaction.findFirst.mockResolvedValue(null);
@@ -721,7 +752,7 @@ describe('ApprovalManagementService', () => {
         id: 'billing-approval-progress',
         moduleScope: args.data.moduleScope,
         referenceNo: args.data.referenceNo,
-        rule: billingRule,
+        ...ruleDetails(billingRule),
         status: args.data.status,
       }),
     );
@@ -843,7 +874,7 @@ describe('ApprovalManagementService', () => {
         id: `approval-progress-${args.data.moduleScope}`,
         moduleScope: args.data.moduleScope,
         referenceNo: args.data.referenceNo,
-        rule,
+        ...ruleDetails(rule),
         status: args.data.status,
       });
     });
@@ -929,7 +960,7 @@ describe('ApprovalManagementService', () => {
         id: 'approval-progress-pcv',
         moduleScope: args.data.moduleScope,
         referenceNo: args.data.referenceNo,
-        rule,
+        ...ruleDetails(rule),
         status: args.data.status,
       }),
     );
@@ -1027,7 +1058,7 @@ describe('ApprovalManagementService', () => {
       id: 'approval-progress-pcv',
       moduleScope: 'PCV',
       referenceNo: 'PCV-45',
-      rule,
+      ...ruleDetails(rule),
       status: 'For Approval',
     };
     const approvedProgress = {
@@ -1098,7 +1129,7 @@ describe('ApprovalManagementService', () => {
         id: 'approval-progress-pcr',
         moduleScope: args.data.moduleScope,
         referenceNo: args.data.referenceNo,
-        rule,
+        ...ruleDetails(rule),
         status: args.data.status,
       }),
     );
@@ -1196,7 +1227,7 @@ describe('ApprovalManagementService', () => {
       id: 'approval-progress-pcr',
       moduleScope: 'PCR',
       referenceNo: 'PCR-88',
-      rule,
+      ...ruleDetails(rule),
       status: 'For Approval',
     };
     const approvedProgress = {
@@ -1287,7 +1318,7 @@ describe('ApprovalManagementService', () => {
       id: 'approval-progress-pcr',
       moduleScope: 'PCR',
       referenceNo: 'PCR-88',
-      rule,
+      ...ruleDetails(rule),
       status: 'For Approval',
     };
     const disapprovedProgress = {
@@ -1362,7 +1393,7 @@ describe('ApprovalManagementService', () => {
       id: 'approval-progress-prcs',
       moduleScope: 'PRCS',
       referenceNo: 'PRCS-31',
-      rule,
+      ...ruleDetails(rule),
       status: 'For Approval',
     };
 
@@ -1480,7 +1511,7 @@ describe('ApprovalManagementService', () => {
         id: 'approval-progress-rf',
         moduleScope: args.data.moduleScope,
         referenceNo: args.data.referenceNo,
-        rule,
+        ...ruleDetails(rule),
         status: args.data.status,
       }),
     );
@@ -1557,7 +1588,7 @@ describe('ApprovalManagementService', () => {
         id: 'approval-progress-rfp',
         moduleScope: args.data.moduleScope,
         referenceNo: args.data.referenceNo,
-        rule,
+        ...ruleDetails(rule),
         status: args.data.status,
       }),
     );
@@ -1662,7 +1693,7 @@ describe('ApprovalManagementService', () => {
       id: 'approval-progress-rf',
       moduleScope: 'RF',
       referenceNo: 'RF-12',
-      rule: rfRule,
+      ...ruleDetails(rfRule),
       status: 'For Approval',
     };
     const rfApprovedProgress = {
@@ -1677,7 +1708,7 @@ describe('ApprovalManagementService', () => {
       id: 'approval-progress-ats',
       moduleScope: 'ATS',
       referenceNo: 'ATS-34',
-      rule: atsRule,
+      ...ruleDetails(atsRule),
       status: 'For Approval',
     };
     const atsApprovedProgress = {
@@ -1772,7 +1803,7 @@ describe('ApprovalManagementService', () => {
         id: 'approval-progress-ca',
         moduleScope: args.data.moduleScope,
         referenceNo: args.data.referenceNo,
-        rule,
+        ...ruleDetails(rule),
         status: args.data.status,
       }),
     );
@@ -1869,7 +1900,7 @@ describe('ApprovalManagementService', () => {
       id: 'approval-progress-ca',
       moduleScope: 'CA',
       referenceNo: 'CA-50',
-      rule: caRule,
+      ...ruleDetails(caRule),
       status: 'For Approval',
     };
     const caApprovedProgress = {
@@ -1959,7 +1990,7 @@ describe('ApprovalManagementService', () => {
       id: 'approval-progress-ca',
       moduleScope: 'CA',
       referenceNo: 'CA-50',
-      rule: caRule,
+      ...ruleDetails(caRule),
       status: 'For Approval',
     };
     const caDisapprovedProgress = {
@@ -2020,6 +2051,26 @@ describe('ApprovalManagementService', () => {
     expect(caDisapproveArgs?.data.disapprovedByUserId).toBe(22);
     expect(caResult).toEqual(expect.objectContaining({ id: 'CA-50', status: 'Disapproved' }));
     expect(journalEntryUpdate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['OR', 'officialReceipt'],
+    ['CR', 'collectionReceipt'],
+    ['AR', 'acknowledgementReceipt'],
+    ['PVR', 'provisionalReceipt'],
+  ])('clears the submission of a returned %s', async (referenceType, model) => {
+    const updateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const service = createService();
+    await service['syncReturnedSourceTransaction'](
+      { [model]: { updateMany } },
+      { companyId: 7, referenceType, referenceId: 9n, isJournalEntryBacked: false } as never,
+      22,
+      new Date(),
+    );
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { companyId: 7, id: 9n },
+      data: expect.objectContaining({ status: 'DRAFT', submittedAt: null, submittedByUserId: null }),
+    });
   });
 
   describe('realtime signals', () => {

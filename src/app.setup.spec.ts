@@ -33,7 +33,7 @@ describe('request body limits', () => {
     await expect(parse('/api/v1/cash-receipts/bank-deposit', 6_800_000)).resolves.toMatchObject({ attachments: [{ dataUrl: expect.any(String) }] });
     // 10 MB of files, base64-encoded.
     const filesSize = Math.ceil((10 * 1024 * 1024 * 4) / 3);
-    for (const path of ['inventory/delivery-receipt', 'sales/billing-invoice', 'general-journal/journal-voucher']) {
+    for (const path of ['inventory/delivery-receipt', 'sales/billing-invoice', 'general-journal/journal-voucher', 'cash-receipts/post-dated-check']) {
       await expect(parse(`/api/v1/${path}`, filesSize)).resolves.toMatchObject({ attachments: [{ dataUrl: expect.any(String) }] });
       await expect(parse(`/api/v1/${path}/31`, filesSize)).resolves.toBeDefined();
     }

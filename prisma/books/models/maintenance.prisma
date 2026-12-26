@@ -56,17 +56,20 @@ model ApprovalRule {
 }
 
 model ApprovalTransaction {
-  id          String                        @id @default(uuid()) @db.Uuid
-  companyId   Int                           @map("company_id")
-  moduleScope String                        @map("module_scope")
-  referenceNo String                        @map("reference_no")
-  ruleId      String                        @map("rule_id") @db.Uuid
-  amount      Decimal                       @db.Decimal(18, 2)
-  status      String                        @default("For Approval")
-  createdAt   DateTime                      @default(now()) @map("created_at")
-  updatedAt   DateTime                      @updatedAt @map("updated_at")
-  rule        ApprovalRule                  @relation(fields: [ruleId], references: [id], onDelete: Cascade)
-  approvers   ApprovalTransactionApprover[]
+  id           String                        @id @default(uuid()) @db.Uuid
+  companyId    Int                           @map("company_id")
+  moduleScope  String                        @map("module_scope")
+  referenceNo  String                        @map("reference_no")
+  ruleId       String?                       @map("rule_id") @db.Uuid
+  ruleName     String                        @default("") @map("rule_name")
+  moduleName   String                        @default("") @map("module_name")
+  isSequential Boolean                       @default(false) @map("is_sequential")
+  amount       Decimal                       @db.Decimal(18, 2)
+  status       String                        @default("For Approval")
+  createdAt    DateTime                      @default(now()) @map("created_at")
+  updatedAt    DateTime                      @updatedAt @map("updated_at")
+  rule         ApprovalRule?                 @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+  approvers    ApprovalTransactionApprover[]
 
   @@unique([companyId, moduleScope, referenceNo])
   @@index([companyId])
@@ -838,6 +841,7 @@ model Party {
   collectionReceipts                         CollectionReceipt[]
   acknowledgementReceipts                    AcknowledgementReceipt[]
   provisionalReceipts                        ProvisionalReceipt[]
+  postDatedCheckRegistries                   PostDatedCheckRegistry[]
   billingInvoices                            BillingInvoice[]
   billings                                   Billing[]
   billingStatements                          BillingStatement[]

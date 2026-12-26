@@ -174,6 +174,9 @@ describe('OcrNormalizer', () => {
     ['collection receipt date', 'CR', 'INVOICE_RECEIPT_DATE', 'receiptDate'],
     ['provisional receipt customer', 'PVR', 'CUSTOMER_NAME', 'customerName'],
     ['acknowledgement receipt total', 'AR', 'TOTAL', 'totalAmount'],
+    ['post dated check number', 'PDCW', 'INVOICE_RECEIPT_ID', 'checkNumber'],
+    ['post dated check date', 'PDCW', 'INVOICE_RECEIPT_DATE', 'checkDate'],
+    ['post dated check amount', 'PDCW', 'TOTAL', 'totalAmount'],
   ])('resolves typed module mapping: %s', (_title, moduleCode, typeText, expectedField) => {
     const result = normalizer.normalize(
       {
@@ -185,6 +188,23 @@ describe('OcrNormalizer', () => {
 
     expect(result.fieldCandidates[expectedField]).toHaveLength(1);
     expect(result.fieldCandidates[expectedField][0].normalizedValue).toBe('ref-123');
+  });
+
+  it.each([
+    ['Check No.', 'checkNumber'],
+    ['Bank Name', 'bankName'],
+  ])('reads the post dated check label %s', (label, expectedField) => {
+    const result = normalizer.normalize(
+      {
+        $metadata: {},
+        ExpenseDocuments: [
+          { SummaryFields: [{ Type: { Text: 'OTHER' }, LabelDetection: { Text: label }, ValueDetection: { Text: 'value-1', Confidence: 90 } }] },
+        ],
+      },
+      { ...mockApvConfig, moduleCode: 'PDCW', fieldRules: [] },
+    );
+
+    expect(result.fieldCandidates[expectedField][0].normalizedValue).toBe('value-1');
   });
 
   it('keeps generic tax-ID mappings and safely ignores unknown or unsupported module fields', () => {

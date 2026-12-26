@@ -110,6 +110,10 @@ export class OcrNormalizer {
 
     // Fallback: LabelDetection matching when Type is OTHER or unrecognized
     if (labelText) {
+      if (moduleCode === 'PDCW') {
+        if (/^(check|cheque)\s*(no|number|#)/.test(labelText)) return 'checkNumber';
+        if (/^(bank|bank name|drawee bank)\s*:?$/.test(labelText)) return 'bankName';
+      }
       if (labelText.includes('tin') || labelText.includes('tax identification')) {
         return 'tin';
       }
