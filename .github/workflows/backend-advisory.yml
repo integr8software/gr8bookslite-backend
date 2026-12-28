@@ -62,11 +62,36 @@ jobs:
           fetch-depth: 2
           persist-credentials: true
 
-      - name: Fetch PR history without remote ref enumeration
+      - name: Fetch PR head and base history
         if: github.event_name == 'pull_request'
         shell: powershell
+        env:
+          PR_BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           git fetch --no-tags --unshallow origin "${{ github.event.pull_request.head.sha }}"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Unable to fetch complete PR head history."
+          }
+
+          $baseRefspec = "+refs/heads/" + $env:PR_BASE_BRANCH + ":refs/remotes/origin/qa-pr-base"
+          git fetch --no-tags origin $baseRefspec
+          if ($LASTEXITCODE -ne 0) {
+            throw "Unable to fetch the PR base branch."
+          }
+
+          git cat-file -e "$env:PR_BASE_SHA^{commit}" 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            git fetch --no-tags origin $env:PR_BASE_SHA
+            if ($LASTEXITCODE -ne 0) {
+              throw "Unable to fetch the exact PR base commit."
+            }
+          }
+
+          git cat-file -e "$env:PR_BASE_SHA^{commit}"
+          if ($LASTEXITCODE -ne 0) {
+            throw "The exact PR base commit is still unavailable after fetching PR history."
+          }
 
       - name: Checkout QA automation
         uses: actions/checkout@v5

@@ -246,6 +246,7 @@ model DisbursementVoucher {
   requestForPayment                                RequestForPayment?                @relation("DvSourceRfp", fields: [requestForPaymentId], references: [id], onDelete: SetNull, map: "disbursement_vouchers_rfp_fkey")
   paymentType                                      PaymentType?                      @relation("DvPaymentType", fields: [paymentTypeId], references: [id], onDelete: SetNull, map: "disbursement_vouchers_payment_type_fkey")
   journalVoucherDetailsJvDetailDisbursementVoucher JournalVoucherDetail[]            @relation("JvDetailDisbursementVoucher")
+  bankReconciliationLines                           BankReconciliationLine[]
 
   @@unique([companyId, transactionNo], map: "disbursement_vouchers_company_transaction_no_key")
   @@index([companyId, status], map: "disbursement_vouchers_company_status_idx")
