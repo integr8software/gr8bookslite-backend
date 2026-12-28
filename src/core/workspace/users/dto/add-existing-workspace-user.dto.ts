@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsEmail, IsOptional, ValidateNested } from 'class-validator';
+import { ArrayMinSize, IsArray, IsBoolean, IsEmail, IsOptional, ValidateNested } from 'class-validator';
 import { WorkspaceUserAddOnPaymentDto, WorkspaceUserPartyAssignmentDto } from './create-workspace-user.dto';
 import { WorkspaceUserAssignmentDto } from './workspace-user-assignment.dto';
 
@@ -31,4 +31,9 @@ export class AddExistingWorkspaceUserDto {
   @ValidateNested({ each: true })
   @Type(() => WorkspaceUserAddOnPaymentDto)
   addOnPayments?: WorkspaceUserAddOnPaymentDto[];
+
+  @ApiPropertyOptional({ default: false, description: 'Invite the person instead; they join a company only after accepting.' })
+  @IsOptional()
+  @IsBoolean()
+  requireAcceptance?: boolean;
 }

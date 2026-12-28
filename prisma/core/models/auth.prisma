@@ -11,6 +11,8 @@ model User {
   systemRole             SystemRole              @default(STANDARD) @map("system_role")
   status                 UserStatus              @default(PENDING_VERIFICATION)
   emailVerifiedAt        DateTime?               @map("email_verified_at")
+  activeSessionId        String?                 @map("active_session_id")
+  activeSessionExpiresAt DateTime?               @map("active_session_expires_at")
   createdAt              DateTime                @default(now()) @map("created_at")
   updatedAt              DateTime?               @updatedAt @map("updated_at")
   verificationCodes      EmailVerificationCode[]

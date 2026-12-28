@@ -31,6 +31,7 @@ const TransactionNumberRecordSources: Record<string, { delegate: string; numberF
   OR: { delegate: 'officialReceipt', numberField: 'transactionNo', branchScoped: true },
   PCV: { delegate: 'pettyCashVoucher', numberField: 'transactionNo', branchScoped: false },
   PCR: { delegate: 'pettyCashReplenishment', numberField: 'transactionNo', branchScoped: false },
+  PDCW: { delegate: 'postDatedCheckRegistry', numberField: 'registryNo', branchScoped: true },
   PM: { delegate: 'party', numberField: 'partyCodeNo', branchScoped: false },
   // PCF/RF Count Sheet (module PRCS) is numbered per fund type; both share the company-wide unique sheet number.
   PCCS: { delegate: 'pcfRfCountSheet', numberField: 'sheetNo', branchScoped: false },
@@ -467,7 +468,7 @@ export class TransactionNumberSequencesService {
       },
     });
 
-    if (!membership || membership.status === MembershipStatus.REMOVED) {
+    if (!membership || membership.status === MembershipStatus.REMOVED || membership.status === MembershipStatus.INVITED) {
       throw new NotFoundException('Company not found.');
     }
   }

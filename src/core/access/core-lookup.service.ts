@@ -124,7 +124,7 @@ export class CoreLookupService {
     await this.context.assertCompanyAccess(user, companyId);
   }
 
-  /** Legacy tax access permits any membership except REMOVED; do not silently tighten it. */
+  /** Legacy tax access permits any membership except REMOVED and unaccepted invitations; do not silently tighten it. */
   async assertNotRemovedCompanyMembership(user: AuthUser, companyId: number) {
     const verified = getVerifiedCompanyContext(user);
     if (verified) return this.context.assertCompanyAccess(user, companyId);
@@ -133,7 +133,7 @@ export class CoreLookupService {
       where: { userId_companyId: { userId: user.id, companyId } },
       select: { status: true },
     });
-    if (!membership || membership.status === 'REMOVED') throw new NotFoundException('Company not found.');
+    if (!membership || membership.status === 'REMOVED' || membership.status === 'INVITED') throw new NotFoundException('Company not found.');
   }
 
   async assertCompanyAdminAccess(user: AuthUser, companyId: number, message: string) {

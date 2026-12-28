@@ -8,6 +8,9 @@ model ServiceInvoice {
   transactionNo                                               String                     @map("transaction_no") @db.VarChar(80)
   documentDate                                                DateTime                   @map("document_date") @db.Date
   dueDate                                                     DateTime                   @map("due_date") @db.Date
+  /// Service period covered by the invoice.
+  dateFrom                                                    DateTime?                  @map("date_from") @db.Date
+  dateTo                                                      DateTime?                  @map("date_to") @db.Date
   invoiceNo                                                   String?                    @map("invoice_no") @db.VarChar(120)
   referenceNo                                                 String?                    @map("reference_no") @db.VarChar(120)
   customerPoNo                                                String?                    @map("customer_po_no") @db.VarChar(120)
@@ -138,6 +141,8 @@ model OfficialReceipt {
   status                        OfficialReceiptStatus          @default(DRAFT)
   createdByUserId               Int?                           @map("created_by_user_id")
   updatedByUserId               Int?                           @map("updated_by_user_id")
+  submittedByUserId             Int?                           @map("submitted_by_user_id")
+  submittedAt                   DateTime?                      @map("submitted_at")
   approvedByUserId              Int?                           @map("approved_by_user_id")
   approvedAt                    DateTime?                      @map("approved_at")
   disapprovedByUserId           Int?                           @map("disapproved_by_user_id")
@@ -250,6 +255,8 @@ model CollectionReceipt {
   status                        CollectionReceiptStatus        @default(DRAFT)
   createdByUserId               Int?                           @map("created_by_user_id")
   updatedByUserId               Int?                           @map("updated_by_user_id")
+  submittedByUserId             Int?                           @map("submitted_by_user_id")
+  submittedAt                   DateTime?                      @map("submitted_at")
   approvedByUserId              Int?                           @map("approved_by_user_id")
   approvedAt                    DateTime?                      @map("approved_at")
   disapprovedByUserId           Int?                           @map("disapproved_by_user_id")
@@ -315,6 +322,7 @@ model BankDeposit {
   updatedAt       DateTime          @updatedAt @map("updated_at")
   bankAccount     BankAccount       @relation(fields: [bankAccountId], references: [id], onDelete: Restrict)
   items           BankDepositItem[]
+  reconciliationLines BankReconciliationLine[]
 
   @@unique([companyId, branchUnitId, depositNo], map: "bank_deposits_company_branch_no_key")
   @@index([companyId, branchUnitId, status])
@@ -432,6 +440,8 @@ model AcknowledgementReceipt {
   status                        AcknowledgementReceiptStatus    @default(DRAFT)
   createdByUserId               Int?                            @map("created_by_user_id")
   updatedByUserId               Int?                            @map("updated_by_user_id")
+  submittedByUserId             Int?                            @map("submitted_by_user_id")
+  submittedAt                   DateTime?                       @map("submitted_at")
   approvedByUserId              Int?                            @map("approved_by_user_id")
   approvedAt                    DateTime?                       @map("approved_at")
   disapprovedByUserId           Int?                            @map("disapproved_by_user_id")
@@ -536,6 +546,8 @@ model ProvisionalReceipt {
   status              ProvisionalReceiptStatus    @default(DRAFT)
   createdByUserId     Int?                        @map("created_by_user_id")
   updatedByUserId     Int?                        @map("updated_by_user_id")
+  submittedByUserId   Int?                        @map("submitted_by_user_id")
+  submittedAt         DateTime?                   @map("submitted_at")
   approvedByUserId    Int?                        @map("approved_by_user_id")
   approvedAt          DateTime?                   @map("approved_at")
   disapprovedByUserId Int?                        @map("disapproved_by_user_id")

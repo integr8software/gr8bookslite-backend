@@ -414,6 +414,27 @@ describe('Disbursement Voucher status change and Request for Payment balance', (
     expect(update).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['FOR_APPROVAL', undefined],
+    ['POSTED', 'DV000009'],
+  ] as const)('issues the official number only when posted, not on %s', async (status, officialNumber) => {
+    const { service, internals, update, voucher } = setup();
+    internals.findVoucherOrThrow = async () => ({
+      ...voucher(DisbursementVoucherStatus.DRAFT),
+      branchUnitId: 2,
+      transactionNo: 'DVTMP-000001',
+      temporaryTransactionNo: 'DVTMP-000001',
+    });
+    internals.resolveApprovalAwareSubmissionStatus = async () => status;
+    internals.resolveTransactionNumberForCreate = jest.fn().mockResolvedValue('DV000009');
+    internals.validateSubmittedHeader = () => undefined;
+    internals.accountingService = { validatePersistedPayload: () => undefined };
+    update.mockRejectedValue(new Error('stop after update'));
+    await expect(service.updateStatus({} as never, '5', { status })).rejects.toThrow('stop after update');
+    expect(update.mock.calls[0][0].data.transactionNo).toBe(officialNumber);
+    expect(internals.resolveTransactionNumberForCreate).toHaveBeenCalledTimes(officialNumber ? 1 : 0);
+  });
+
   it('does not re-check the RFP when the voucher stops reserving it', async () => {
     const { service, internals, rfp, voucher } = setup();
     internals.findVoucherOrThrow = async () => voucher(DisbursementVoucherStatus.FOR_APPROVAL);

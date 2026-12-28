@@ -372,7 +372,7 @@ export class BankAccountsService {
   }
 }
 
-type BankCheckDocument = 'CR' | 'AR' | 'OR' | 'PVR' | 'CV' | 'DV';
+type BankCheckDocument = 'CR' | 'AR' | 'OR' | 'PVR' | 'DV';
 
 function bankCheckNumberKey(checkNo: string): string {
   const value = checkNo.trim();
@@ -403,10 +403,13 @@ export async function assertBankCheckNumbersAvailable(
   });
   if (!bank) throw new BadRequestException('Selected bank account was not found.');
 
-  const exclude = (document: BankCheckDocument) => (document === input.document && input.documentId ? { id: { not: input.documentId } } : {});
-  const isIssuedCheck = input.document === 'CV' || input.document === 'DV';
+  const exclude = (document: BankCheckDocument) => ({
+    status: { not: 'CANCELLED' as const },
+    ...(document === input.document && input.documentId ? { id: { not: input.documentId } } : {}),
+  });
+  const isIssuedCheck = input.document === 'DV';
   const receiptSelect = { transactionNo: true, details: { select: { checkNo: true } } } as const;
-  const [collection, acknowledgement, official, provisional, cashVouchers, disbursementVouchers] = await Promise.all([
+  const [collection, acknowledgement, official, provisional, disbursementVouchers] = await Promise.all([
     isIssuedCheck
       ? []
       : tx.collectionReceipt.findMany({ where: { companyId: input.companyId, fromBankId: input.bankId, ...exclude('CR') }, select: receiptSelect }),
@@ -419,9 +422,6 @@ export async function assertBankCheckNumbersAvailable(
     isIssuedCheck
       ? []
       : tx.provisionalReceipt.findMany({ where: { companyId: input.companyId, fromBankId: input.bankId, ...exclude('PVR') }, select: receiptSelect }),
-    isIssuedCheck
-      ? tx.cashVoucher.findMany({ where: { companyId: input.companyId, creditAccountId: bank.coa.id, ...exclude('CV') }, select: receiptSelect })
-      : [],
     isIssuedCheck
       ? tx.disbursementVoucher.findMany({
           where: { companyId: input.companyId, paymentDetails: { path: ['bankAccountCode'], equals: bank.coa.accountCode }, ...exclude('DV') },
@@ -444,9 +444,6 @@ export async function assertBankCheckNumbersAvailable(
     for (const record of records) {
       for (const detail of record.details) assertAvailable(detail.checkNo, document, record.transactionNo);
     }
-  }
-  for (const record of cashVouchers) {
-    for (const detail of record.details) assertAvailable(detail.checkNo, 'CV', record.transactionNo);
   }
   for (const [document, records] of [['DV', disbursementVouchers]] as const) {
     for (const record of records) {
@@ -505,7 +502,7 @@ export async function findUsedBankCheckNumbers(db: Prisma.TransactionClient, inp
   };
 
   if (input.side === 'RECEIVED') {
-    const where = { companyId: input.companyId, fromBankId: { not: null } };
+    const where = { companyId: input.companyId, fromBankId: { not: null }, status: { not: 'CANCELLED' as const } };
     const select = { fromBankId: true, details: { select: { checkNo: true } } } as const;
     const receipts = await Promise.all([
       db.collectionReceipt.findMany({ where, select }),
@@ -517,25 +514,15 @@ export async function findUsedBankCheckNumbers(db: Prisma.TransactionClient, inp
       for (const detail of receipt.details) add(receipt.fromBankId, detail.checkNo);
     }
   } else if (banks.length) {
-    const bankIdByCoaId = new Map(banks.map((bank) => [bank.coa.id.toString(), bank.id]));
     const bankIdByAccountCode = new Map(banks.map((bank) => [bank.coa.accountCode, bank.id]));
-    const [cashVouchers, disbursementVouchers] = await Promise.all([
-      db.cashVoucher.findMany({
-        where: { companyId: input.companyId, creditAccountId: { in: banks.map((bank) => bank.coa.id) } },
-        select: { creditAccountId: true, details: { select: { checkNo: true } } },
-      }),
-      db.disbursementVoucher.findMany({
-        where: {
-          companyId: input.companyId,
-          OR: banks.map((bank) => ({ paymentDetails: { path: ['bankAccountCode'], equals: bank.coa.accountCode } })),
-        },
-        select: { paymentDetails: true, details: { select: { checkNo: true } } },
-      }),
-    ]);
-    for (const voucher of cashVouchers) {
-      const bankId = voucher.creditAccountId === null ? undefined : bankIdByCoaId.get(voucher.creditAccountId.toString());
-      for (const detail of voucher.details) add(bankId, detail.checkNo);
-    }
+    const disbursementVouchers = await db.disbursementVoucher.findMany({
+      where: {
+        companyId: input.companyId,
+        status: { not: 'CANCELLED' },
+        OR: banks.map((bank) => ({ paymentDetails: { path: ['bankAccountCode'], equals: bank.coa.accountCode } })),
+      },
+      select: { paymentDetails: true, details: { select: { checkNo: true } } },
+    });
     for (const voucher of disbursementVouchers) {
       const payment =
         voucher.paymentDetails && typeof voucher.paymentDetails === 'object' && !Array.isArray(voucher.paymentDetails) ? voucher.paymentDetails : {};

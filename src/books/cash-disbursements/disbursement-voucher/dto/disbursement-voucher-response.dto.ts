@@ -99,6 +99,9 @@ export class DisbursementVoucherDetailResponseDto extends PaymentVoucherLineSour
 
   @ApiPropertyOptional({ description: 'Check Status', example: 'Cleared' })
   checkStatus?: string | null;
+
+  @ApiPropertyOptional({ description: 'Payment Schedule row of the copied Request for Payment this line pays', type: String, nullable: true })
+  requestForPaymentScheduleId?: string | null;
 }
 
 export class DisbursementVoucherRecordResponseDto {

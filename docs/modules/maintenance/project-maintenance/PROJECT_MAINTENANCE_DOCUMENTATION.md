@@ -37,3 +37,22 @@ The service maps known header aliases first. When `GEMINI_API_KEY` is configured
 ## Validation and persistence
 
 Project names must be present, at most 150 characters, and unique within the company. Budgets must be nonnegative with at most two decimal places. Address and description may each be at most 500 characters. Create generates a code of the form `PRJ-<year>-<sequence>` and records the creating user. Project records are scoped to the active company; list and detail queries exclude soft-deleted rows.
+
+## Project templates
+
+Templates are company-scoped, reusable defaults for new projects, stored in `project_templates`. The base path is `/api/v1/financial-setup/project-templates`.
+
+| Method | Path | Purpose | Permission |
+| --- | --- | --- | --- |
+| GET | `/` | All templates of the active company, with permissions | PJM view |
+| POST | `/` | Create one template | PJM create |
+| PATCH | `/:id` | Update one template | PJM update |
+| DELETE | `/:id` | Permanently delete one template | PJM update |
+
+Only the template name is required. It is at most 150 characters and unique within the company, ignoring case. The service checks this first, and the `project_templates_company_name_key` expression index enforces it for concurrent requests. That index exists only in migration SQL because the Prisma schema cannot express it.
+
+Project name, budget, address, and description are optional and use the project limits. On update, an omitted field stays unchanged, and a null or blank field is cleared. `status` is the status given to the new project; it does not enable or disable the template.
+
+The frontend copies template values into the New Project form, and projects store no template reference. Editing or deleting a template therefore never changes existing projects. Delete uses the update permission because the default roles do not grant PJM cancel.
+
+Template uploads call `POST /` for each reviewed row and record history under the `project-template` import key. Deploying this feature requires the `20261222090000_project_templates` Books migration.

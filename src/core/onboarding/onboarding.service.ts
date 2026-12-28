@@ -11,6 +11,7 @@ import {
   SubscriptionPlanStatus,
   SubscriptionStatus,
 } from '#gr8neo/prisma/core';
+import { getVerifiedCompanyContext } from '../../common/access/verified-company-context';
 import { AppRole } from '../../common/enums/app-role.enum';
 import type { AuthUser } from '../../common/interfaces/auth-user.interface';
 import type { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
@@ -796,6 +797,7 @@ export class OnboardingService {
         systemRole: user.systemRole,
         membershipRole: MembershipRole.ADMIN,
         companyRoleId: null,
+        sid: getVerifiedCompanyContext(user)?.sessionId,
       } satisfies JwtPayload),
       message: 'Onboarding completed successfully.',
       company: {

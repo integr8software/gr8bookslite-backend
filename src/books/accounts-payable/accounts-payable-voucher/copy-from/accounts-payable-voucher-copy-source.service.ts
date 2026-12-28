@@ -134,70 +134,69 @@ export class AccountsPayableVoucherCopySourceService {
       records.map((record) => record.apvId),
     );
 
-    const candidates = records
-      .map((record) => {
-        const consumedGrossAmount = consumedAmounts.gross.get(record.apvId.toString()) ?? 0;
-        const consumedAmount = consumedAmounts.payable.get(record.apvId.toString()) ?? 0;
-        const detailAmount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.grossAmount), 0));
-        const detailPayable = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.totalAmountDue), 0));
-        const headerAmount = roundMoney(Number(record.amount));
-        const amount = detailAmount > 0 ? detailAmount : headerAmount;
-        const totalPayable = detailPayable > 0 ? detailPayable : headerAmount;
-        const availableGrossAmount = roundMoney(amount - consumedGrossAmount);
-        const availableAmount = roundMoney(totalPayable - consumedAmount);
+    const candidates = records.map((record) => {
+      const consumedGrossAmount = consumedAmounts.gross.get(record.apvId.toString()) ?? 0;
+      const consumedAmount = consumedAmounts.payable.get(record.apvId.toString()) ?? 0;
+      const detailAmount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.grossAmount), 0));
+      const detailPayable = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.totalAmountDue), 0));
+      const headerAmount = roundMoney(Number(record.amount));
+      const amount = detailAmount > 0 ? detailAmount : headerAmount;
+      const totalPayable = detailPayable > 0 ? detailPayable : headerAmount;
+      // Fully used vouchers stay listed at zero so users can still find them; validateCopiedDetails rejects copying them.
+      const availableGrossAmount = Math.max(0, roundMoney(amount - consumedGrossAmount));
+      const availableAmount = Math.max(0, roundMoney(totalPayable - consumedAmount));
 
-        return {
-          amount,
-          availableAmount,
-          availableGrossAmount,
-          branchUnitId: record.branchUnitId,
-          consumedAmount,
-          consumedGrossAmount,
-          creditAccountCode: record.creditAccount.accountCode,
-          creditAccountId: record.creditAccountId.toString(),
-          creditAccountTitle: record.creditAccount.accountTitle,
-          currency: record.currencyCode,
-          documentDate: toDateValue(record.documentDate),
-          exchangeRate: Number(record.exchangeRate),
-          id: record.apvId.toString(),
-          partyCode: record.partyCodeSnapshot,
-          partyId: record.partyId?.toString() ?? null,
-          partyName: record.partyNameSnapshot,
-          projectCode: record.projectCode,
-          projectName: record.projectName,
-          referenceNo: record.referenceNo,
-          remarks: record.remarks,
-          details: record.details.map((detail) => ({
-            // Copy targets allocate against the gross; the entered amount is exposed separately.
-            amount: Number(detail.grossAmount),
-            enteredAmount: Number(detail.amount),
-            atc: detail.atc,
-            atcAmount: Number(detail.atcAmount),
-            atcRate: Number(detail.atcPercent),
-            expenseAccountCode: detail.expenseAccountCodeSnapshot,
-            expenseAccountId: detail.expenseAccountId.toString(),
-            expenseType: detail.expenseTypeSnapshot,
-            id: detail.id.toString(),
-            lineNumber: detail.lineNumber,
-            netOfVatAmount: Number(detail.netAmount),
-            particulars: detail.particulars,
-            partyCode: detail.partyCodeSnapshot,
-            partyName: detail.partyNameSnapshot,
-            referenceNo: detail.referenceNo,
-            responsibilityCenter: detail.responsibilityCenterSnapshot,
-            responsibilityCenterId: detail.responsibilityCenterId?.toString() ?? null,
-            totalAmountDue: Number(detail.totalAmountDue),
-            vat: detail.vat,
-            vatAmount: Number(detail.vatAmount),
-            vatPercent: Number(detail.vatPercent),
-          })),
-          source: AccountsPayableVoucherCopySourceLabel,
-          sourceNo: record.transactionNo,
-          totalPayable,
-          transactionNo: record.transactionNo,
-        };
-      })
-      .filter((record) => record.availableGrossAmount > 0 && record.availableAmount > 0);
+      return {
+        amount,
+        availableAmount,
+        availableGrossAmount,
+        branchUnitId: record.branchUnitId,
+        consumedAmount,
+        consumedGrossAmount,
+        creditAccountCode: record.creditAccount.accountCode,
+        creditAccountId: record.creditAccountId.toString(),
+        creditAccountTitle: record.creditAccount.accountTitle,
+        currency: record.currencyCode,
+        documentDate: toDateValue(record.documentDate),
+        exchangeRate: Number(record.exchangeRate),
+        id: record.apvId.toString(),
+        partyCode: record.partyCodeSnapshot,
+        partyId: record.partyId?.toString() ?? null,
+        partyName: record.partyNameSnapshot,
+        projectCode: record.projectCode,
+        projectName: record.projectName,
+        referenceNo: record.referenceNo,
+        remarks: record.remarks,
+        details: record.details.map((detail) => ({
+          // Copy targets allocate against the gross; the entered amount is exposed separately.
+          amount: Number(detail.grossAmount),
+          enteredAmount: Number(detail.amount),
+          atc: detail.atc,
+          atcAmount: Number(detail.atcAmount),
+          atcRate: Number(detail.atcPercent),
+          expenseAccountCode: detail.expenseAccountCodeSnapshot,
+          expenseAccountId: detail.expenseAccountId.toString(),
+          expenseType: detail.expenseTypeSnapshot,
+          id: detail.id.toString(),
+          lineNumber: detail.lineNumber,
+          netOfVatAmount: Number(detail.netAmount),
+          particulars: detail.particulars,
+          partyCode: detail.partyCodeSnapshot,
+          partyName: detail.partyNameSnapshot,
+          referenceNo: detail.referenceNo,
+          responsibilityCenter: detail.responsibilityCenterSnapshot,
+          responsibilityCenterId: detail.responsibilityCenterId?.toString() ?? null,
+          totalAmountDue: Number(detail.totalAmountDue),
+          vat: detail.vat,
+          vatAmount: Number(detail.vatAmount),
+          vatPercent: Number(detail.vatPercent),
+        })),
+        source: AccountsPayableVoucherCopySourceLabel,
+        sourceNo: record.transactionNo,
+        totalPayable,
+        transactionNo: record.transactionNo,
+      };
+    });
 
     return {
       records: candidates,

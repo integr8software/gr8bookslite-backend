@@ -54,8 +54,9 @@ export class WorkspaceBillingSubscriptionsService {
               memberships: {
                 some: {
                   userId: user.id,
+                  role: MembershipRole.ADMIN,
                   status: {
-                    not: MembershipStatus.REMOVED,
+                    notIn: [MembershipStatus.REMOVED, MembershipStatus.INVITED],
                   },
                 },
               },
@@ -70,7 +71,7 @@ export class WorkspaceBillingSubscriptionsService {
         ? companies.map((company) => company.id)
         : (
             await this.prisma.membership.findMany({
-              where: { userId: user.id, role: MembershipRole.ADMIN, status: { not: MembershipStatus.REMOVED } },
+              where: { userId: user.id, role: MembershipRole.ADMIN, status: { notIn: [MembershipStatus.REMOVED, MembershipStatus.INVITED] } },
               select: { companyId: true },
             })
           ).map((membership) => membership.companyId);
@@ -272,6 +273,13 @@ export class WorkspaceBillingSubscriptionsService {
       throw new NotFoundException('User is not a member of this company.');
     }
 
+    if (cancelAtPeriodEnd) {
+      const company = await this.prisma.company.findUnique({ where: { id: companyId }, select: { createdByUserId: true } });
+      if (company?.createdByUserId === userId) {
+        throw new BadRequestException("The company owner's seat is not a billable add-on.");
+      }
+    }
+
     if (cancelAtPeriodEnd && membership.role === MembershipRole.ADMIN) {
       const remainingAdmins = await this.prisma.membership.count({
         where: { companyId, role: MembershipRole.ADMIN, status: MembershipStatus.ACTIVE, cancelAtPeriodEnd: false, userId: { not: userId } },
@@ -428,7 +436,12 @@ export class WorkspaceBillingSubscriptionsService {
       },
     });
 
-    if (!membership || membership.status === MembershipStatus.REMOVED || membership.role !== MembershipRole.ADMIN) {
+    if (
+      !membership ||
+      membership.status === MembershipStatus.REMOVED ||
+      membership.status === MembershipStatus.INVITED ||
+      membership.role !== MembershipRole.ADMIN
+    ) {
       throw new ForbiddenException('Only company admins can manage billing.');
     }
   }

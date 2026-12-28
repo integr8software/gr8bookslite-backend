@@ -12,16 +12,7 @@ export type ModuleCatalogEntry = {
   type?: string[];
   category?: ModuleCategory;
   system?: string;
-  /**
-   * Permission rows owned by this module besides its primary permission (same code as
-   * the module). They are assigned independently and never open module navigation.
-   */
   extraPermissions?: ModuleCatalogPermission[];
-  /**
-   * The module only keys a transaction number sequence (for example one of several document types
-   * inside one transaction module). It gets no permission row and no navigation; access comes from
-   * the owning module.
-   */
   numberingOnly?: boolean;
 };
 
@@ -79,7 +70,6 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
     code: 'FUND',
     name: 'Funds',
     icon: 'cashOut',
-    // 'transaction' lists it in Approval Management: its rules approve Existing Fund openings.
     type: ['maintenance', 'transaction', 'registry'],
   },
   {
@@ -285,8 +275,6 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
     name: 'Cash Voucher',
     icon: 'cashOut',
     type: TransactionRegistry,
-    // One permission grants viewing and saving Cash Voucher settings (Default Cash Account).
-    extraPermissions: [{ code: 'CV_SETTINGS', name: 'Cash Voucher Settings' }],
   },
   {
     code: 'DV',
@@ -305,7 +293,6 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
     name: 'Cash Advance',
     icon: 'cashOut',
     type: TransactionRegistry,
-    // One permission grants viewing, editing, and saving Cash Advance settings.
     extraPermissions: [{ code: 'CA_SETTINGS', name: 'Cash Advance Settings' }],
   },
   {
@@ -620,7 +607,6 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
     icon: 'mail',
     type: Maintenance,
   },
-  // Payroll Modules
   { code: 'PRD', name: 'Payroll Dashboard', icon: 'dashboard', type: Dashboard, system: 'PAYROLL' },
   { code: 'ORG', name: 'Organization Setup', icon: 'building', type: Maintenance, system: 'PAYROLL' },
   { code: 'CI', name: 'Company Information', icon: 'fileText', type: Maintenance, system: 'PAYROLL' },
@@ -635,7 +621,6 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
   { code: 'STAT', name: 'Statutory References', icon: 'fileCheck', type: Maintenance, system: 'PAYROLL' },
   { code: 'BP', name: 'Bank Payments', icon: 'bank', type: Maintenance, system: 'PAYROLL' },
   { code: 'SIG', name: 'Signatories', icon: 'fileSignature', type: Maintenance, system: 'PAYROLL' },
-  // CRM Modules
   { code: 'CRMD', name: 'CRM Dashboard', icon: 'dashboard', type: Dashboard, system: 'CRM' },
   { code: 'LEAD', name: 'Leads', icon: 'userPlus', type: TransactionRegistry, system: 'CRM' },
   { code: 'CONT', name: 'Contacts & Accounts', icon: 'users', type: MaintenanceRegistry, system: 'CRM' },

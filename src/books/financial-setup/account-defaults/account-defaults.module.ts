@@ -4,9 +4,10 @@ import { PrismaModule } from '../../../prisma/prisma.module';
 import { AuthModule } from '../../../core/auth/auth.module';
 import { AccountDefaultsController } from './account-defaults.controller';
 import { AccountDefaultsService } from './account-defaults.service';
+import { ModuleSettingsModule } from '../../system-administration/module-settings/module-settings.module';
 
 @Module({
-  imports: [PrismaModule, AccessControlModule, AuthModule],
+  imports: [PrismaModule, AccessControlModule, AuthModule, ModuleSettingsModule],
   controllers: [AccountDefaultsController],
   providers: [AccountDefaultsService],
   exports: [AccountDefaultsService],

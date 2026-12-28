@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { Prisma } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -106,6 +106,62 @@ describe('DeliveryReceiptService', () => {
         },
       },
     });
+  });
+
+  it('saves with or without attachments and leaves file data out of the list only', async () => {
+    const file = (name: string) => ({ id: name, name, size: 3, type: 'application/pdf', dataUrl: 'data:application/pdf;base64,QUJD' });
+    const files = { attachments: [file('dr.pdf')], proofOfDelivery: [file('pod.pdf')] };
+    const existing = {
+      id: 31n,
+      branchUnitId: 4,
+      customerName: 'Acme Trading',
+      deliveryDate: new Date('2026-11-13'),
+      documentDate: new Date('2026-11-13'),
+      exchangeRate: new Prisma.Decimal(1),
+      formValues: files,
+      status: 'Draft',
+      temporaryId: 'DR-TMP-000001',
+      totalQuantity: new Prisma.Decimal(0),
+      transactionNo: 'DR-TMP-000001',
+    };
+    const save = jest.fn().mockImplementation(({ data }) => Promise.resolve({ ...existing, ...data }));
+    const tx = {
+      deliveryReceipt: { create: save, update: save },
+      deliveryReceiptSalesOrder: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    };
+    const prisma = {
+      persistence: {
+        deliveryReceipt: { findFirst: jest.fn().mockResolvedValue(existing), findMany: jest.fn().mockResolvedValue([existing]) },
+        $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
+      },
+    } as unknown as BooksPrismaService;
+    const core = {
+      assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+      findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 4 }),
+      createAuditLog: jest.fn().mockResolvedValue({}),
+      numberingReferences: jest.fn().mockReturnValue({}),
+    } as unknown as CoreLookupService;
+    const approvalManagement = { resolveDeliveryReceiptSubmissionStatus: jest.fn().mockResolvedValue('Draft') } as unknown as ApprovalManagementService;
+    const service = new DeliveryReceiptService(prisma, core, approvalManagement);
+    const dto = (formValues: Record<string, unknown>) => ({
+      branchUnitId: 4,
+      customerName: 'Acme Trading',
+      documentDate: '2026-11-13',
+      deliveryDate: '2026-11-13',
+      totalQuantity: 0,
+      formValues,
+    });
+
+    for (const formValues of [files, { attachments: [], proofOfDelivery: [] }]) {
+      expect((await service.create(user, dto(formValues))).receipt.formValues).toMatchObject(formValues);
+      expect((await service.update(user, '31', dto(formValues))).receipt.formValues).toMatchObject(formValues);
+      expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({ formValues: expect.objectContaining(formValues) }) }));
+    }
+
+    expect((await service.findOne(user, '31')).receipt.formValues).toMatchObject(files);
+    const list = await service.findAll(user);
+    expect(list.receipts[0].formValues).toMatchObject({ attachments: [{ name: 'dr.pdf', size: 3 }], proofOfDelivery: [{ name: 'pod.pdf', size: 3 }] });
+    expect(JSON.stringify(list)).not.toContain('dataUrl');
   });
 
   it('runs the delivery quantity checks (no stock check) before changing a receipt to Posted', async () => {
@@ -222,6 +278,43 @@ describe('DeliveryReceiptService', () => {
 
     expect(assertReceiptReadyForPosting).not.toHaveBeenCalled();
     expect(update.mock.calls[0][0].data).not.toHaveProperty('postedAt');
+  });
+
+  it('lets a role with view/create/update edit receipts but not cancel, uncancel, reverse or delete them', async () => {
+    const billing = { id: 9, companyId: 12, role: AppRole.USER, permissions: ['DR:view', 'DR:create', 'DR:update'] } as AuthUser;
+    const viewer = { ...billing, permissions: ['DR:view'] };
+    const serviceFor = (status: string) => {
+      const existing = {
+        id: 31n,
+        branchUnitId: 4,
+        customerName: 'Acme Trading',
+        deliveryDate: new Date('2026-11-13'),
+        documentDate: new Date('2026-11-13'),
+        exchangeRate: new Prisma.Decimal(1),
+        formValues: {},
+        status,
+        totalQuantity: new Prisma.Decimal(0),
+        transactionNo: 'DR-0001',
+      };
+      const tx = { deliveryReceipt: { update: jest.fn().mockImplementation(({ data }) => Promise.resolve({ ...existing, ...data })) } };
+      const prisma = {
+        persistence: {
+          deliveryReceipt: { findFirst: jest.fn().mockResolvedValue(existing) },
+          $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
+        },
+      } as unknown as BooksPrismaService;
+      const core = { assertCompanyAccess: jest.fn().mockResolvedValue(undefined) } as unknown as CoreLookupService;
+      return new DeliveryReceiptService(prisma, core, {} as ApprovalManagementService);
+    };
+    const dto = { branchUnitId: 4, customerName: 'Acme', documentDate: '2026-11-13', deliveryDate: '2026-11-13', totalQuantity: 0, formValues: {} };
+
+    await expect(serviceFor('Draft').updateStatus(billing, '31', { status: 'For Approval' })).resolves.toBeDefined();
+    await expect(serviceFor('Draft').updateStatus(billing, '31', { status: 'Cancelled' })).rejects.toThrow(ForbiddenException);
+    await expect(serviceFor('Cancelled').updateStatus(billing, '31', { status: 'Draft' })).rejects.toThrow(ForbiddenException);
+    await expect(serviceFor('Posted').reverse(billing, '31', { reason: 'Returned' })).rejects.toThrow(ForbiddenException);
+    await expect(serviceFor('Draft').remove(billing, '31')).rejects.toThrow(ForbiddenException);
+    await expect(serviceFor('Draft').create(viewer, dto)).rejects.toThrow(ForbiddenException);
+    await expect(serviceFor('Draft').update(viewer, '31', dto)).rejects.toThrow(ForbiddenException);
   });
 
   describe('reverse', () => {

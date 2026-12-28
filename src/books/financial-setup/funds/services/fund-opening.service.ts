@@ -367,6 +367,7 @@ export class FundOpeningService {
       opening.id,
     );
     this.assertBalanced(opening.authorizedAmount, opening.cashAmount, lines);
+    await this.fundLifecycle.assertWithinAuthorizedLimit(tx, fund, money(opening.authorizedAmount));
     const { path } = await resolveSubmissionApproval(tx, fund.companyId, FundModuleCode, opening.authorizedAmount);
     const now = new Date();
     const needsApproval = path.length > 0;

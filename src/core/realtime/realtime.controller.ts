@@ -2,6 +2,7 @@ import { Controller, HttpCode, Post, UseGuards } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { getVerifiedCompanyContext } from '../../common/access/verified-company-context';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
@@ -37,6 +38,7 @@ export class RealtimeController {
       systemRole: user.systemRole,
       membershipRole: user.membershipRole,
       companyRoleId: user.companyRoleId,
+      sid: getVerifiedCompanyContext(user)?.sessionId,
     };
     const ticket = await this.jwtService.signAsync(payload, {
       secret: deriveRealtimeTicketSecret(getJwtSecret(this.configService)),

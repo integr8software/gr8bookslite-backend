@@ -267,31 +267,10 @@ export class NewAccountSuggestionDto {
 export class AccountingSetupRecommendationsResponseDto {
   @ApiProperty({ enum: ['AI', 'GROUPS'] })
   source!: 'AI' | 'GROUPS';
+  @ApiPropertyOptional({ description: 'AI is set up but did not answer after every try; the suggestions come from the fallback.' }) aiFailed?: boolean;
   @ApiProperty({ type: [AccountDefaultMappingDto] })
   mappings!: AccountDefaultMappingDto[];
   records!: SetupRecordsDto;
-  @ApiPropertyOptional({ type: () => [SetupMemoAccountSuggestionDto] })
-  memoAccounts?: SetupMemoAccountSuggestionDto[];
-}
-
-export class SetupMemoNewAccountDto {
-  @ApiProperty() parentId!: string;
-  @ApiProperty() parentCode!: string;
-  @ApiProperty() parentTitle!: string;
-  @ApiProperty() accountCode!: string;
-  @ApiProperty() accountTitle!: string;
-  @ApiProperty() accountType!: string;
-  @ApiProperty() accountLevel!: string;
-  @ApiProperty() accountNature!: string;
-  @ApiProperty() isPostingAccount!: boolean;
-}
-
-/** AI's account for a default Credit or Debit Type, matched by memo kind and name. */
-export class SetupMemoAccountSuggestionDto {
-  @ApiProperty({ enum: MemoKind }) memoKind!: MemoKind;
-  @ApiProperty() name!: string;
-  @ApiPropertyOptional() accountId?: string;
-  @ApiPropertyOptional({ type: () => SetupMemoNewAccountDto }) newAccount?: SetupMemoNewAccountDto;
 }
 
 export class CompleteAccountingSetupDto {
@@ -624,6 +603,7 @@ export class ItemCategorySuggestionDto {
 export class SuggestItemCategoriesResponseDto {
   @ApiProperty({ enum: ['AI', 'TITLES', 'LIST'] })
   source!: 'AI' | 'TITLES' | 'LIST';
+  @ApiPropertyOptional({ description: 'AI is set up but did not answer after every try; the suggestions come from the fallback.' }) aiFailed?: boolean;
   @ApiProperty({ type: [ItemCategorySuggestionDto] })
   categories!: ItemCategorySuggestionDto[];
 }

@@ -9,6 +9,7 @@ import {
   SubscriptionStatus,
   TaxpayerType,
 } from '#gr8neo/prisma/core';
+import { rememberVerifiedCompanyContext } from '../../common/access/verified-company-context';
 import { AppRole } from '../../common/enums/app-role.enum';
 import { OnboardingService } from './onboarding.service';
 import { BooksCompanyProvisioningService } from '../../books/company-provisioning/books-company-provisioning.service';
@@ -55,6 +56,15 @@ describe('OnboardingService plan-derived module entitlements', () => {
     expect(updateArgs.where).toEqual({ id: 57 });
     expect(updateArgs.data.status).toBe(CompanyStatus.ACTIVE);
     expect(tx.companyUnit.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('keeps the login session id in the completed onboarding token', async () => {
+    const { service, jwtService } = createService();
+    rememberVerifiedCompanyContext(user, { user: { id: 7, systemRole: 'STANDARD' }, membership: null, sessionId: 'current-session' });
+
+    await service.complete(user);
+
+    expect(jwtService.sign).toHaveBeenCalledWith(expect.objectContaining({ sub: 7, companyId: 57, sid: 'current-session' }));
   });
 
   it('fails clearly when the selected plan has no enabled modules configured', async () => {
@@ -148,15 +158,15 @@ function createService({
     addBillingInterval: jest.fn().mockImplementation((start, { intervalCount }) => new Date(start.getTime() + intervalCount * 86400000)),
   };
 
+  const jwtService = { sign: jest.fn().mockReturnValue('signed-token') };
+
   const service = new OnboardingService(
     prisma as never,
     billingService as never,
     {
       moveLogo: jest.fn(),
     } as never,
-    {
-      sign: jest.fn().mockReturnValue('signed-token'),
-    } as never,
+    jwtService as never,
     {
       sendOnboardingCongratulations: jest.fn().mockResolvedValue(undefined),
     } as never,
@@ -169,7 +179,7 @@ function createService({
     new BooksCompanyProvisioningService(),
   );
 
-  return { service, tx, prisma };
+  return { service, tx, prisma, jwtService };
 }
 
 function buildDraft({

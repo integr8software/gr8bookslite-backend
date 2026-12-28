@@ -28,6 +28,8 @@ type RequestForPaymentServiceInternals = {
     dateNeeded: Date;
     amount: Prisma.Decimal;
     status: RequestForPaymentStatus;
+    currencyCode?: string;
+    paymentSchedules?: Prisma.JsonValue;
     details: Array<{
       lineNumber?: number;
       amount: Prisma.Decimal;
@@ -132,6 +134,11 @@ describe('RequestForPaymentService', () => {
       ],
     };
     expect(() => service.assertReady(complete)).not.toThrow();
+    const row = { id: 'row-1', installmentNo: 1, dueDate: '2026-10-14', percentage: 100, amount: 5000, remarks: '' };
+    expect(() => service.assertReady({ ...complete, currencyCode: 'PHP', paymentSchedules: [row] })).not.toThrow();
+    expect(() => service.assertReady({ ...complete, currencyCode: 'PHP', paymentSchedules: [{ ...row, amount: 4000 }] })).toThrow(
+      'must equal the net payable amount',
+    );
     expect(() => service.assertReady({ ...complete, details: [{ ...complete.details[0], disbursementTypeId: null }] })).toThrow(
       'Select a Disbursement Type on line 1',
     );
@@ -469,6 +476,13 @@ describe('RequestForPaymentService', () => {
     for (const status of [RequestForPaymentStatus.CLOSED, RequestForPaymentStatus.CANCELLED, RequestForPaymentStatus.DISAPPROVED]) {
       await expect(real.create({}, { status, details: [] })).rejects.toThrow(`Cannot save a Request for Payment as ${status}.`);
     }
+  });
+
+  it('keeps the temporary number until the request is approved', () => {
+    const internals = service as unknown as { keepsTemporaryNumber: (status: RequestForPaymentStatus) => boolean };
+    expect(internals.keepsTemporaryNumber(RequestForPaymentStatus.DRAFT)).toBe(true);
+    expect(internals.keepsTemporaryNumber(RequestForPaymentStatus.FOR_APPROVAL)).toBe(true);
+    expect(internals.keepsTemporaryNumber(RequestForPaymentStatus.APPROVED)).toBe(false);
   });
 
   it('leaves disapproval to the approval decision', async () => {

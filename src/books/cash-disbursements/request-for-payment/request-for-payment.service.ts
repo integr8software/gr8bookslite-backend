@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
-import { AccountsPayableVoucherStatus, Prisma, PurchaseOrderStatus, RequestForPaymentStatus } from '#gr8neo/prisma/books';
+import { AccountsPayableVoucherStatus, PaymentTypeClassification, Prisma, PurchaseOrderStatus, RequestForPaymentStatus } from '#gr8neo/prisma/books';
 import { resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
@@ -26,6 +26,8 @@ import { RequestForPaymentDetailDto } from './dto/request-for-payment-detail.dto
 import { resolveTaxId } from '../../../common/utils/tax.util';
 import { calculateRequestForPaymentLineAmounts } from './utils/request-for-payment-amounts.util';
 import { isDateNeededBeforeDocumentDate, parseRequestForPaymentDateNeeded } from './utils/request-for-payment-date-needed.util';
+import { getNextRequestForPaymentSchedule, getRequestForPaymentScheduleError, readRequestForPaymentSchedules } from './utils/request-for-payment-schedule.util';
+import { RequestForPaymentScheduleDto } from './dto/request-for-payment-schedule.dto';
 import { UpdateRequestForPaymentDto } from './dto/update-request-for-payment.dto';
 import { UpdateRequestForPaymentStatusDto } from './dto/update-request-for-payment-status.dto';
 import { getAllowedVoucherTypes } from './utils/request-for-payment-voucher-rules.util';
@@ -234,14 +236,13 @@ export class RequestForPaymentService {
     const result = await this.prisma.$transaction(async (tx) => {
       const requestedStatus = assertSavableStatus(dto.status ?? RequestForPaymentStatus.DRAFT);
       const status = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus, this.calculateAmount(dto.details));
-      const temporaryTransactionNo =
-        status === RequestForPaymentStatus.DRAFT
-          ? await generateTemporaryTransactionNumberForCompanyBranch(
-              tx,
-              { branchUnitId, companyId, moduleCode: RequestForPaymentModuleCode },
-              this.core.numberingReferences(),
-            )
-          : null;
+      const temporaryTransactionNo = this.keepsTemporaryNumber(status)
+        ? await generateTemporaryTransactionNumberForCompanyBranch(
+            tx,
+            { branchUnitId, companyId, moduleCode: RequestForPaymentModuleCode },
+            this.core.numberingReferences(),
+          )
+        : null;
       const isIssued = (value: string) => this.isTransactionNoIssued(tx, companyId, value);
       const transactionNo = temporaryTransactionNo
         ? await resolveUnissuedTransactionNumber(
@@ -286,7 +287,7 @@ export class RequestForPaymentService {
       });
       const resolvedAmount = await this.replaceDetails(tx, companyId, branchUnitId, created.id, dto.details ?? []);
       if (resolvedAmount !== amount) await tx.requestForPayment.update({ where: { id: created.id }, data: { amount: resolvedAmount } });
-      const reloaded = await tx.requestForPayment.findUniqueOrThrow({ where: { id: created.id }, include: RequestForPaymentInclude });
+      const reloaded = await this.reloadSaved(tx, created.id);
       if (this.isSubmittedStatus(status)) {
         this.assertReady(reloaded);
       }
@@ -317,7 +318,7 @@ export class RequestForPaymentService {
     const amount = dto.details === undefined ? Number(existing.amount) : this.calculateAmount(dto.details);
     const status = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus, amount);
     const result = await this.prisma.$transaction(async (tx) => {
-      // An unissued draft keeps its MANUAL entry (or temporary ID) and is issued on submit.
+      // An unissued request keeps its MANUAL entry (or temporary ID) until it is approved.
       const requestedTransactionNo = dto.transactionNo ?? existing.transactionNo;
       const numberingContext = {
         branchUnitId: branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
@@ -327,7 +328,7 @@ export class RequestForPaymentService {
       };
       const finalizedTransactionNo = !existing.temporaryTransactionNo
         ? undefined
-        : status === RequestForPaymentStatus.DRAFT
+        : this.keepsTemporaryNumber(status)
           ? await resolveUnissuedTransactionNumber(
               tx,
               { ...numberingContext, requestedTransactionNumber: requestedTransactionNo, temporaryTransactionNumber: existing.temporaryTransactionNo },
@@ -351,14 +352,14 @@ export class RequestForPaymentService {
           ...this.updateData(dto, branchUnitId, amount, status, user.id),
           ...(await this.resolveHeaderSnapshots(tx, companyId, dto)),
           ...(finalizedTransactionNo ? { transactionNo: finalizedTransactionNo } : {}),
-          temporaryTransactionNo: status === RequestForPaymentStatus.DRAFT ? existing.temporaryTransactionNo : null,
+          temporaryTransactionNo: this.keepsTemporaryNumber(status) ? existing.temporaryTransactionNo : null,
         },
       });
       if (dto.details !== undefined) {
         const resolvedAmount = await this.replaceDetails(tx, companyId, branchUnitId, existing.id, dto.details);
         if (resolvedAmount !== amount) await tx.requestForPayment.update({ where: { id: existing.id }, data: { amount: resolvedAmount } });
       }
-      const reloaded = await tx.requestForPayment.findUniqueOrThrow({ where: { id: existing.id }, include: RequestForPaymentInclude });
+      const reloaded = await this.reloadSaved(tx, existing.id);
       if (this.isSubmittedStatus(status)) {
         this.assertReady(reloaded);
       }
@@ -402,7 +403,7 @@ export class RequestForPaymentService {
       }
       const now = new Date();
       const data: Prisma.RequestForPaymentUncheckedUpdateInput = { status: targetStatus, updatedByUserId: user.id };
-      if (targetStatus !== RequestForPaymentStatus.DRAFT && existing.temporaryTransactionNo) {
+      if (!this.keepsTemporaryNumber(targetStatus) && existing.temporaryTransactionNo) {
         data.transactionNo = await resolveTransactionNumberForCompanyBranch(
           tx,
           {
@@ -529,6 +530,16 @@ export class RequestForPaymentService {
     return data;
   }
 
+  private toScheduleJson(rows?: RequestForPaymentScheduleDto[] | null) {
+    return rows?.length ? (rows.map((row) => ({ ...row })) as Prisma.InputJsonValue) : Prisma.DbNull;
+  }
+
+  private async reloadSaved(tx: Prisma.TransactionClient, id: bigint): Promise<RequestForPaymentWithDetails> {
+    const record = await tx.requestForPayment.findUniqueOrThrow({ where: { id }, include: RequestForPaymentInclude });
+    if (!record.paymentSchedules || record.paymentType?.classification === PaymentTypeClassification.CHECK) return record;
+    return tx.requestForPayment.update({ where: { id }, data: { paymentSchedules: Prisma.DbNull }, include: RequestForPaymentInclude });
+  }
+
   private createData(
     companyId: number,
     branchUnitId: number,
@@ -553,6 +564,7 @@ export class RequestForPaymentService {
       // The name snapshot comes only from the Payment Type record (resolveHeaderSnapshots); there is
       // no free-text or built-in "Cash" payment method.
       paymentTypeNameSnapshot: null,
+      paymentSchedules: this.toScheduleJson(dto.paymentSchedules),
       bankId: dto.bankId ? parsePositiveBigIntId(dto.bankId, 'Bank ID') : null,
       bankAccountNoSnapshot: cleanOptional(dto.bankAccountNo),
       bankNameSnapshot: cleanOptional(dto.bankName),
@@ -592,6 +604,7 @@ export class RequestForPaymentService {
       data.paymentTypeId = dto.paymentTypeId ? parsePositiveBigIntId(dto.paymentTypeId, 'Payment Type ID') : null;
       if (!dto.paymentTypeId) data.paymentTypeNameSnapshot = null;
     }
+    if (dto.paymentSchedules !== undefined) data.paymentSchedules = this.toScheduleJson(dto.paymentSchedules);
     if (dto.bankId !== undefined) data.bankId = dto.bankId ? parsePositiveBigIntId(dto.bankId, 'Bank ID') : null;
     if (dto.bankAccountNo !== undefined) data.bankAccountNoSnapshot = cleanOptional(dto.bankAccountNo);
     if (dto.bankName !== undefined) data.bankNameSnapshot = cleanOptional(dto.bankName);
@@ -906,6 +919,16 @@ export class RequestForPaymentService {
     return calculateRequestForPaymentLineAmounts(detail.amount ?? 0, vatPercent, atcPercent, treatment);
   }
 
+  /** A request keeps its temporary number until it is approved, which issues the official one. */
+  private keepsTemporaryNumber(status: RequestForPaymentStatus) {
+    return (
+      status === RequestForPaymentStatus.DRAFT ||
+      status === RequestForPaymentStatus.FOR_APPROVAL ||
+      status === RequestForPaymentStatus.DISAPPROVED ||
+      status === RequestForPaymentStatus.CANCELLED
+    );
+  }
+
   private isSubmittedStatus(status: RequestForPaymentStatus) {
     return status === RequestForPaymentStatus.FOR_APPROVAL || status === RequestForPaymentStatus.APPROVED || status === RequestForPaymentStatus.CLOSED;
   }
@@ -927,6 +950,12 @@ export class RequestForPaymentService {
         throw new BadRequestException(`Select an EWT Code on line ${detail.lineNumber} before submitting this Request for Payment.`);
       }
     }
+    const scheduleError = getRequestForPaymentScheduleError(readRequestForPaymentSchedules(record.paymentSchedules), {
+      documentDate: record.documentDate.toISOString().slice(0, 10),
+      netPayable: Number(record.amount),
+      currencyCode: record.currencyCode,
+    });
+    if (scheduleError) throw new BadRequestException(scheduleError);
   }
 
   private buildWhere(companyId: number, branchUnitId: number | null, query: GetRequestForPaymentListQueryDto): Prisma.RequestForPaymentWhereInput {
@@ -969,6 +998,7 @@ export class RequestForPaymentService {
 
   private toResponse(record: RequestForPaymentWithDetails, consumption: Map<string, RequestForPaymentLineConsumption>) {
     const balance = summarizeRequestForPaymentBalance(record.details, consumption);
+    const paymentSchedules = readRequestForPaymentSchedules(record.paymentSchedules);
     return {
       id: record.id.toString(),
       companyId: record.companyId,
@@ -989,6 +1019,11 @@ export class RequestForPaymentService {
       reservedAmount: balance.reservedAmount,
       paidAmount: balance.paidAmount,
       balanceAmount: balance.balanceAmount,
+      paymentSchedules,
+      nextPaymentSchedule: getNextRequestForPaymentSchedule(
+        paymentSchedules,
+        record.details.flatMap((detail) => consumption.get(detail.id.toString()) ?? []),
+      ),
       bankId: record.bankId?.toString() ?? null,
       bankAccountNo: record.bankAccountNoSnapshot,
       bankName: record.bankNameSnapshot,

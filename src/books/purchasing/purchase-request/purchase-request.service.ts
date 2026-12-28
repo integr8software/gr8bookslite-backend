@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { isPrismaForeignKeyError } from '../../../common/utils/prisma-error.util';
 import {
   ChartAccountStatus,
   Party,
@@ -478,7 +479,7 @@ export class PurchaseRequestService {
       });
     } catch (error) {
       if (error instanceof BadRequestException) throw error;
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+      if (isPrismaForeignKeyError(error)) {
         throw new ConflictException('This purchase request is already linked to another transaction and cannot be deleted.');
       }
       throw error;

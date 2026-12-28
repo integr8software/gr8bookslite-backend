@@ -22,16 +22,75 @@ describe('BillingService', () => {
     const cacheManager = {
       wrap: jest.fn(async (_key: string, factory: () => Promise<unknown>) => factory()),
     };
+    const authMailService = { sendAddOnPurchased: jest.fn().mockResolvedValue(undefined) };
     const service = new BillingService(
       { persistence: prisma as never } as never,
       paymongo as never,
       applier as never,
-      { get: jest.fn() } as never,
+      { get: jest.fn((key: string) => (key === 'FRONTEND_URL' ? 'https://app.example.com' : undefined)) } as never,
       cacheManager as never,
+      authMailService as never,
     );
 
-    return { cacheManager, prisma, service };
+    return { authMailService, cacheManager, prisma, service };
   }
+
+  describe('add-on purchased email', () => {
+    const owner = { id: 2, name: 'Olive', email: 'olive@example.com' };
+    const admin = { id: 7, name: 'Ana', email: 'ana@example.com' };
+
+    function arrange(actor: typeof owner) {
+      const findAttempts = jest.fn().mockResolvedValue([
+        {
+          amountInCents: 9276,
+          currency: 'PHP',
+          subscriptionInvoice: { id: 1, invoiceNumber: 'GBN-INV-1', description: 'Additional user (prorated Dec 22 – Jan 5)' },
+          company: { id: 1, name: 'League Of Jisun', createdByUser: owner },
+        },
+      ]);
+
+      return {
+        ...createService({ user: { findUnique: jest.fn().mockResolvedValue(actor) }, billingPaymentAttempt: { findMany: findAttempts } }),
+        findAttempts,
+      };
+    }
+
+    it('emails the company owner and the paying admin', async () => {
+      const ctx = arrange(admin);
+
+      await ctx.service.notifyAddOnPurchased(7, [1]);
+
+      expect(ctx.findAttempts).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: [1] } } }));
+      expect(ctx.authMailService.sendAddOnPurchased.mock.calls.map(([email]) => email)).toEqual(['olive@example.com', 'ana@example.com']);
+      expect(ctx.authMailService.sendAddOnPurchased).toHaveBeenCalledWith('olive@example.com', {
+        recipientName: 'Olive',
+        companyName: 'League Of Jisun',
+        description: 'Additional user (prorated Dec 22 – Jan 5)',
+        addedByName: 'Ana',
+        amountInCents: 9276,
+        currency: 'PHP',
+        invoiceNo: 'GBN-INV-1',
+        billingUrl: 'https://app.example.com/workspace/billing-and-subscription/1',
+      });
+    });
+
+    it('emails the owner once when the owner paid', async () => {
+      const ctx = arrange(owner);
+
+      await ctx.service.notifyAddOnPurchased(2, [1]);
+
+      expect(ctx.authMailService.sendAddOnPurchased).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends nothing for free add-ons and never throws', async () => {
+      const ctx = arrange(admin);
+      ctx.authMailService.sendAddOnPurchased.mockRejectedValue(new Error('queue down'));
+
+      await ctx.service.notifyAddOnPurchased(7, []);
+      expect(ctx.findAttempts).not.toHaveBeenCalled();
+      await expect(ctx.service.notifyAddOnPurchased(7, [1])).resolves.toBeUndefined();
+    });
+  });
 
   it('normalizes a plan scope before querying and caches by normalized scope', async () => {
     const { cacheManager, prisma, service } = createService();
@@ -122,6 +181,7 @@ describe('BillingService', () => {
     const activeUsageAddOns = [usageAddOn('USER', 31000), usageAddOn('BRANCH', 62000)];
     const addOnPrisma = (sub: unknown, memberCount: number) => ({
       companySubscription: { findFirst: jest.fn().mockResolvedValue(sub) },
+      company: { findUnique: jest.fn().mockResolvedValue({ id: 20, createdByUserId: 1 }) },
       membership: { count: jest.fn().mockResolvedValue(memberCount) },
       companyUnit: { count: jest.fn().mockResolvedValue(0) },
       addOn: { findMany: jest.fn().mockResolvedValue(activeUsageAddOns) },
@@ -336,7 +396,9 @@ describe('BillingService', () => {
 
       await expect(calculate({ companyId: 20, subscriptionId: 9, planId: 1, billingCycle: BillingCycle.MONTHLY })).resolves.toBe(31000);
 
-      expect(prisma.membership.count).toHaveBeenCalledWith({ where: { companyId: 20, status: { not: 'REMOVED' }, cancelAtPeriodEnd: false } });
+      expect(prisma.membership.count).toHaveBeenCalledWith({
+        where: { companyId: 20, status: { not: 'REMOVED' }, userId: { not: 1 }, cancelAtPeriodEnd: false },
+      });
       expect(prisma.companyUnit.count).toHaveBeenCalledWith({ where: expect.objectContaining({ companyId: 20, isActive: true, cancelAtPeriodEnd: false }) });
       expect(prisma.companySubscriptionAddOn.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ where: { companySubscriptionId: 9, status: 'ACTIVE', cancelAtPeriodEnd: false } }),
@@ -344,7 +406,29 @@ describe('BillingService', () => {
 
       prisma.membership.count.mockClear();
       await service.resolveAddOnQuote(20, BillingPaymentPurpose.ADDITIONAL_USER, now);
-      expect(prisma.membership.count).toHaveBeenCalledWith({ where: { companyId: 20, status: { not: 'REMOVED' } } });
+      expect(prisma.membership.count).toHaveBeenCalledWith({ where: { companyId: 20, status: { not: 'REMOVED' }, userId: { not: 1 } } });
+    });
+
+    it('never bills the company owner as a user', async () => {
+      // Owner 1 plus three members; the plan includes 3 users, so nothing extra is due.
+      const memberUserIds = [1, 2, 3, 4];
+      const prisma = {
+        ...addOnPrisma(subscription(), 0),
+        company: { findUnique: jest.fn().mockResolvedValue({ createdByUserId: 1 }) },
+        membership: {
+          count: jest.fn(async ({ where }: { where: { userId?: { not: number } } }) => memberUserIds.filter((id) => id !== where.userId?.not).length),
+        },
+        subscriptionPlan: {
+          findUnique: jest.fn().mockResolvedValue({ usageRules: [{ metric: 'USER', freeCount: 3, unitPriceInCents: 31000 }], discountTiers: [] }),
+        },
+        companySubscriptionAddOn: { findMany: jest.fn().mockResolvedValue([]) },
+      };
+      const { service } = createService(prisma);
+      const calculate = (service as unknown as { calculateRenewalAddOnsInCents: (input: unknown) => Promise<number> }).calculateRenewalAddOnsInCents.bind(
+        service,
+      );
+
+      await expect(calculate({ companyId: 20, subscriptionId: 9, planId: 1, billingCycle: BillingCycle.MONTHLY })).resolves.toBe(0);
     });
 
     it('pays the open renewal add-on invoice through checkout without creating a new invoice', async () => {
@@ -455,6 +539,48 @@ describe('BillingService', () => {
           expect.objectContaining({ data: expect.objectContaining({ status: BillingPaymentAttemptStatus.FAILED }) }),
         );
       });
+    });
+
+    it('records a free add-on as a paid zero-amount invoice on the latest subscription', async () => {
+      const tx = {
+        companySubscription: {
+          findFirst: jest
+            .fn()
+            .mockResolvedValue({ id: 9, subscriptionPlanId: 3, billingCycle: BillingCycle.MONTHLY, plan: { code: 'P', name: 'Plan', currency: 'PHP' } }),
+        },
+        subscriptionInvoice: { create: jest.fn().mockResolvedValue({ id: 55 }), update: jest.fn().mockResolvedValue({}) },
+      };
+      const { service } = createService();
+
+      await service.recordFreeAddOn(tx as never, { companyId: 20, ownerUserId: 7, purpose: BillingPaymentPurpose.ADDITIONAL_USER, itemName: 'Ana' });
+
+      expect(tx.subscriptionInvoice.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          companyId: 20,
+          companySubscriptionId: 9,
+          ownerUserId: 7,
+          purpose: BillingPaymentPurpose.ADDITIONAL_USER,
+          status: 'PAID',
+          description: 'Additional user: Ana (no charge)',
+          totalAmountInCents: 0,
+          amountPaidInCents: 0,
+          paidAt: expect.any(Date),
+        }),
+      });
+      expect(tx.subscriptionInvoice.update).toHaveBeenCalledWith({ where: { id: 55 }, data: { invoiceNumber: 'GBN-INV-55' } });
+    });
+
+    it('skips the free add-on record when the company never had a subscription', async () => {
+      const tx = { companySubscription: { findFirst: jest.fn().mockResolvedValue(null) }, subscriptionInvoice: { create: jest.fn() } };
+
+      await createService().service.recordFreeAddOn(tx as never, {
+        companyId: 20,
+        ownerUserId: 7,
+        purpose: BillingPaymentPurpose.ADDITIONAL_BRANCH,
+        itemName: 'Cebu',
+      });
+
+      expect(tx.subscriptionInvoice.create).not.toHaveBeenCalled();
     });
 
     it('refuses to claim an attempt that was already consumed', async () => {

@@ -35,12 +35,13 @@ export class CompanyAccessResolver {
       throw new UnauthorizedException('Invalid or malformed access token payload.');
     }
 
-    const user = await this.getActiveUser(payload.sub);
+    const user = await this.getActiveUser(payload.sub, payload.sid);
 
     if (user.systemRole === SystemRole.SUPER_ADMIN || payload.companyId == null) {
       return {
         user,
         membership: null,
+        sessionId: payload.sid,
       };
     }
 
@@ -51,21 +52,31 @@ export class CompanyAccessResolver {
     return {
       user,
       membership,
+      sessionId: payload.sid,
     };
   }
 
-  private async getActiveUser(userId: number): Promise<ActiveUserRecord> {
+  private async getActiveUser(userId: number, sessionId: string | undefined): Promise<ActiveUserRecord> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: {
         id: true,
         systemRole: true,
         status: true,
+        activeSessionId: true,
       },
     });
 
     if (!user || user.status !== UserStatus.ACTIVE) {
       throw new UnauthorizedException('User account is not active.');
+    }
+
+    // A newer login (on any device) replaces the stored session id, which signs this token out.
+    if (user.activeSessionId != null && user.activeSessionId !== sessionId) {
+      throw new UnauthorizedException({
+        message: 'Your account was signed in on another device.',
+        code: 'SESSION_REPLACED',
+      });
     }
 
     return {

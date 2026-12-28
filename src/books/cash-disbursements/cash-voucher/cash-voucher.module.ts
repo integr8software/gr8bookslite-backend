@@ -19,8 +19,6 @@ import { CashVoucherService } from './cash-voucher.service';
 import { CashVoucherAccountingService } from './services/cash-voucher-accounting.service';
 import { CashVoucherCashReleaseService } from './services/cash-voucher-cash-release.service';
 import { AccountDefaultsModule } from '../../financial-setup/account-defaults/account-defaults.module';
-import { CashVoucherSettingsController } from './settings/cash-voucher-settings.controller';
-import { CashVoucherSettingsService } from './settings/cash-voucher-settings.service';
 
 @Module({
   imports: [
@@ -41,8 +39,8 @@ import { CashVoucherSettingsService } from './settings/cash-voucher-settings.ser
     TransactionNumberSequencesModule,
     AccountDefaultsModule,
   ],
-  controllers: [CashVoucherController, CashVoucherSettingsController],
-  providers: [CashVoucherService, CashVoucherAccountingService, CashVoucherCashReleaseService, CashVoucherSettingsService],
+  controllers: [CashVoucherController],
+  providers: [CashVoucherService, CashVoucherAccountingService, CashVoucherCashReleaseService],
   exports: [CashVoucherService, CashVoucherAccountingService, CashVoucherCashReleaseService],
 })
 export class CashVoucherModule {}

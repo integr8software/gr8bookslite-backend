@@ -7,12 +7,13 @@ import { FundsController } from './funds.controller';
 import { FundsService } from './funds.service';
 import { FundBalanceService } from './services/fund-balance.service';
 import { FundLifecycleSyncService } from './services/fund-lifecycle-sync.service';
+import { FundLimitService } from './services/fund-limit.service';
 import { FundOpeningService } from './services/fund-opening.service';
 
 @Module({
   imports: [PrismaModule, AccessControlModule, AuthModule, CompanyCurrencyModule],
   controllers: [FundsController],
-  providers: [FundsService, FundBalanceService, FundLifecycleSyncService, FundOpeningService],
-  exports: [FundsService, FundBalanceService, FundLifecycleSyncService, FundOpeningService],
+  providers: [FundsService, FundBalanceService, FundLifecycleSyncService, FundOpeningService, FundLimitService],
+  exports: [FundsService, FundBalanceService, FundLifecycleSyncService, FundOpeningService, FundLimitService],
 })
 export class FundsModule {}

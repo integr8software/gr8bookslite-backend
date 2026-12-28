@@ -342,6 +342,7 @@ export const AccountingDefaultRoles: Array<{ code: string; name: string; descrip
       CSI: 'VE',
       SJ: 'VE',
       SOA: 'VE',
+      DR: 'VCUE',
     },
   },
   {
@@ -650,6 +651,7 @@ export const AccountingDefaultRoles: Array<{ code: string; name: string; descrip
       CSI: 'VCUXNE',
       SJ: 'VCUXNE',
       SOA: 'VCUXNE',
+      DR: 'VCUXNE',
       PR: 'VCUXNE',
       CF: 'VCUXNE',
       PO: 'VCUXNE',

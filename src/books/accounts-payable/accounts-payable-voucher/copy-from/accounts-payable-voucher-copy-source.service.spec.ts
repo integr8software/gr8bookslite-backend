@@ -138,4 +138,51 @@ describe('AccountsPayableVoucherCopySourceService', () => {
     expect(result.records).toHaveLength(1);
     expect(result.records[0]).toEqual(expect.objectContaining({ availableAmount: 4850, availableGrossAmount: 4850 }));
   });
+
+  it('keeps a fully used APV listed with a zero balance', async () => {
+    const prisma = {
+      accountsPayableVoucher: {
+        count: jest.fn().mockResolvedValue(1),
+        findMany: jest.fn().mockResolvedValue([
+          {
+            amount: 4850,
+            apvId: 1n,
+            branchUnitId: 1,
+            creditAccount: { accountCode: '2010', accountTitle: 'Accounts Payable' },
+            creditAccountId: 10n,
+            currencyCode: 'PHP',
+            details: [],
+            documentDate: new Date('2026-09-08T00:00:00.000Z'),
+            exchangeRate: 1,
+            partyCodeSnapshot: 'PM-000001',
+            partyId: 1n,
+            partyNameSnapshot: 'Hello',
+            projectCode: null,
+            projectName: null,
+            referenceNo: null,
+            remarks: null,
+            transactionNo: 'APV-000001',
+          },
+        ]),
+      },
+      cashVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
+      disbursementVoucherDetail: {
+        findMany: jest.fn().mockResolvedValue([{ accountsPayableVoucherId: 1n, netPayableAmount: 5000 }]),
+      },
+      requestForPaymentDetail: { findMany: jest.fn().mockResolvedValue([]) },
+      pettyCashVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
+    } as never;
+    const service = new AccountsPayableVoucherCopySourceService({ persistence: prisma } as unknown as BooksPrismaService, dummyCore);
+    const user = {
+      companyId: 1,
+      id: 1,
+      role: AppRole.SUPER_ADMIN,
+      permissions: [],
+    } as unknown as AuthUser;
+
+    const result = await service.findCandidates(user, { target: 'cash-voucher' });
+
+    expect(result.records).toHaveLength(1);
+    expect(result.records[0]).toEqual(expect.objectContaining({ availableAmount: 0, availableGrossAmount: 0 }));
+  });
 });

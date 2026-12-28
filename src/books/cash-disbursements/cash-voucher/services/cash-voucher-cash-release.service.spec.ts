@@ -86,6 +86,16 @@ describe('CashVoucherCashReleaseService', () => {
     );
   });
 
+  it('allows a release in the same minute the Cash Voucher was posted', async () => {
+    const postedAt = new Date('2026-12-01T01:00:30.000Z');
+    await expect(
+      setup({ postedAt }).service.setRelease(user, '31', { status: 'RELEASED', releasedAt: '2026-12-01T09:00', releasedTo: 'Ana' }),
+    ).resolves.toBeDefined();
+    await expect(setup({ postedAt }).service.setRelease(user, '31', { status: 'RELEASED', releasedAt: '2026-12-01T08:59', releasedTo: 'Ana' })).rejects.toThrow(
+      'cannot be before the Cash Voucher was posted',
+    );
+  });
+
   it('requires a correction reason to change or undo a release, and checks the Cash Advance before undoing', async () => {
     const released = { releasedAt: new Date('2026-12-02T02:00:00.000Z'), releasedTo: 'Ana', releasedByUserId: 5 };
     await expect(setup(released).service.setRelease(user, '31', { status: 'UNRELEASED' })).rejects.toThrow('correction reason');

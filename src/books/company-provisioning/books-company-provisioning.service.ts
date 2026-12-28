@@ -27,6 +27,8 @@ type CompanyPartyProfile = Parameters<typeof syncCompanyParty>[1];
 export interface WorkspaceUserPartyAssignment {
   companyId: number;
   unitIds: number[];
+  /** Not accepted yet: the party stays pending until the person accepts. */
+  isInvitation?: boolean;
 }
 
 export interface WorkspaceUserPartySelection {
@@ -130,6 +132,7 @@ export class BooksCompanyProvisioningService {
 
       for (const assignment of input.assignments) {
         const { companyId } = assignment;
+        const isPending = Boolean(input.pendingVerification || assignment.isInvitation);
         const linked = await db.party.findFirst({ where: { companyId, userId: input.userId, deletedAt: null } });
         const selectedId = requested.get(companyId)?.partyId;
         const { defaultAccounts } = await findPartyAccountingAccountOptions(db, companyId);
@@ -180,7 +183,7 @@ export class BooksCompanyProvisioningService {
                 lastName,
                 email: input.email.trim().toLowerCase(),
                 contactNo: input.contactNumber?.trim() || null,
-                ...(!input.pendingVerification ? { status: PartyStatus.ACTIVE, pendingUserVerification: false } : {}),
+                ...(!isPending ? { status: PartyStatus.ACTIVE, pendingUserVerification: false } : {}),
               },
             });
           }
@@ -224,8 +227,8 @@ export class BooksCompanyProvisioningService {
             classification: PartyClassification.INDIVIDUAL,
             partyTypes: [PartyType.EMPLOYEE],
             employeePayableDisbursementTypeId,
-            status: input.pendingVerification ? PartyStatus.INACTIVE : PartyStatus.ACTIVE,
-            pendingUserVerification: input.pendingVerification ?? false,
+            status: isPending ? PartyStatus.INACTIVE : PartyStatus.ACTIVE,
+            pendingUserVerification: isPending,
             firstName,
             lastName,
             email: input.email.trim().toLowerCase(),
@@ -236,21 +239,22 @@ export class BooksCompanyProvisioningService {
     });
   }
 
-  async activateWorkspaceUserParties(userId: number): Promise<BooksProvisioningResult> {
+  async activateWorkspaceUserParties(userId: number, companyIds?: number[]): Promise<BooksProvisioningResult> {
     const db = this.getBooksClient();
     return this.runProvisioning(async () => {
       await db.party.updateMany({
-        where: { userId, pendingUserVerification: true, deletedAt: null },
+        where: { userId, ...(companyIds ? { companyId: { in: companyIds } } : {}), pendingUserVerification: true, deletedAt: null },
         data: { status: PartyStatus.ACTIVE, pendingUserVerification: false },
       });
     });
   }
 
-  async deletePendingWorkspaceUserParties(userId: number): Promise<BooksProvisioningResult> {
+  async deletePendingWorkspaceUserParties(userId: number, companyIds?: number[]): Promise<BooksProvisioningResult> {
     const db = this.getBooksClient();
     return this.runProvisioning(async () => {
-      await db.party.deleteMany({ where: { userId, pendingUserVerification: true } });
-      await db.party.updateMany({ where: { userId }, data: { userId: null } });
+      const companyScope = companyIds ? { companyId: { in: companyIds } } : {};
+      await db.party.deleteMany({ where: { userId, ...companyScope, pendingUserVerification: true } });
+      await db.party.updateMany({ where: { userId, ...companyScope }, data: { userId: null } });
     });
   }
 

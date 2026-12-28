@@ -1,0 +1,2 @@
+-- RenameIndex
+ALTER INDEX "bank_reconciliations_company_id_branch_unit_id_bank_account_id_" RENAME TO "bank_reconciliations_company_id_branch_unit_id_bank_account_idx";

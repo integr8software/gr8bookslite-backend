@@ -30,13 +30,15 @@ Helpers: `RealtimeRooms` in `src/core/realtime/realtime.constants.ts`.
 | `notifications.changed` | `user:{id}` | `{ source: 'approval' }` | invalidate notifications query |
 | `approvals.changed` | `company:{id}` | `{ moduleScope }` | invalidate pending-approvals query |
 | `announcements.changed` | `platform` or `company:{id}` | `{}` | invalidate active-announcements query |
-| `data.changed` | `company:{id}` | `{ resource: string }` | reserved for dashboards/modules (no emitters yet) |
+| `data.changed` | `company:{id}` | `{ resource, actorUserId }` or `{ scope }` | refetch the open page's queries (live module tables) |
 
 Current emitters:
 
 - Approval decisions emit `notifications.changed` and `approvals.changed`.
 - Announcement publish, update, unpublish and archive emit `announcements.changed`.
 - Announcement read and acknowledge emit `announcements.changed` to `user:{id}`, so the user's other tabs sync.
+- Every successful `POST`, `PUT`, `PATCH` or `DELETE` with a company context emits `data.changed` through the global `RealtimeDataChangedInterceptor` (`src/core/realtime/realtime-data-changed.interceptor.ts`). `resource` is the route pattern, such as `/api/v1/cash-vouchers/:id/status`. `/auth` and `/realtime` routes and failed requests emit nothing. The frontend `ModuleTableSyncStatus` (used by every `ModuleTable`) listens and refetches the page's active queries, debounced 500 ms.
+- Chart of Accounts also emits its own `data.changed` with `{ scope }`.
 - Submitting a document for approval emits `approvals.changed` through `RealtimeService.signalApprovalSubmitted(companyId, moduleScope, status)`.
 
 Rules for `signalApprovalSubmitted`:

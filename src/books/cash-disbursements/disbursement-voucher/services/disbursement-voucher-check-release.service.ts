@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { DisbursementVoucherStatus } from '#gr8neo/prisma/books';
+import { DisbursementVoucherStatus, Prisma } from '#gr8neo/prisma/books';
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
 import { writeModuleAuditEvent } from '../../../../common/utils/audit-trail.util';
@@ -74,8 +74,8 @@ export class DisbursementVoucherCheckReleaseService {
   }
 
   /** Changes one check's status. Callers check access and permission first. */
-  async applyStatus(user: AuthUser, companyId: number, dvId: bigint, dto: SetDisbursementVoucherCheckReleaseDto) {
-    const voucher = await this.findVoucher(companyId, dvId);
+  async applyStatus(user: AuthUser, companyId: number, dvId: bigint, dto: SetDisbursementVoucherCheckReleaseDto, transaction?: Prisma.TransactionClient) {
+    const voucher = await this.findVoucher(companyId, dvId, transaction);
     if (!CheckReleasableStatuses.includes(voucher.status)) {
       throw new BadRequestException('Checks can be released only on a Posted or Closed Disbursement Voucher.');
     }
@@ -137,7 +137,7 @@ export class DisbursementVoucherCheckReleaseService {
             ? { status, cancelledAt: new Date(), cancelledByUserId: user.id, remarks }
             : { status, releasedAt: null, releasedTo: null, releasedByUserId: null, remarks };
 
-    await this.prisma.$transaction(async (tx) => {
+    const update = async (tx: Prisma.TransactionClient) => {
       if (isRevert) await this.cashAdvanceSettlement.assertDisbursementVoucherCheckRevertible(tx, companyId, dvId);
       if (existing) {
         await tx.disbursementVoucherCheckRelease.update({
@@ -200,11 +200,14 @@ export class DisbursementVoucherCheckReleaseService {
       await this.fundLifecycle.syncForVoucher(tx, user, 'DV', dvId);
       // A Request for Payment closes once every check of its paying DV is released; undoing a release reopens it.
       await this.requestForPaymentCopySource.syncForVoucher(tx, 'DV', dvId);
-    });
+    };
+    if (transaction) await update(transaction);
+    else await this.prisma.$transaction(update);
   }
 
-  private async findVoucher(companyId: number, dvId: bigint) {
-    const voucher = await this.prisma.disbursementVoucher.findFirst({
+  private async findVoucher(companyId: number, dvId: bigint, transaction?: Prisma.TransactionClient) {
+    const client = transaction ?? this.prisma;
+    const voucher = await client.disbursementVoucher.findFirst({
       where: { id: dvId, companyId, deletedAt: null },
       include: { details: { orderBy: { lineNumber: 'asc' } }, checkReleases: true },
     });

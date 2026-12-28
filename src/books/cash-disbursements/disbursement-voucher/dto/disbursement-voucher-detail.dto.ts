@@ -186,4 +186,10 @@ export class DisbursementVoucherDetailDto extends PaymentVoucherLineSourceDto {
   @IsOptional()
   @MaxLength(50)
   checkStatus?: string | null;
+
+  @ApiPropertyOptional({ description: 'Payment Schedule row of the copied Request for Payment this line pays', type: String, nullable: true })
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  requestForPaymentScheduleId?: string | null;
 }

@@ -1,6 +1,7 @@
 export const ImportHistoryModules = {
   'bank-masterfile': { code: 'BM', name: 'Bank Masterfile' },
   'collection-type': { code: 'CTM', name: 'Collection Type' },
+  'credit-debit-type': { code: 'CDM', name: 'Credit and Debit Type' },
   'disbursement-type': { code: 'DTM', name: 'Disbursement Type' },
   'discount-maintenance': { code: 'DSM', name: 'Discount Maintenance' },
   'payment-type': { code: 'PT', name: 'Payment Type' },
@@ -8,6 +9,7 @@ export const ImportHistoryModules = {
   'terms-maintenance': { code: 'TM', name: 'Terms Maintenance' },
   'party-management': { code: 'PM', name: 'Party Management' },
   'project-maintenance': { code: 'PJM', name: 'Project Maintenance' },
+  'project-template': { code: 'PJM', name: 'Project Templates' },
   items: { code: 'I', name: 'Items' },
   'unit-of-measurement': { code: 'UOM', name: 'Unit of Measurement' },
   'delivery-vehicles': { code: 'DVE', name: 'Delivery Vehicles' },

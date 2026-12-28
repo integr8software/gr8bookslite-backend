@@ -5,6 +5,7 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import { AccountDefaultsService } from './account-defaults.service';
 import { AccountDefaultsResponseDto, AccountDefaultsSaveResponseDto, UpdateAccountDefaultsDto } from './dto/account-defaults.dto';
+import { CashAccountSelectionDto } from './dto/cash-account-selection.dto';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -28,6 +29,20 @@ export class AccountDefaultsController {
   @ApiOkResponse({ type: AccountDefaultsSaveResponseDto })
   updateAccountDefaults(@CurrentUser() user: AuthUser, @Body() dto: UpdateAccountDefaultsDto) {
     return this.accountDefaultsService.update(user, 'general', dto);
+  }
+
+  @Get('account-defaults/cash-account-selection')
+  @ApiOperation({ summary: 'Get how Cash Vouchers pick their cash account' })
+  @ApiOkResponse({ type: CashAccountSelectionDto })
+  getCashAccountSelection(@CurrentUser() user: AuthUser) {
+    return this.accountDefaultsService.getCashAccountSelection(user);
+  }
+
+  @Put('account-defaults/cash-account-selection')
+  @ApiOperation({ summary: 'Save how Cash Vouchers pick their cash account' })
+  @ApiOkResponse({ type: CashAccountSelectionDto })
+  saveCashAccountSelection(@CurrentUser() user: AuthUser, @Body() dto: CashAccountSelectionDto) {
+    return this.accountDefaultsService.saveCashAccountSelection(user, dto);
   }
 
   @Get('accounting-setup/default-accounts')

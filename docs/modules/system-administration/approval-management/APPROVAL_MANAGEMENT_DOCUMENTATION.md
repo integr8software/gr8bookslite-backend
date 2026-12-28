@@ -44,7 +44,7 @@ The backend is the authority for tenant context, valid transaction modules, vali
 | `PUT`   | `/workflows/:moduleCode`                  | Replaces the approval rules for one module scope with the posted workflow.  | 30/min     |
 | `PATCH` | `/workflows/:workflowId/inactivate`       | Sets every approval rule for the workflow module scope to `Inactive`.       | 30/min     |
 | `GET`   | `/transactions`                           | Returns pending approval transactions derived from journal-entry headers.   | 120/min    |
-| `GET`   | `/notifications`                          | Returns the current user's persisted approval outcome notifications.        | 120/min    |
+| `GET`   | `/notifications`                          | Returns the current user's persisted approval outcome notifications, plus their `WORKSPACE_USER` notifications from any company. | 120/min    |
 | `PATCH` | `/notifications/read-all`                | Marks all current-user approval outcome notifications as read.               | 30/min     |
 | `PATCH` | `/notifications/:notificationId/read`    | Marks one current-user approval outcome notification as read.                | 60/min     |
 | `POST`  | `/transactions/:transactionId/approve`    | Approves the pending transaction for the current user when they may act.    | 30/min     |
@@ -102,6 +102,8 @@ Important source-reference behavior:
 6. Each approval rule must use approvers from one approver setup.
 7. Existing `ApprovalRule` rows for the company/module scope are deleted.
 8. New `ApprovalRule` rows are created for the posted routing rules.
+
+Approval history is kept when rules are deleted, either by this request or by deleting their approver setup. `approval_transactions.rule_id` becomes `NULL`, and the record keeps its approvers and its stored `rule_name`, `module_name`, and `is_sequential`. In inbox history, `ruleId` is then `deleted:<rule name>`, so the Rule filter still groups these records. Transactions that are still pending restart from the first approver under the new rule.
 
 If no routing rules are supplied inside the service flow, the backend creates an `Otherwise` default route using all stages in sequence. The DTO currently requires at least one routing rule, so normal frontend saves always post at least one.
 
@@ -389,3 +391,22 @@ For backend changes, cover the relevant items:
 - Final approval updates approval progress, source transaction status, and journal header status together (where journal headers exist). Direct modules (`PCV`, `PCR`, `RF`, `RFR`, `ATS`, `CA`) update source rows without touching journal headers.
 - Disapproval updates approval progress, source transaction status, and journal header status together (where journal headers exist).
 - Completed transactions no longer appear in the pending list.
+
+## DV, CV and RFP approval (2026-12-21)
+
+- When an approval rule applies, a saved Disbursement Voucher, Cash Voucher or Request for Payment stays For Approval until someone approves it in Approval Management. The frontend does not record the saving user's own approval for these three, even when that user is the approver.
+- They keep their temporary number while For Approval. `syncApprovedSourceTransaction` issues the official number on the final approval and clears `temporaryTransactionNo`. A record that already has an official number keeps it when it is approved again.
+- Without an active approval rule they are posted (DV, CV) or approved (RFP) on save and get the official number at once.
+- Other modules still record the saving user's own approval after the save (`canSelfApprove`).
+
+## Approve now or later for the sole or last approver (2026-12-22)
+
+- Applies to Disbursement Voucher, Cash Voucher, Official Receipt, Collection Receipt, Acknowledgement Receipt and Journal Voucher. It changes the 2026-12-21 rule above for DV and CV.
+- When `GET submission-preview` returns `completesOnSave` (the saving user is the only remaining approver), the save confirmation has two buttons. **Save and Approve** saves the document and then records the user's approval through `POST transactions/:id/approve`, so it posts. **Save** (or **Submit for Approval**) leaves it For Approval for later approval in Approval Management.
+- An intermediate approver who is not the last one sees no choice. DV and CV still wait in Approval Management. JV still records that approval after the save.
+- No backend change: the frontend uses the existing preview and approve endpoints. Workflow-step saves (tracker clicks) keep a single Save.
+
+## Approver eligibility (2026-12-22)
+
+- The Approver Setup user list (`GET approver-setups/users`) returns only active company members who can open Approval Management: company admins, or members whose roles and overrides grant any action on the `AM` permission. This is the same rule that shows Approval Management in the sidebar.
+- Creating or updating an approver setup rejects a user without that access (`Approver user ids have no access to Approval Management: …`). An existing setup that already holds such a user is not changed, but it cannot be saved until that user is removed or given access.

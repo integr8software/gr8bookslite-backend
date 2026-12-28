@@ -8,4 +8,6 @@ export interface JwtPayload {
   systemRole: SystemRole;
   membershipRole: MembershipRole | null;
   companyRoleId: number | null;
+  /** Login session id; only the user's latest session id is accepted. Absent on tokens issued before single-session enforcement. */
+  sid?: string;
 }

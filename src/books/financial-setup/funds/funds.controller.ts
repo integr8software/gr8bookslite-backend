@@ -6,11 +6,11 @@ import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import {
   CreateFundsDto,
   FundCloseDto,
-  FundResponsibilityCenterReassignDto,
   FundTurnoverDto,
   GetFundHistoryQueryDto,
   GetFundsListQueryDto,
   GetFundsOptionsQueryDto,
+  UpdateFundLimitStatusDto,
   UpdateFundsDto,
   UpdateFundsStatusDto,
 } from './dto/funds.dto';
@@ -31,6 +31,7 @@ import {
   UpdateFundOpeningStatusDto,
 } from './dto/fund-opening.dto';
 import { FundsService } from './funds.service';
+import { FundLimitService } from './services/fund-limit.service';
 import { FundOpeningService } from './services/fund-opening.service';
 
 @UseGuards(JwtAuthGuard)
@@ -44,6 +45,7 @@ export class FundsController {
   constructor(
     private readonly fundService: FundsService,
     private readonly fundOpening: FundOpeningService,
+    private readonly fundLimit: FundLimitService,
   ) {}
 
   @Get()
@@ -110,6 +112,13 @@ export class FundsController {
     return this.fundOpening.updateStatus(user, id, dto);
   }
 
+  @Patch(':id/limit/status')
+  @ApiOperation({ summary: 'Recall the Authorized Fund Amount change awaiting approval (approval is done in Approval Management)' })
+  @ApiOkResponse({ schema: { type: 'object', properties: { message: { type: 'string' } }, required: ['message'] } })
+  updateLimitStatus(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateFundLimitStatusDto) {
+    return this.fundLimit.updateStatus(user, id, dto);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get fund details by ID' })
   @ApiOkResponse({ type: FundsContainerResponseDto })
@@ -158,12 +167,5 @@ export class FundsController {
   @ApiOkResponse({ type: SaveFundsResponseDto })
   close(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: FundCloseDto) {
     return this.fundService.close(user, id, dto);
-  }
-
-  @Patch(':id/responsibility-center')
-  @ApiOperation({ summary: 'Reassign the fund to another responsibility center (audited; history keeps its snapshots)' })
-  @ApiOkResponse({ type: SaveFundsResponseDto })
-  reassignResponsibilityCenter(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: FundResponsibilityCenterReassignDto) {
-    return this.fundService.reassignResponsibilityCenter(user, id, dto);
   }
 }

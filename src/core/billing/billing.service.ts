@@ -33,6 +33,8 @@ import type { Cache } from 'cache-manager';
 import { AppRole } from '../../common/enums/app-role.enum';
 import type { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { normalizeEmail } from '../../common/utils/email.util';
+import { resolveOwnerRecipients } from '../../common/utils/owner-recipients.util';
+import { AuthMailService } from '../auth/services/auth-mail.service';
 import { CorePrismaService } from '../../prisma/core-prisma.service';
 import { mapBillingPlan } from './mappers/BillingPlan.mapper';
 import { mapCompanySubscription } from './mappers/CompanySubscription.mapper';
@@ -77,6 +79,7 @@ export class BillingService {
     private readonly paymentApplicationService: BillingPaymentApplicationService,
     private readonly configService: ConfigService,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
+    private readonly authMailService: AuthMailService,
   ) {}
 
   async listPlans(scope?: string) {
@@ -616,10 +619,11 @@ export class BillingService {
         },
         select: {
           role: true,
+          status: true,
         },
       });
 
-      if (membership?.role !== MembershipRole.ADMIN) {
+      if (membership?.role !== MembershipRole.ADMIN || membership.status === MembershipStatus.INVITED) {
         throw new ForbiddenException('This payment attempt is not available to this account.');
       }
     }
@@ -1150,14 +1154,15 @@ export class BillingService {
   private describeAddOnCharge(purpose: BillingPaymentPurpose, from: Date, to: Date) {
     const format = (date: Date) => date.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', timeZone: 'Asia/Manila' });
 
-    const label =
-      purpose === BillingPaymentPurpose.ADDITIONAL_USER
-        ? 'Additional user'
-        : purpose === BillingPaymentPurpose.ADDITIONAL_SATELLITE
-          ? 'Additional satellite'
-          : 'Additional branch';
+    return `${this.describeAddOn(purpose)} (prorated ${format(from)} – ${format(to)})`;
+  }
 
-    return `${label} (prorated ${format(from)} – ${format(to)})`;
+  private describeAddOn(purpose: BillingPaymentPurpose) {
+    return purpose === BillingPaymentPurpose.ADDITIONAL_USER
+      ? 'Additional user'
+      : purpose === BillingPaymentPurpose.ADDITIONAL_SATELLITE
+        ? 'Additional satellite'
+        : 'Additional branch';
   }
 
   /**
@@ -1221,6 +1226,98 @@ export class BillingService {
 
     if (claimed !== 1) {
       throw new ConflictException('This payment has already been used.');
+    }
+  }
+
+  /**
+   * Records an add-on that cost nothing as a PAID zero-amount invoice, so purchase history lists free and paid add-ons.
+   * Run inside the transaction that creates the user/branch.
+   */
+  async recordFreeAddOn(tx: Prisma.TransactionClient, input: { companyId: number; ownerUserId: number; purpose: AddOnPurpose; itemName: string }) {
+    const subscription = await tx.companySubscription.findFirst({
+      where: { companyId: input.companyId },
+      orderBy: [{ startsAt: 'desc' }, { createdAt: 'desc' }],
+      select: { id: true, subscriptionPlanId: true, billingCycle: true, plan: { select: { code: true, name: true, currency: true } } },
+    });
+
+    // shortcut: invoices are listed through a subscription, so a company that never had one gets no record; give invoices a company relation if that case matters.
+    if (!subscription) {
+      return;
+    }
+
+    const now = new Date();
+    const invoice = await tx.subscriptionInvoice.create({
+      data: {
+        companyId: input.companyId,
+        ownerUserId: input.ownerUserId,
+        companySubscriptionId: subscription.id,
+        subscriptionPlanId: subscription.subscriptionPlanId,
+        status: SubscriptionInvoiceStatus.PAID,
+        purpose: input.purpose,
+        billingReason: input.purpose.toLowerCase(),
+        planCode: subscription.plan.code,
+        planName: subscription.plan.name,
+        billingCycle: subscription.billingCycle,
+        description: `${this.describeAddOn(input.purpose)}: ${input.itemName} (no charge)`,
+        unitAmountInCents: 0,
+        subtotalInCents: 0,
+        totalAmountInCents: 0,
+        amountDueInCents: 0,
+        amountPaidInCents: 0,
+        currency: subscription.plan.currency,
+        issuedAt: now,
+        paidAt: now,
+        periodStartAt: now,
+        periodEndAt: now,
+      },
+    });
+    await tx.subscriptionInvoice.update({ where: { id: invoice.id }, data: { invoiceNumber: `GBN-INV-${invoice.id}` } });
+  }
+
+  /** Emails the owner (and the paying admin) once paid add-ons are used. Runs after commit, so failures are only logged. */
+  async notifyAddOnPurchased(actorUserId: number, paymentAttemptIds: number[]) {
+    if (paymentAttemptIds.length === 0) {
+      return;
+    }
+
+    try {
+      const person = { select: { id: true, name: true, email: true } } as const;
+      const [actor, attempts] = await Promise.all([
+        this.prisma.user.findUnique({ where: { id: actorUserId }, ...person }),
+        this.prisma.billingPaymentAttempt.findMany({
+          where: { id: { in: paymentAttemptIds } },
+          select: {
+            amountInCents: true,
+            currency: true,
+            subscriptionInvoice: { select: { id: true, invoiceNumber: true, description: true } },
+            company: { select: { id: true, name: true, createdByUser: person } },
+          },
+        }),
+      ]);
+      const frontendUrl = this.configService.get<string>('FRONTEND_URL') ?? '';
+
+      for (const { amountInCents, currency, subscriptionInvoice: invoice, company } of attempts) {
+        for (const recipient of resolveOwnerRecipients({ owner: company.createdByUser, actor })) {
+          void this.authMailService
+            .sendAddOnPurchased(recipient.email, {
+              recipientName: recipient.name,
+              companyName: company.name,
+              description: invoice.description ?? 'Add-on',
+              addedByName: actor?.name ?? 'An admin',
+              amountInCents,
+              currency,
+              invoiceNo: invoice.invoiceNumber ?? `GBN-INV-${invoice.id}`,
+              billingUrl: `${frontendUrl.replace(/\/+$/, '')}/workspace/billing-and-subscription/${company.id}`,
+            })
+            .catch((error: unknown) =>
+              this.logger.warn(`Unable to queue add-on purchased email for user ${recipient.id}: ${error instanceof Error ? error.message : 'Unknown error'}`),
+            );
+        }
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Unable to notify the owner of add-on payments ${paymentAttemptIds.join(', ')}: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
     }
   }
 
@@ -1371,11 +1468,14 @@ export class BillingService {
    */
   private async countBillableUsage(companyId: number, options: { forRenewal?: boolean } = {}) {
     const renewalOnly = options.forRenewal ? { cancelAtPeriodEnd: false } : {};
+    // The company owner's seat is never billed.
+    const company = await this.prisma.company.findUnique({ where: { id: companyId }, select: { createdByUserId: true } });
+    const notOwner = company?.createdByUserId ? { userId: { not: company.createdByUserId } } : {};
     const [branches, users] = await Promise.all([
       this.prisma.companyUnit.count({
         where: { companyId, isActive: true, type: { in: [CompanyUnitType.BRANCH, CompanyUnitType.SATELLITE] }, ...renewalOnly },
       }),
-      this.prisma.membership.count({ where: { companyId, status: { not: MembershipStatus.REMOVED }, ...renewalOnly } }),
+      this.prisma.membership.count({ where: { companyId, status: { not: MembershipStatus.REMOVED }, ...notOwner, ...renewalOnly } }),
     ]);
 
     return { branches, users };
@@ -1520,10 +1620,11 @@ export class BillingService {
       },
       select: {
         role: true,
+        status: true,
       },
     });
 
-    if (membership?.role !== MembershipRole.ADMIN) {
+    if (membership?.role !== MembershipRole.ADMIN || membership.status === MembershipStatus.INVITED) {
       throw new ForbiddenException('Only company admins can manage billing.');
     }
   }

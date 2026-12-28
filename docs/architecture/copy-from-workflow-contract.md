@@ -633,6 +633,8 @@ type <DualAmountDefinition> = {
 
 The candidate endpoint returns only sources whose required available balance is greater than zero. A workflow that consumes both balances requires both `availableGrossAmount > 0` and `availableAmount > 0`.
 
+Exception (2026-12-21): the Accounts Payable Voucher candidates for Cash Voucher and Disbursement Voucher also return fully used vouchers, with both balances floored at zero. The target form lists them as disabled with a reason, so users can still find the voucher. `validateCopiedDetails` still rejects a save above the remaining balance.
+
 ### Apply Mapping
 
 When `<source-module>` is copied into `<target-module>`:

@@ -25,6 +25,11 @@ Partial module note. It covers the Requestor and delivery fields only.
 - Enforced in `PurchaseOrderService.resolveReferences` (header `purchaseRequestId` / `prNo`) and `PurchaseOrderService.entries` (line `purchaseRequestEntryId`). The API returns 400 `"<PR No.> is not approved yet. Only approved Purchase Requests can be copied to a Purchase Order."`
 - The frontend Copy From list shows only approved requests; the backend check is the source of truth.
 
+## Copy From in the Purchase Request form (2026-12-21)
+
+- The form can copy existing Purchase Requests in any status, except the one being edited. The copy is a new request with new lines and has no saved link to the original.
+- Entered header values are kept; only blank ones are filled. Requests with different Purchase Types cannot be combined.
+
 ## Edit Lock and PR No. on Edit (2026-11-25, confirmed by user)
 
 - A Purchase Request cannot be edited when it is `POSTED` (shown as "Closed") or when a non-deleted Purchase Order links it (header `purchaseRequestId` or any line `purchaseRequestEntryId`). `update()` returns 400 with the reason.

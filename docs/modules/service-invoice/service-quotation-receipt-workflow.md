@@ -20,5 +20,6 @@ Service Invoice uses Approval Management with module scope `SVI` (direct source 
 
 - `transactionNo` is the SVI No. and `referenceNo` holds the source SQS number. `invoiceNo` keeps manual numbers saved earlier; the form no longer edits it.
 - `customerPoNo` (`service_invoices.customer_po_no`) stores the customer's own purchase order number. Service Invoice has no Sales Order number and no header responsibility center; responsibility centers are per service line.
+- `dateFrom` and `dateTo` (`service_invoices.date_from`, `date_to`) store the optional service period covered by the invoice. Date To cannot be earlier than Date From. They are independent of the invoice date and due date.
 - Payment terms are resolved by `termId`, or by the `terms` name within the company. Only active, non-hour terms are accepted, except that an invoice keeps its saved term after the term is deactivated.
 - When a term is set, the server computes the due date as SVI Date + term (`calculateTermDueDate`). Without a term, the submitted due date is stored.

@@ -17,6 +17,15 @@ Example: SO line qty 4. DR-1 (qty 2) is posted, so the remaining qty is 2. Rever
 - Blocked while a non-cancelled, non-deleted Sales Invoice references the DR (`sales_invoice_delivery_receipts`): `Cancel Sales Invoice {no} before reversing this Delivery Receipt.`
 - Business decisions (2026-11-20): reversal is a separate final action, invoiced DRs are blocked, and a reason is required.
 
+## Permissions
+
+Company admins always pass. Other users need the `DR` permission from their role; otherwise the API returns 403.
+
+- Create: `DR:create`. Edit and other status changes: `DR:update`.
+- Cancel, reverse, delete: `DR:cancel`. Reopening a cancelled DR: `DR:uncancel`.
+- Reads are not restricted by `DR:view`, because Sales Order, Sales Quotation and Sales Invoice screens list DRs too.
+- Default roles (2026-12-21): Super Administrator has full access; Billing Officer has view, create, update and export.
+
 ## Why the balance is restored
 
 Nothing is decremented or incremented. Sales Order delivered qty (`getDeliveredQuantities` in `src/books/sales/sales-order/sales-order.service.ts`) and warehouse stock (`src/books/inventory/warehouse-stock/warehouse-stock-balance.ts`) are computed from `Posted` DRs only. Moving the DR to `Cancelled` removes it from both. The partial delivery balance check (`delivery-receipt-sales-order-balance.md`) does not count `Cancelled` DRs either.

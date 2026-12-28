@@ -3,7 +3,15 @@ import { FundSourcePurpose, FundStatus } from '#gr8neo/prisma/books';
 import { FundLifecycleSyncService } from './fund-lifecycle-sync.service';
 
 const user = { id: 5 } as never;
-const fund = { id: 1n, fundCode: 'PCF000001', status: FundStatus.PENDING as FundStatus, custodianPartyId: 9n, currencyCode: 'PHP', fundAccountId: 77n };
+const fund = {
+  id: 1n,
+  fundCode: 'PCF000001',
+  status: FundStatus.PENDING as FundStatus,
+  custodianPartyId: 9n,
+  currencyCode: 'PHP',
+  fundAccountId: 77n,
+  authorizedLimitAmount: 10000 as number | null,
+};
 
 function setup(
   options: {
@@ -12,22 +20,29 @@ function setup(
     authorizedAmount?: number;
     released?: number;
     liveOpening?: { transactionNo: string } | null;
+    committed?: { authorizedAmount: number; pendingFundingAmount: number };
+    selfAmount?: number | null;
   } = {},
 ) {
   const row = { ...fund, ...options.fundRow };
   const tx = {
     fundOpening: { findFirst: jest.fn().mockResolvedValue(options.liveOpening ?? null) },
     fund: { findFirst: jest.fn().mockResolvedValue(row), findUniqueOrThrow: jest.fn().mockResolvedValue(row), update: jest.fn() },
-    cashVoucher: { count: jest.fn().mockResolvedValue(options.liveEstablishments ?? 0), findUnique: jest.fn() },
+    cashVoucher: { count: jest.fn().mockResolvedValue(options.liveEstablishments ?? 0), findUnique: jest.fn(), findFirst: jest.fn() },
     disbursementVoucher: {
       count: jest.fn().mockResolvedValue(0),
+      findFirst: jest.fn().mockResolvedValue(options.selfAmount == null ? null : { amount: options.selfAmount }),
       findUnique: jest.fn().mockResolvedValue({ companyId: 7, fundId: 1n, transactionNo: 'DV-1', details: [] }),
     },
     pettyCashVoucher: { count: jest.fn().mockResolvedValue(options.released ?? 0) },
     revolvingFund: { count: jest.fn().mockResolvedValue(0) },
     auditLog: { create: jest.fn() },
   };
-  const balance = { lockFund: jest.fn(), refreshSnapshot: jest.fn().mockResolvedValue({ authorizedAmount: options.authorizedAmount ?? 0 }) };
+  const balance = {
+    lockFund: jest.fn(),
+    refreshSnapshot: jest.fn().mockResolvedValue({ authorizedAmount: options.authorizedAmount ?? 0 }),
+    getBalance: jest.fn().mockResolvedValue(options.committed ?? { authorizedAmount: 0, pendingFundingAmount: 0 }),
+  };
   const core = { createAuditLog: jest.fn() };
   const service = new FundLifecycleSyncService(balance as never, core as never);
   return { tx, service, balance };
@@ -73,6 +88,38 @@ describe('FundLifecycleSyncService.validateFundSource', () => {
   ])('rejects %s', async (_label, options, request, message) => {
     const { tx, service } = setup(options);
     await expect(service.validateFundSource(tx as never, request)).rejects.toThrow(message);
+  });
+});
+
+describe('FundLifecycleSyncService Authorized Fund Amount cap', () => {
+  it('rejects funding of a fund without an approved Authorized Fund Amount', async () => {
+    const { tx, service } = setup({ fundRow: { authorizedLimitAmount: null } });
+    await expect(service.validateFundSource(tx as never, input)).rejects.toThrow('Set and approve the Authorized Fund Amount');
+  });
+
+  it('rejects an increase above the limit and names what can still be added', async () => {
+    const { tx, service } = setup({ fundRow: { status: FundStatus.ACTIVE }, committed: { authorizedAmount: 6000, pendingFundingAmount: 1000 } });
+    await expect(
+      service.validateFundSource(tx as never, { ...input, purpose: FundSourcePurpose.INCREASE, lines: [{ accountId: 77n, debit: 3500 }] }),
+    ).rejects.toThrow('The amount entered exceeds the remaining authorized amount of 3,000.00.');
+  });
+
+  it('accepts an increase that reaches the limit exactly', async () => {
+    const { tx, service } = setup({ fundRow: { status: FundStatus.ACTIVE }, committed: { authorizedAmount: 6000, pendingFundingAmount: 1000 } });
+    await expect(
+      service.validateFundSource(tx as never, { ...input, purpose: FundSourcePurpose.INCREASE, lines: [{ accountId: 77n, debit: 3000 }] }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('replaces the saved amount of the voucher being edited instead of counting it twice', async () => {
+    const { tx, service } = setup({ committed: { authorizedAmount: 0, pendingFundingAmount: 10000 }, selfAmount: 10000 });
+    await expect(service.validateFundSource(tx as never, { ...input, voucherId: 3n })).resolves.toBeUndefined();
+  });
+
+  it('does not check the cap while the voucher is only saved as draft', async () => {
+    const { tx, service, balance } = setup({ fundRow: { authorizedLimitAmount: null } });
+    await expect(service.validateFundSource(tx as never, { ...input, isSubmission: false })).resolves.toBeUndefined();
+    expect(balance.getBalance).not.toHaveBeenCalled();
   });
 });
 

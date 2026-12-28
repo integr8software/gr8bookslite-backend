@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PurchaseOrderService } from '../../purchasing/purchase-order/purchase-order.service';
 import { randomUUID } from 'node:crypto';
 import {
@@ -16,9 +16,11 @@ import {
   JournalVoucherStatus,
   OfficialReceiptStatus,
   PcfRfCountSheetStatus,
+  FundLimitRequestStatus,
   FundOpeningStatus,
   PettyCashReplenishmentStatus,
   PettyCashVoucherStatus,
+  PostDatedCheckStatus,
   PurchaseRequestStatus,
   Prisma,
   ProvisionalReceiptStatus,
@@ -28,6 +30,7 @@ import {
   ServiceInvoiceStatus,
 } from '#gr8neo/prisma/books';
 import { Prisma as CorePrisma } from '#gr8neo/prisma/core';
+import { WorkspaceUserNotificationScope } from '../../../common/constants/user-notification.constants';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { hasReservedRoleAccess } from '../../../common/utils/module-access.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
@@ -35,6 +38,7 @@ import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { RealtimeRooms } from '../../../core/realtime/realtime.constants';
 import { RealtimeService } from '../../../core/realtime/realtime.service';
 import { stringifyAuditMetadataValue } from '../../../common/utils/audit-metadata.util';
+import { parsePositiveBigIntId } from '../../../common/utils/id.util';
 import {
   formatTransactionNumber,
   resolveTransactionNumberForCompanyBranch,
@@ -55,6 +59,7 @@ import {
 import { CashAdvanceSettlementService } from '../../cash-disbursements/cash-advance/cash-advance-settlement.service';
 import { assertReceiptReadyForPosting } from '../../inventory/delivery-receipt/delivery-receipt-sales-order-balance';
 import { FundLifecycleSyncService } from '../../financial-setup/funds/services/fund-lifecycle-sync.service';
+import { FundLimitService } from '../../financial-setup/funds/services/fund-limit.service';
 import { FundOpeningService } from '../../financial-setup/funds/services/fund-opening.service';
 import { assertSalesInvoiceReceiptBalance } from '../../sales/sales-invoice/sales-invoice-receipt-balance';
 import { assertSalesInvoiceEntriesBalanced, setSalesInvoiceJournalStatus } from '../../sales/sales-invoice/sales-invoice-journal';
@@ -67,6 +72,13 @@ import {
 } from '../../sales/sales-flow-fifo';
 import { assertNotBackdated, isOfficialNumber } from '../../sales/sales-document-number-order';
 import { BankDepositService } from '../../cash-receipts/bank-deposit/bank-deposit.service';
+import { assertPostDatedCheckBranchAccess, getPostDatedCheckBranchIds } from '../../cash-receipts/post-dated-check/utils/post-dated-check-access';
+import {
+  assertPostDatedCheckReady,
+  endReleasedCheckCustody,
+  freePostDatedCheckReservations,
+} from '../../cash-receipts/post-dated-check/utils/post-dated-check-custody';
+import { issuePostDatedCheckNumber } from '../../cash-receipts/post-dated-check/utils/post-dated-check-number';
 
 @Injectable()
 export class ApprovalManagementService {
@@ -84,6 +96,7 @@ export class ApprovalManagementService {
     @Optional() private readonly fundLifecycle?: FundLifecycleSyncService,
     @Optional() private readonly fundOpening?: FundOpeningService,
     @Optional() private readonly bankDeposits?: BankDepositService,
+    @Optional() private readonly fundLimit?: FundLimitService,
   ) {}
 
   async findTransactionModules() {
@@ -345,6 +358,8 @@ export class ApprovalManagementService {
       ...(await this.findPendingRequestForPayments(companyId)),
       ...(await this.findPendingPcfRfCountSheets(companyId)),
       ...(this.prisma.fundOpening ? await this.findPendingFundOpenings(companyId) : []),
+      ...(this.prisma.fundLimitRequest ? await this.findPendingFundLimitRequests(companyId) : []),
+      ...(this.prisma.postDatedCheckRegistry ? await this.findPendingPostDatedChecks(user, companyId) : []),
       ...(await this.findPendingAdvancesToSuppliers(companyId)),
       ...(await this.findPendingCashAdvances(companyId)),
       ...(this.prisma.purchaseRequest ? await this.findPendingPurchaseRequests(companyId) : []),
@@ -382,15 +397,15 @@ export class ApprovalManagementService {
     return includeHistory
       ? {
           canMonitorAll,
-          historyTransactions: await this.findCompletedTransactions(companyId, canMonitorAll ? undefined : user.id),
+          historyTransactions: await this.findCompletedTransactions(user, companyId, canMonitorAll ? undefined : user.id),
           transactions: visibleTransactions,
         }
       : { transactions: visibleTransactions };
   }
 
-  private async findCompletedTransactions(companyId: number, actorUserId?: number) {
+  private async findCompletedTransactions(user: AuthUser, companyId: number, actorUserId?: number) {
     const db = this.approvalDb(this.prisma);
-    const completed = (await db.approvalTransaction.findMany({
+    const found = (await db.approvalTransaction.findMany({
       where: {
         companyId,
         ...(actorUserId === undefined
@@ -405,6 +420,7 @@ export class ApprovalManagementService {
       include: ApprovalTransactionInclude,
       orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
     })) as ApprovalTransactionPayload[];
+    const completed = await this.excludeInaccessiblePostDatedChecks(user, companyId, found);
     if (!completed.length) return [];
 
     const missingUserIds = [
@@ -414,6 +430,27 @@ export class ApprovalManagementService {
     const displayReferenceNos = await this.findHistoricalDisplayReferenceNos(companyId, completed);
 
     return completed.map((transaction) => mapHistoricalApprovalTransaction(transaction, userMap, displayReferenceNos));
+  }
+
+  private async excludeInaccessiblePostDatedChecks(user: AuthUser, companyId: number, transactions: ApprovalTransactionPayload[]) {
+    const registryIdOf = (transaction: ApprovalTransactionPayload) => {
+      const reference = parseApprovalStateReferenceNo(transaction.referenceNo);
+      return reference?.referenceType === PostDatedCheckReferenceType ? reference.referenceId : null;
+    };
+    const registryIds = transactions.map(registryIdOf).filter((id): id is bigint => id !== null);
+    if (!registryIds.length) return transactions;
+    const branchIds = getPostDatedCheckBranchIds(user, companyId);
+    if (!branchIds) return transactions;
+
+    const accessible = (await this.approvalDb(this.prisma).postDatedCheckRegistry.findMany({
+      where: { companyId, id: { in: registryIds }, branchUnitId: { in: branchIds } },
+      select: { id: true },
+    })) as Array<{ id: bigint }>;
+    const accessibleIds = new Set(accessible.map((registry) => registry.id));
+    return transactions.filter((transaction) => {
+      const registryId = registryIdOf(transaction);
+      return registryId === null || accessibleIds.has(registryId);
+    });
   }
 
   private async findHistoricalDisplayReferenceNos(companyId: number, transactions: ApprovalTransactionPayload[]) {
@@ -465,6 +502,15 @@ export class ApprovalManagementService {
       for (const record of records) referenceNos.set(getSourceReferenceKey(referenceType, record.id), record.transactionNo);
     }
 
+    const postDatedCheckIds = idsByType.get(PostDatedCheckReferenceType) ?? [];
+    if (postDatedCheckIds.length) {
+      const registries = (await db.postDatedCheckRegistry.findMany({
+        where: { companyId, id: { in: postDatedCheckIds } },
+        select: { id: true, registryNo: true },
+      })) as Array<{ id: bigint; registryNo: string }>;
+      for (const registry of registries) referenceNos.set(getSourceReferenceKey(PostDatedCheckReferenceType, registry.id), registry.registryNo);
+    }
+
     const journalReferenceTypes = references
       .map(({ referenceType }) => referenceType)
       .filter((referenceType) => JournalBackedApprovalSourceScopes.includes(referenceType as (typeof JournalBackedApprovalSourceScopes)[number]));
@@ -492,6 +538,7 @@ export class ApprovalManagementService {
     if (!moduleScope || !normalizedReferenceId) {
       throw new BadRequestException('Module ID and reference ID are required.');
     }
+    if (moduleScope === PostDatedCheckReferenceType) await this.assertPostDatedCheckAccess(user, companyId, normalizedReferenceId);
 
     const logs = await this.core.findManyAuditLogs({
       where: { companyId, entityType: `Transaction:${moduleScope}`, entityId: normalizedReferenceId },
@@ -518,6 +565,7 @@ export class ApprovalManagementService {
     if (!moduleScope || !normalizedReferenceId || !referenceType) {
       throw new BadRequestException('Module ID and reference ID are required for the audit trail.');
     }
+    if (referenceType === PostDatedCheckReferenceType) await this.assertPostDatedCheckAccess(user, companyId, normalizedReferenceId);
 
     const auditTarget = getApprovalAuditTarget(referenceType);
     const entityType = auditTarget?.entityType ?? `Transaction:${referenceType}`;
@@ -570,7 +618,7 @@ export class ApprovalManagementService {
       SELECT id::text AS id, title, body, module_scope AS "moduleScope",
         reference_id AS "referenceId", is_read AS "isRead", created_at AS "createdAt"
       FROM user_notifications
-      WHERE company_id = ${companyId} AND user_id = ${user.id}
+      WHERE (company_id = ${companyId} OR module_scope = ${WorkspaceUserNotificationScope}) AND user_id = ${user.id}
       ORDER BY created_at DESC
       LIMIT 100
     `);
@@ -586,7 +634,7 @@ export class ApprovalManagementService {
 
     const updated = await this.prisma.$executeRaw(Prisma.sql`
       UPDATE user_notifications SET is_read = TRUE, read_at = CURRENT_TIMESTAMP
-      WHERE id = ${notificationId}::uuid AND company_id = ${companyId} AND user_id = ${user.id}
+      WHERE id = ${notificationId}::uuid AND (company_id = ${companyId} OR module_scope = ${WorkspaceUserNotificationScope}) AND user_id = ${user.id}
     `);
     if (updated !== 1) throw new NotFoundException('Notification not found.');
     return { message: 'Notification marked as read.' };
@@ -596,7 +644,7 @@ export class ApprovalManagementService {
     const companyId = this.getCompanyContext(user);
     const updated = await this.prisma.$executeRaw(Prisma.sql`
       UPDATE user_notifications SET is_read = TRUE, read_at = CURRENT_TIMESTAMP
-      WHERE company_id = ${companyId} AND user_id = ${user.id} AND is_read = FALSE
+      WHERE (company_id = ${companyId} OR module_scope = ${WorkspaceUserNotificationScope}) AND user_id = ${user.id} AND is_read = FALSE
     `);
     return { updatedCount: updated };
   }
@@ -693,7 +741,7 @@ export class ApprovalManagementService {
 
   async approveTransaction(user: AuthUser, transactionId: string, dto: ApprovalTransactionActionDto = {}) {
     const companyId = this.getCompanyContext(user);
-    const context = await this.getApprovalContextForAction(companyId, transactionId);
+    const context = await this.getApprovalContextForAction(user, companyId, transactionId);
     const remarks = normalizeApprovalActionRemarks(dto.remarks);
     const approvers = [...context.progress.approvers].sort((first, second) => first.sequence - second.sequence);
     const currentApprover = approvers.find((approver) => approver.status !== ApprovalStatusApproved);
@@ -708,7 +756,7 @@ export class ApprovalManagementService {
     });
 
     const now = new Date();
-    const willComplete = approvers.every((approver) => approver.userId === user.id || approver.status === ApprovalStatusApproved);
+    let willComplete = approvers.every((approver) => approver.userId === user.id || approver.status === ApprovalStatusApproved);
     const isCashAdvance = context.header.referenceType === CashAdvanceReferenceType;
     if (dto.approvedAmount !== undefined) {
       throw new BadRequestException('Enter an Approved Amount for each Cash Advance employee row.');
@@ -721,6 +769,10 @@ export class ApprovalManagementService {
 
     const requesterUserId = await this.prisma.$transaction(async (tx) => {
       const approvalTx = this.approvalDb(tx);
+      if (context.header.referenceType === PostDatedCheckReferenceType) {
+        const lockedApprovers = await this.lockPostDatedCheckDecision(tx, context, user.id, 'approve');
+        willComplete = lockedApprovers.every((approver) => approver.userId === user.id || approver.status === ApprovalStatusApproved);
+      }
 
       if (isCashAdvance) {
         const source = await tx.cashAdvance.findFirst({
@@ -822,6 +874,8 @@ export class ApprovalManagementService {
           if (!this.bankDeposits) throw new BadRequestException('Bank Deposit approval is unavailable.');
           await this.bankDeposits.assertReadyForApproval(tx, companyId, context.header.referenceId);
         }
+        if (context.header.referenceType === PostDatedCheckReferenceType)
+          await assertPostDatedCheckReady(tx, companyId, context.header.referenceId, PostDatedCheckStatus.FOR_APPROVAL);
         const invoiceNumberBefore =
           context.header.referenceType === 'SALE'
             ? (await tx.salesInvoice.findFirst({ where: { companyId, id: context.header.referenceId }, select: { transactionNo: true } }))?.transactionNo
@@ -831,10 +885,15 @@ export class ApprovalManagementService {
         if ((fundCheckType === 'PCV' || fundCheckType === 'RF' || fundCheckType === 'PRCS') && this.fundLifecycle)
           await this.fundLifecycle.assertFundAllowsApproval(tx, fundCheckType, context.header.referenceId);
         await this.syncApprovedSourceTransaction(tx, context.header, user.id, now);
+        if (context.header.referenceType === PostDatedCheckReferenceType) await endReleasedCheckCustody(tx, companyId, context.header.referenceId);
         // An approved Existing Fund opening adopts its vouchers and activates the fund (no payment, no journal).
         if (context.header.referenceType === FundOpeningReferenceType) {
           if (!this.fundOpening) throw new BadRequestException('Fund openings cannot be approved here.');
           await this.fundOpening.activate(tx, user, context.header.referenceId, now);
+        }
+        if (context.header.referenceType === FundLimitReferenceType) {
+          if (!this.fundLimit) throw new BadRequestException('Authorized Fund Amount requests cannot be approved here.');
+          await this.fundLimit.approve(tx, user, context.header.referenceId);
         }
         if (invoiceNumberBefore !== undefined) {
           const approvedInvoice = await tx.salesInvoice.findFirst({ where: { companyId, id: context.header.referenceId }, select: { transactionNo: true } });
@@ -935,7 +994,7 @@ export class ApprovalManagementService {
 
   async disapproveTransaction(user: AuthUser, transactionId: string, dto: ApprovalTransactionActionDto = {}) {
     const companyId = this.getCompanyContext(user);
-    const context = await this.getApprovalContextForAction(companyId, transactionId);
+    const context = await this.getApprovalContextForAction(user, companyId, transactionId);
     const remarks = normalizeApprovalActionRemarks(dto.remarks);
     const approvers = [...context.progress.approvers].sort((first, second) => first.sequence - second.sequence);
     const currentApprover = approvers.find((approver) => approver.status !== ApprovalStatusApproved);
@@ -953,6 +1012,7 @@ export class ApprovalManagementService {
 
     const requesterUserId = await this.prisma.$transaction(async (tx) => {
       const approvalTx = this.approvalDb(tx);
+      if (context.header.referenceType === PostDatedCheckReferenceType) await this.lockPostDatedCheckDecision(tx, context, user.id, 'disapprove');
 
       await approvalTx.approvalTransactionApprover.update({
         where: {
@@ -1015,7 +1075,7 @@ export class ApprovalManagementService {
 
   async returnForRevision(user: AuthUser, transactionId: string, dto: ApprovalTransactionActionDto = {}) {
     const companyId = this.getCompanyContext(user);
-    const context = await this.getApprovalContextForAction(companyId, transactionId);
+    const context = await this.getApprovalContextForAction(user, companyId, transactionId);
     const remarks = normalizeApprovalActionRemarks(dto.remarks);
     if (!remarks) throw new BadRequestException('Add a remark before returning this transaction for revision.');
 
@@ -1032,6 +1092,7 @@ export class ApprovalManagementService {
     const now = new Date();
     const requesterUserId = await this.prisma.$transaction(async (tx) => {
       const approvalTx = this.approvalDb(tx);
+      if (context.header.referenceType === PostDatedCheckReferenceType) await this.lockPostDatedCheckDecision(tx, context, user.id, 'return');
       await approvalTx.approvalTransactionApprover.update({
         where: { transactionId_userId: { transactionId: context.progress.id, userId: user.id } },
         data: { approvedAt: now, remarks, status: ApprovalStatusReturnedForRevision },
@@ -1367,6 +1428,63 @@ export class ApprovalManagementService {
         transactionDate: fund.documentDate,
       }),
     );
+  }
+
+  private async findPendingFundLimitRequests(companyId: number) {
+    const db = this.approvalDb(this.prisma);
+    const requests = (await db.fundLimitRequest.findMany({
+      where: { companyId, status: FundLimitRequestStatus.FOR_APPROVAL },
+      select: FundLimitApprovalSelect,
+      orderBy: [{ submittedAt: 'desc' }, { id: 'desc' }],
+    })) as FundLimitApprovalSource[];
+    return requests.map((request) => mapFundLimitApprovalHeader(request));
+  }
+
+  private async assertPostDatedCheckAccess(user: AuthUser, companyId: number, registryId: string) {
+    const registry = (await this.approvalDb(this.prisma).postDatedCheckRegistry.findFirst({
+      where: { id: parsePositiveBigIntId(registryId), companyId },
+      select: { branchUnitId: true },
+    })) as { branchUnitId: number } | null;
+    if (!registry) throw new NotFoundException('Post Dated Check not found.');
+    assertPostDatedCheckBranchAccess(user, companyId, registry.branchUnitId);
+  }
+
+  private async findPendingPostDatedChecks(user: AuthUser, companyId: number) {
+    const db = this.approvalDb(this.prisma);
+    const branchIds = getPostDatedCheckBranchIds(user, companyId);
+    const registries = (await db.postDatedCheckRegistry.findMany({
+      where: { companyId, status: PostDatedCheckStatus.FOR_APPROVAL, ...(branchIds ? { branchUnitId: { in: branchIds } } : {}) },
+      select: PostDatedCheckApprovalSelect,
+      orderBy: [{ registryDate: 'desc' }, { id: 'desc' }],
+    })) as PostDatedCheckApprovalSource[];
+    return registries.map((registry) => mapPostDatedCheckApprovalHeader(registry));
+  }
+
+  private async lockPostDatedCheckDecision(
+    tx: Prisma.TransactionClient,
+    context: ApprovalContext,
+    userId: number,
+    action: 'approve' | 'disapprove' | 'return',
+  ): Promise<ApprovalTransactionApproverPayload[]> {
+    const { companyId, referenceId } = context.header;
+    const claimed = await tx.postDatedCheckRegistry.updateMany({
+      where: { id: referenceId, companyId, status: PostDatedCheckStatus.FOR_APPROVAL, totalAmount: context.amount },
+      data: { updatedByUserId: userId },
+    });
+    const progress = (await this.approvalDb(tx).approvalTransaction.findFirst({
+      where: { id: context.progress.id, companyId, status: ApprovalStatusForApproval },
+      include: ApprovalTransactionInclude,
+    })) as ApprovalTransactionPayload | null;
+    if (claimed.count !== 1 || !progress) throw new ConflictException('Post Dated Check changed. Refresh and try again.');
+
+    const approvers = [...progress.approvers].sort((first, second) => first.sequence - second.sequence);
+    this.assertUserCanAct({
+      action,
+      currentApprover: approvers.find((approver) => approver.status !== ApprovalStatusApproved),
+      isSequential: isSequentialApprovalRule(context.rule),
+      selectedApprover: approvers.find((approver) => approver.userId === userId),
+    });
+    return approvers;
   }
 
   private async findPendingFundOpenings(companyId: number) {
@@ -2124,6 +2242,8 @@ export class ApprovalManagementService {
   ) {
     const db = this.approvalDb(client);
     const referenceNo = getApprovalStateReferenceNo(header);
+    // Copied so history stays readable after the rule is changed or deleted.
+    const ruleDetails = { ruleId: rule.id, ruleName: rule.routeName, moduleName: rule.moduleName, isSequential: isSequentialApprovalRule(rule) };
     const existing = (await db.approvalTransaction.findFirst({
       where: {
         companyId,
@@ -2140,7 +2260,7 @@ export class ApprovalManagementService {
           companyId,
           moduleScope: getApprovalModuleScope(header.referenceType),
           referenceNo,
-          ruleId: rule.id,
+          ...ruleDetails,
           status: ApprovalStatusForApproval,
           approvers: {
             create: approvalPath.map((approver) => ({
@@ -2159,7 +2279,7 @@ export class ApprovalManagementService {
     }
 
     const shouldReset =
-      existing.rule.id !== rule.id ||
+      existing.ruleId !== rule.id ||
       existing.status === ApprovalStatusDraft ||
       isTerminalApprovalStatus(existing.status) ||
       !hasSameApprovalPath(existing.approvers, approvalPath);
@@ -2170,7 +2290,7 @@ export class ApprovalManagementService {
       },
       data: {
         amount,
-        ruleId: rule.id,
+        ...ruleDetails,
         status: shouldReset ? ApprovalStatusForApproval : existing.status,
       },
     });
@@ -2206,7 +2326,7 @@ export class ApprovalManagementService {
     return updated as ApprovalTransactionPayload;
   }
 
-  private async getApprovalContextForAction(companyId: number, transactionId: string) {
+  private async getApprovalContextForAction(user: AuthUser, companyId: number, transactionId: string) {
     const db = this.approvalDb(this.prisma);
     const directSource = parseDirectApprovalSourceId(transactionId);
     let header: JournalEntryHeaderPayload | null;
@@ -2597,6 +2717,19 @@ export class ApprovalManagementService {
             transactionDate: source.documentDate,
           }
         : null;
+    } else if (directSource?.referenceType === FundLimitReferenceType) {
+      const [source] = (await db.fundLimitRequest.findMany({
+        where: { companyId, id: directSource.referenceId },
+        select: FundLimitApprovalSelect,
+      })) as FundLimitApprovalSource[];
+      header = source ? mapFundLimitApprovalHeader(source) : null;
+    } else if (directSource?.referenceType === PostDatedCheckReferenceType) {
+      const [source] = (await db.postDatedCheckRegistry.findMany({
+        where: { companyId, id: directSource.referenceId },
+        select: PostDatedCheckApprovalSelect,
+      })) as PostDatedCheckApprovalSource[];
+      if (source) assertPostDatedCheckBranchAccess(user, companyId, source.branchUnitId);
+      header = source ? mapPostDatedCheckApprovalHeader(source) : null;
     } else if (directSource?.referenceType === FundOpeningReferenceType) {
       const [source] = (await db.fundOpening.findMany({
         where: { companyId, id: directSource.referenceId },
@@ -2851,6 +2984,8 @@ export class ApprovalManagementService {
         'PO',
         'APV',
         'DV',
+        CashVoucherReferenceType,
+        RequestForPaymentReferenceType,
         'PCV',
         'PCR',
         'BILL',
@@ -2935,7 +3070,7 @@ export class ApprovalManagementService {
             ? await db.purchaseOrder.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { temporaryId: true, transNo: true } })
             : null;
       const existingPurchaseOfficialNumber = getExistingOfficialPurchaseNumber(sourcePurchaseTransaction);
-      // DV/PCV/PCR keep an already issued number; an unissued one keeps a MANUAL number typed on the draft.
+      // DV/CV/RFP/PCV/PCR keep an already issued number; an unissued one keeps a MANUAL number typed on the draft.
       const sourceFundVoucher =
         header.referenceType === 'DV'
           ? await db.disbursementVoucher.findFirst({
@@ -2952,7 +3087,17 @@ export class ApprovalManagementService {
                   where: { companyId: header.companyId, id: header.referenceId },
                   select: { temporaryTransactionNo: true, transactionNo: true },
                 })
-              : null;
+              : header.referenceType === CashVoucherReferenceType
+                ? await db.cashVoucher.findFirst({
+                    where: { companyId: header.companyId, id: header.referenceId },
+                    select: { temporaryTransactionNo: true, transactionNo: true },
+                  })
+                : header.referenceType === RequestForPaymentReferenceType
+                  ? await db.requestForPayment.findFirst({
+                      where: { companyId: header.companyId, id: header.referenceId },
+                      select: { temporaryTransactionNo: true, transactionNo: true },
+                    })
+                  : null;
       const fundVoucherNumber = typeof sourceFundVoucher?.transactionNo === 'string' ? sourceFundVoucher.transactionNo : undefined;
       const fundVoucherTemporaryNumber = typeof sourceFundVoucher?.temporaryTransactionNo === 'string' ? sourceFundVoucher.temporaryTransactionNo : undefined;
       const existingFundVoucherNumber = fundVoucherNumber && !fundVoucherTemporaryNumber && !fundVoucherNumber.includes('TMP-') ? fundVoucherNumber : undefined;
@@ -3089,6 +3234,8 @@ export class ApprovalManagementService {
                   ServiceQuotationReferenceType,
                   SalesOrderReferenceType,
                   'DV',
+                  CashVoucherReferenceType,
+                  RequestForPaymentReferenceType,
                   'APV',
                   'PCV',
                   'PCR',
@@ -3099,9 +3246,21 @@ export class ApprovalManagementService {
                 ].includes(header.referenceType)
               ? { transactionNo: officialNumber }
               : { transNo: officialNumber }),
-        ...(['DV', 'PCV', 'PCR'].includes(header.referenceType) ? { temporaryTransactionNo: null } : {}),
+        ...(['DV', CashVoucherReferenceType, RequestForPaymentReferenceType, 'PCV', 'PCR'].includes(header.referenceType)
+          ? { temporaryTransactionNo: null }
+          : {}),
         ...(['APV', 'DR'].includes(header.referenceType) ? { temporaryId: null } : {}),
       };
+    }
+
+    if (header.referenceType === PostDatedCheckReferenceType) {
+      const registryNo = await issuePostDatedCheckNumber(
+        client as Prisma.TransactionClient,
+        header.companyId,
+        header.referenceId,
+        this.core.numberingReferences(),
+      );
+      data = { ...data, registryNo };
     }
 
     if (header.referenceType === 'DR') {
@@ -3191,6 +3350,8 @@ export class ApprovalManagementService {
         data: { releasedAt: now },
       });
     }
+    if (header.referenceType === PostDatedCheckReferenceType)
+      await freePostDatedCheckReservations(client as Prisma.TransactionClient, header.companyId, header.referenceId);
 
     const journalHeaderId =
       header.isJournalEntryBacked !== false
@@ -3293,7 +3454,7 @@ export class ApprovalManagementService {
         displayReferenceNo: context.displayReferenceNo,
         header: context.header,
         progress: updated,
-        rule: updated.rule,
+        rule: context.rule,
       },
       currentUserId,
       userMap,
@@ -3370,6 +3531,8 @@ const RevolvingFundReplenishmentReferenceType = 'RFR';
 const RequestForPaymentReferenceType = 'RFP';
 const PcfRfCountSheetReferenceType = 'PRCS';
 const FundOpeningReferenceType = 'FOPN';
+const FundLimitReferenceType = 'FLMT';
+const PostDatedCheckReferenceType = 'PDCW';
 const AdvancesToSuppliersReferenceType = 'ATS';
 const AcknowledgementReceiptReferenceType = 'AR';
 const OfficialReceiptReferenceType = 'OR';
@@ -3399,6 +3562,8 @@ function getApprovalAuditTarget(referenceType: string): { entityType: string; mo
       return { entityType: 'Collection Receipt', module: 'Collection Receipt' };
     case 'BD':
       return { entityType: 'Bank Deposit', module: 'Bank Deposit' };
+    case PostDatedCheckReferenceType:
+      return { entityType: 'Post Dated Check', module: 'Post Dated Check' };
     case 'PVR':
       return { entityType: 'Provisional Receipt', module: 'Provisional Receipt' };
     case PurchaseRequestReferenceType:
@@ -3427,6 +3592,8 @@ function getApprovalAuditTarget(referenceType: string): { entityType: string; mo
       return { entityType: 'PcfRfCountSheet', module: 'PCF/RF Count Sheet' };
     case FundOpeningReferenceType:
       return { entityType: 'FundOpening', module: 'Fund Opening' };
+    case FundLimitReferenceType:
+      return { entityType: 'FundLimitRequest', module: 'Authorized Fund Amount' };
     case RequestForPaymentReferenceType:
       return { entityType: 'RequestForPayment', module: 'Request for Payment' };
     case JournalVoucherReferenceType:
@@ -3513,12 +3680,14 @@ const SupportedApprovalSourceScopes = [
   'RFP',
   'PRCS',
   'FOPN',
+  'FLMT',
   'ATS',
   'CA',
   'SALE',
   'OR',
   'CR',
   'BD',
+  'PDCW',
   'AR',
   'PVR',
   'BI',
@@ -3535,6 +3704,8 @@ const JournalBackedApprovalSourceScopes = SupportedApprovalSourceScopes.filter(
     scope !== RequestForPaymentReferenceType &&
     scope !== PcfRfCountSheetReferenceType &&
     scope !== FundOpeningReferenceType &&
+    scope !== FundLimitReferenceType &&
+    scope !== PostDatedCheckReferenceType &&
     scope !== AdvancesToSuppliersReferenceType &&
     scope !== CashAdvanceReferenceType &&
     scope !== SalesOrderReferenceType &&
@@ -3572,9 +3743,6 @@ const ApprovalTransactionInclude = {
     orderBy: {
       sequence: 'asc',
     },
-  },
-  rule: {
-    include: ApprovalRuleInclude,
   },
 };
 
@@ -3648,6 +3816,8 @@ type ApprovalManagementPrismaClient = {
   requestForPayment: QueryableSourceDelegate;
   pcfRfCountSheet: QueryableSourceDelegate;
   fundOpening: QueryableSourceDelegate;
+  fundLimitRequest: QueryableSourceDelegate;
+  postDatedCheckRegistry: QueryableSourceDelegate;
   serviceInvoice: SourceDelegate & QueryableSourceDelegate;
   salesInvoice: SourceDelegate & QueryableSourceDelegate;
 };
@@ -3750,6 +3920,90 @@ function mapFundOpeningApprovalHeader(opening: FundOpeningApprovalSource): Journ
     status: opening.status === FundOpeningStatus.FOR_APPROVAL ? ApprovalStatusForApproval : opening.status,
     totalDebit: opening.authorizedAmount,
     transactionDate: opening.openingCutoffAt,
+  };
+}
+
+const FundLimitApprovalSelect = {
+  companyId: true,
+  createdAt: true,
+  id: true,
+  remarks: true,
+  requestedAmount: true,
+  status: true,
+  submittedAt: true,
+  transactionNo: true,
+  fund: { select: { branchUnitId: true } },
+} as const;
+
+type FundLimitApprovalSource = {
+  companyId: number;
+  createdAt: Date;
+  id: bigint;
+  remarks: string | null;
+  requestedAmount: Prisma.Decimal;
+  status: FundLimitRequestStatus;
+  submittedAt: Date | null;
+  transactionNo: string;
+  fund: { branchUnitId: number | null };
+};
+
+function mapFundLimitApprovalHeader(request: FundLimitApprovalSource): JournalEntryHeaderPayload {
+  return {
+    branchUnitId: request.fund.branchUnitId ?? null,
+    companyId: request.companyId,
+    createdAt: request.createdAt,
+    id: request.id,
+    isJournalEntryBacked: false,
+    jeno: 0n,
+    remarks: request.remarks,
+    referenceId: request.id,
+    referenceNo: request.transactionNo,
+    referenceType: FundLimitReferenceType,
+    status: request.status === FundLimitRequestStatus.FOR_APPROVAL ? ApprovalStatusForApproval : request.status,
+    totalDebit: request.requestedAmount,
+    transactionDate: request.submittedAt ?? request.createdAt,
+  };
+}
+
+const PostDatedCheckApprovalSelect = {
+  branchUnitId: true,
+  companyId: true,
+  createdAt: true,
+  id: true,
+  registryDate: true,
+  registryNo: true,
+  remarks: true,
+  status: true,
+  totalAmount: true,
+} as const;
+
+type PostDatedCheckApprovalSource = {
+  branchUnitId: number;
+  companyId: number;
+  createdAt: Date;
+  id: bigint;
+  registryDate: Date;
+  registryNo: string;
+  remarks: string | null;
+  status: PostDatedCheckStatus;
+  totalAmount: Prisma.Decimal;
+};
+
+function mapPostDatedCheckApprovalHeader(registry: PostDatedCheckApprovalSource): JournalEntryHeaderPayload {
+  return {
+    branchUnitId: registry.branchUnitId,
+    companyId: registry.companyId,
+    createdAt: registry.createdAt,
+    id: registry.id,
+    isJournalEntryBacked: false,
+    jeno: 0n,
+    remarks: registry.remarks,
+    referenceId: registry.id,
+    referenceNo: registry.registryNo,
+    referenceType: PostDatedCheckReferenceType,
+    status: registry.status === PostDatedCheckStatus.FOR_APPROVAL ? ApprovalStatusForApproval : registry.status,
+    totalDebit: registry.totalAmount,
+    transactionDate: registry.registryDate,
   };
 }
 
@@ -3954,7 +4208,10 @@ type ApprovalTransactionPayload = {
   id: string;
   moduleScope: string;
   referenceNo: string;
-  rule: ApprovalRulePayload;
+  ruleId: string | null;
+  ruleName: string;
+  moduleName: string;
+  isSequential: boolean;
   status: string;
   updatedAt: Date;
 };
@@ -4011,6 +4268,7 @@ function getApprovalModuleScope(referenceType: string) {
   if (referenceType === 'SALE') return 'SI';
   // Fund openings use the Funds rules; 'FOPN' is only the approval reference type.
   if (referenceType === FundOpeningReferenceType) return 'FUND';
+  if (referenceType === FundLimitReferenceType) return 'FUND';
   return referenceType;
 }
 
@@ -4128,6 +4386,10 @@ function getApprovedSourceTransactionData(referenceType: string, userId: number,
     };
   }
 
+  if (referenceType === FundLimitReferenceType) {
+    return { approvedAt: now, approvedByUserId: userId, status: FundLimitRequestStatus.APPROVED, updatedByUserId: userId };
+  }
+
   if (referenceType === FundOpeningReferenceType) {
     // An opening has no posting; FundOpeningService.activate applies it after this status change.
     return { approvedAt: now, approvedByUserId: userId, status: FundOpeningStatus.APPROVED, updatedByUserId: userId };
@@ -4228,6 +4490,7 @@ function getReturnedSourceTransactionData(referenceType: string, userId: number,
   const clearedPosting = { postedAt: null, postedByUserId: null };
   const clearedApproval = { approvedAt: null, approvedByUserId: null };
   const clearedDisapproval = { disapprovedAt: null, disapprovedByUserId: null };
+  const clearedSubmission = { submittedAt: null, submittedByUserId: null };
 
   switch (referenceType) {
     case 'PR':
@@ -4273,6 +4536,8 @@ function getReturnedSourceTransactionData(referenceType: string, userId: number,
       return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, status: PcfRfCountSheetStatus.DRAFT };
     case 'FOPN':
       return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, submittedAt: null, submittedByUserId: null, status: FundOpeningStatus.DRAFT };
+    case 'FLMT':
+      return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, status: FundLimitRequestStatus.RETURNED };
     case 'ATS':
       return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, ...clearedPosting, status: AdvancesToSuppliers.DRAFT };
     case 'CA':
@@ -4288,15 +4553,17 @@ function getReturnedSourceTransactionData(referenceType: string, userId: number,
     case 'SALE':
       return { ...updatedBy, approvedAt: null, status: 'Draft' };
     case 'OR':
-      return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, ...clearedPosting, status: OfficialReceiptStatus.DRAFT };
+      return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, ...clearedPosting, ...clearedSubmission, status: OfficialReceiptStatus.DRAFT };
     case 'CR':
-      return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, ...clearedPosting, status: CollectionReceiptStatus.DRAFT };
+      return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, ...clearedPosting, ...clearedSubmission, status: CollectionReceiptStatus.DRAFT };
     case 'BD':
       return { ...updatedBy, ...clearedPosting, status: BankDepositStatus.DRAFT };
+    case PostDatedCheckReferenceType:
+      return { ...updatedBy, submittedAt: null, submittedByUserId: null, status: PostDatedCheckStatus.DRAFT };
     case 'AR':
-      return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, ...clearedPosting, status: AcknowledgementReceiptStatus.DRAFT };
+      return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, ...clearedPosting, ...clearedSubmission, status: AcknowledgementReceiptStatus.DRAFT };
     case 'PVR':
-      return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, ...clearedPosting, status: ProvisionalReceiptStatus.DRAFT };
+      return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, ...clearedPosting, ...clearedSubmission, status: ProvisionalReceiptStatus.DRAFT };
     case 'BI':
       return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, ...clearedPosting, status: BillingInvoiceStatus.DRAFT };
     case 'BILL':
@@ -4344,6 +4611,8 @@ function getPostedSourceStatus(referenceType: string) {
       return PcfRfCountSheetStatus.APPROVED;
     case 'FOPN':
       return FundOpeningStatus.APPROVED;
+    case 'FLMT':
+      return FundLimitRequestStatus.APPROVED;
     case 'ATS':
       return AdvancesToSuppliers.POSTED;
     case 'CA':
@@ -4356,6 +4625,8 @@ function getPostedSourceStatus(referenceType: string) {
       return CollectionReceiptStatus.POSTED;
     case 'BD':
       return BankDepositStatus.POSTED;
+    case PostDatedCheckReferenceType:
+      return PostDatedCheckStatus.POSTED;
     case 'AR':
       return AcknowledgementReceiptStatus.POSTED;
     case 'PVR':
@@ -4407,6 +4678,8 @@ function getDisapprovedSourceStatus(referenceType: string) {
       return PcfRfCountSheetStatus.DISAPPROVED;
     case 'FOPN':
       return FundOpeningStatus.DISAPPROVED;
+    case 'FLMT':
+      return FundLimitRequestStatus.DISAPPROVED;
     case 'ATS':
       return AdvancesToSuppliers.DISAPPROVED;
     case 'CA':
@@ -4419,6 +4692,8 @@ function getDisapprovedSourceStatus(referenceType: string) {
       return CollectionReceiptStatus.DISAPPROVED;
     case 'BD':
       return BankDepositStatus.DISAPPROVED;
+    case PostDatedCheckReferenceType:
+      return PostDatedCheckStatus.DISAPPROVED;
     case 'AR':
       return AcknowledgementReceiptStatus.DISAPPROVED;
     case 'PVR':
@@ -4444,6 +4719,11 @@ export function getExistingOfficialPurchaseNumber(source: Record<string, unknown
 }
 
 async function findApprovalSourceBranchUnitId(db: ApprovalManagementPrismaClient, header: JournalEntryHeaderPayload) {
+  if (header.referenceType === CashVoucherReferenceType || header.referenceType === RequestForPaymentReferenceType) {
+    const args = { where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } };
+    const voucher = header.referenceType === CashVoucherReferenceType ? await db.cashVoucher.findFirst(args) : await db.requestForPayment.findFirst(args);
+    return typeof voucher?.branchUnitId === 'number' ? voucher.branchUnitId : null;
+  }
   if (['OR', 'AR', 'PVR'].includes(header.referenceType)) {
     const receipt =
       header.referenceType === 'OR'
@@ -4514,6 +4794,13 @@ async function isApprovalSourceNumberIssued(
   scope: 'all' | 'branch',
 ) {
   const branchFilter = scope === 'branch' ? { branchUnitId } : {};
+  if (moduleCode === CashVoucherReferenceType) {
+    return Boolean(await db.cashVoucher.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { id: true } }));
+  }
+  if (moduleCode === RequestForPaymentReferenceType) {
+    // Request for Payment numbers are unique in the whole company.
+    return Boolean(await db.requestForPayment.findFirst({ where: { companyId, transactionNo: transactionNumber }, select: { id: true } }));
+  }
   if (['OR', 'AR', 'PVR'].includes(moduleCode)) {
     const receipt =
       moduleCode === 'OR'
@@ -4635,6 +4922,11 @@ async function updateSourceTransaction(db: ApprovalManagementPrismaClient, heade
         where: { companyId: header.companyId, id: header.referenceId, status: BankDepositStatus.FOR_APPROVAL },
         data,
       });
+    case PostDatedCheckReferenceType:
+      return db.postDatedCheckRegistry.updateMany({
+        where: { companyId: header.companyId, id: header.referenceId, status: PostDatedCheckStatus.FOR_APPROVAL },
+        data,
+      });
     case 'DV':
       return db.disbursementVoucher.updateMany({
         where: {
@@ -4669,6 +4961,8 @@ async function updateSourceTransaction(db: ApprovalManagementPrismaClient, heade
       });
     case 'FOPN':
       return db.fundOpening.updateMany({ where: { companyId: header.companyId, id: header.referenceId }, data });
+    case 'FLMT':
+      return db.fundLimitRequest.updateMany({ where: { companyId: header.companyId, id: header.referenceId }, data });
     case 'PRCS':
       return db.pcfRfCountSheet.updateMany({
         where: {
@@ -4855,16 +5149,17 @@ function mapHistoricalApprovalTransaction(transaction: ApprovalTransactionPayloa
     id: reference ? `${reference.referenceType}-${reference.referenceId.toString()}` : `history-${transaction.id}`,
     amount: String(transaction.amount),
     moduleScope,
-    moduleName: transaction.rule.moduleName || moduleScope,
+    moduleName: transaction.moduleName || moduleScope,
     referenceNo: displayReferenceNo,
     ...(referenceId ? { referenceId } : {}),
     remarks: latestRemark,
-    ruleId: transaction.rule.id,
-    ruleName: transaction.rule.routeName,
+    // The Rule filter groups by ID, so records of a deleted rule are grouped by its name.
+    ruleId: transaction.ruleId ?? `deleted:${transaction.ruleName}`,
+    ruleName: transaction.ruleName,
     status,
     requestedAt: transaction.createdAt,
     canUpdateStatus: false,
-    isSequential: isSequentialApprovalRule(transaction.rule),
+    isSequential: transaction.isSequential,
     blockerName: null,
     currentApproverId: null,
     approvers: approvers.map((approver) => ({

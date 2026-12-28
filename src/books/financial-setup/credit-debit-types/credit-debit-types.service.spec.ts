@@ -82,6 +82,11 @@ describe('CreditDebitTypesService', () => {
     expect(result.records[0].id).toBe('1');
   });
 
+  it('allows import only for users who can create memo types', async () => {
+    expect((await service.findAll(user)).permissions.canImport).toBe(true);
+    expect((await service.findAll({ ...user, permissions: ['CDM:view'] })).permissions.canImport).toBe(false);
+  });
+
   it('rejects writes without create permission before accessing records', async () => {
     await expect(service.create({ ...user, permissions: ['CDM:view'] }, dto)).rejects.toBeInstanceOf(ForbiddenException);
     expect(prisma.creditDebitType.create).not.toHaveBeenCalled();

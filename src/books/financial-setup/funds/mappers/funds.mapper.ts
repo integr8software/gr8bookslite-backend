@@ -1,4 +1,4 @@
-import { Prisma } from '#gr8neo/prisma/books';
+import { FundLimitRequestStatus, Prisma } from '#gr8neo/prisma/books';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
 import { CustodianPartySelect, partyDisplayName } from '../../../cash-disbursements/pcf-rf-count-sheet/utils/pcf-rf-custodian.util';
 
@@ -9,6 +9,11 @@ export const FundInclude = {
   fundAccount: { select: { id: true, accountCode: true, accountTitle: true } },
   cashOverAccount: { select: { id: true, accountCode: true, accountTitle: true } },
   cashShortAccount: { select: { id: true, accountCode: true, accountTitle: true } },
+  limitRequests: {
+    where: { status: FundLimitRequestStatus.FOR_APPROVAL },
+    select: { id: true, transactionNo: true, requestedAmount: true, status: true },
+    take: 1,
+  },
 } satisfies Prisma.FundInclude;
 
 export type FundWithRelations = Prisma.FundGetPayload<{ include: typeof FundInclude }>;
@@ -49,6 +54,15 @@ export function mapFund(fund: FundWithRelations, userNames: Map<number, string>)
     activatedAt: fund.activatedAt,
     closedAt: fund.closedAt,
     closureInitiatedAt: fund.closureInitiatedAt,
+    authorizedLimitAmount: fund.authorizedLimitAmount === null ? null : Number(fund.authorizedLimitAmount),
+    pendingLimitRequest: fund.limitRequests[0]
+      ? {
+          id: fund.limitRequests[0].id.toString(),
+          transactionNo: fund.limitRequests[0].transactionNo,
+          requestedAmount: Number(fund.limitRequests[0].requestedAmount),
+          status: fund.limitRequests[0].status,
+        }
+      : null,
     authorizedAmount: Number(fund.authorizedAmount),
     expectedCashAmount: Number(fund.expectedCashAmount),
     reservedAmount: Number(fund.reservedAmount),

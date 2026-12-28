@@ -17,4 +17,9 @@ export class LoginDto {
   @IsOptional()
   @IsBoolean()
   rememberMe?: boolean;
+
+  /** Sign out the user's session on any other device and continue with this login. */
+  @IsOptional()
+  @IsBoolean()
+  forceLogin?: boolean;
 }

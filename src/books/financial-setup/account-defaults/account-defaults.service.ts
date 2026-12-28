@@ -1,7 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { DefaultAccountUsageType } from '#gr8neo/prisma/books';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
-import { CashVoucherSettingsPermissionCode } from '../../../common/constants/module-permission-catalog.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { getActiveCompanyId } from '../../../common/utils/module-access.util';
@@ -10,20 +9,15 @@ import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { StandardDefaultAccountMappings, type AccountRoleDefinition } from '../chart-of-accounts/seed/chart-of-accounts-system-groups.seed';
 import { getAccountRoleIssue } from '../chart-of-accounts/utils/system-account-groups.util';
 import type { AccountDefaultMappingDto, UpdateAccountDefaultsDto } from './dto/account-defaults.dto';
-
-const isCashVoucherRole = (role: AccountRoleDefinition) =>
-  (role.moduleCode === 'CV' && role.accountRole === 'CASH_ON_HAND') || (role.moduleCode === 'BM' && role.accountRole === 'CASH_ON_HAND_PARENT');
+import { CashAccountSelectionModuleCode, readCashAccountSelection, type CashAccountSelectionDto } from './dto/cash-account-selection.dto';
+import { ModuleSettingsService } from '../../system-administration/module-settings/module-settings.service';
 
 const isHiddenInDefaultAccounts = (role: AccountRoleDefinition) => role.moduleCode === 'CD' && role.accountRole === 'ACCOUNTS_PAYABLE_PARENT';
 
 type ScopePermission = { moduleCode: string; action: PermissionAction };
 
-/**
- * Who edits which roles. Default Accounts (DFA, tax roles included) uses view/update;
- * Cash Voucher Settings need CV_SETTINGS:update to view and save; the setup wizard needs COA:create.
- */
 export const AccountDefaultsScopes: Record<
-  'general' | 'cashVoucher' | 'setup',
+  'general' | 'setup',
   { name: string; view: ScopePermission; update: ScopePermission; includes: (role: AccountRoleDefinition) => boolean }
 > = {
   general: {
@@ -31,12 +25,6 @@ export const AccountDefaultsScopes: Record<
     view: { moduleCode: 'DFA', action: PermissionAction.VIEW },
     update: { moduleCode: 'DFA', action: PermissionAction.UPDATE },
     includes: (role) => !isHiddenInDefaultAccounts(role),
-  },
-  cashVoucher: {
-    name: 'Cash Voucher Settings',
-    view: { moduleCode: CashVoucherSettingsPermissionCode, action: PermissionAction.UPDATE },
-    update: { moduleCode: CashVoucherSettingsPermissionCode, action: PermissionAction.UPDATE },
-    includes: isCashVoucherRole,
   },
   setup: {
     name: 'Default Accounts',
@@ -53,6 +41,7 @@ export class AccountDefaultsService {
   constructor(
     private readonly prismaProvider: BooksPrismaService,
     private readonly core: CoreLookupService,
+    private readonly moduleSettings: ModuleSettingsService,
   ) {}
 
   private get prisma() {
@@ -74,7 +63,27 @@ export class AccountDefaultsService {
     return { message: `${AccountDefaultsScopes[scope].name} saved.`, roles: await this.findRoles(companyId, scope) };
   }
 
-  /** Validates every mapping against its role, then saves them all in one transaction. Callers check permissions. */
+  async getCashAccountSelection(user: AuthUser): Promise<CashAccountSelectionDto> {
+    const companyId = getActiveCompanyId(user);
+    await this.authorize(user, companyId, 'general', 'view');
+    const { company } = await this.moduleSettings.readLayers(companyId, null, CashAccountSelectionModuleCode);
+    return { cashAccountSelection: readCashAccountSelection(company) };
+  }
+
+  async saveCashAccountSelection(user: AuthUser, dto: CashAccountSelectionDto): Promise<CashAccountSelectionDto> {
+    const companyId = getActiveCompanyId(user);
+    await this.authorize(user, companyId, 'general', 'update');
+    const { company } = await this.moduleSettings.readLayers(companyId, null, CashAccountSelectionModuleCode);
+    await this.moduleSettings.writeLayer(
+      companyId,
+      null,
+      CashAccountSelectionModuleCode,
+      { ...company, cashAccountSelection: dto.cashAccountSelection },
+      user.id,
+    );
+    return { cashAccountSelection: dto.cashAccountSelection };
+  }
+
   async saveMappings(
     companyId: number,
     userId: number,
@@ -123,7 +132,6 @@ export class AccountDefaultsService {
     );
   }
 
-  /** Required Default Accounts roles (tax roles included) that are unset or no longer fit. */
   async findMissingRequiredRoles(companyId: number) {
     const roles = await this.findRoles(companyId, 'general');
     return roles.filter((role) => role.required && role.issue).map((role) => role.label);

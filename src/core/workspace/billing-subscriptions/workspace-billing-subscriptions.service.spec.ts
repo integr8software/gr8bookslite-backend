@@ -157,7 +157,7 @@ describe('WorkspaceBillingSubscriptionsService', () => {
     expect(response.paymentMethods[0]?.externalPaymentMethodId).toBe('pm_visa_4242');
   });
 
-  it('scopes company query to non-removed memberships for regular ADMIN users', async () => {
+  it('scopes company query to companies the user administers', async () => {
     const { service, companyFindMany } = createService();
 
     const adminUser: AuthUser = {
@@ -177,8 +177,9 @@ describe('WorkspaceBillingSubscriptionsService', () => {
       memberships: {
         some: {
           userId: 25,
+          role: MembershipRole.ADMIN,
           status: {
-            not: MembershipStatus.REMOVED,
+            notIn: [MembershipStatus.REMOVED, MembershipStatus.INVITED],
           },
         },
       },
@@ -206,7 +207,7 @@ describe('WorkspaceBillingSubscriptionsService', () => {
       expect(JSON.stringify(response)).not.toContain('member@x.com');
       expect(membershipFindMany).toHaveBeenCalledTimes(1);
       expect(membershipFindMany.mock.calls[0]?.[0]?.where).toEqual(
-        expect.objectContaining({ userId: 30, role: MembershipRole.ADMIN, status: { not: MembershipStatus.REMOVED } }),
+        expect.objectContaining({ userId: 30, role: MembershipRole.ADMIN, status: { notIn: [MembershipStatus.REMOVED, MembershipStatus.INVITED] } }),
       );
     });
 
@@ -449,6 +450,17 @@ describe('WorkspaceBillingSubscriptionsService', () => {
       // Undo never needs the guard.
       await expect(service.setUserCancelAtPeriodEnd(superAdminUser, 1, 26, false)).resolves.toBeDefined();
       await expect(service.setUserCancelAtPeriodEnd(superAdminUser, 1, 25, true)).resolves.toBeDefined();
+    });
+
+    it("rejects scheduling the owner's seat, which is never billed, but still allows undoing it", async () => {
+      const { service, prisma, memberships } = createAddOnService({});
+      prisma.company.findUnique.mockResolvedValue(buildMockCompany({ createdByUserId: 30 }));
+
+      await expect(service.setUserCancelAtPeriodEnd(companyAdmin, 1, 30, true)).rejects.toThrow(
+        new BadRequestException("The company owner's seat is not a billable add-on."),
+      );
+      expect(memberships.find((m) => m.userId === 30)?.cancelAtPeriodEnd).toBe(false);
+      await expect(service.setUserCancelAtPeriodEnd(companyAdmin, 1, 30, false)).resolves.toBeDefined();
     });
 
     it('rejects the head office', async () => {

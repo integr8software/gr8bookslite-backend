@@ -78,6 +78,23 @@ describe('BooksCompanyProvisioningService', () => {
     expect(updateMany).toHaveBeenCalledWith({ where: { userId: 50 }, data: { userId: null } });
   });
 
+  it('limits activation and removal to the companies of an answered invitation', async () => {
+    const deleteMany = jest.fn().mockResolvedValue({ count: 1 });
+    const updateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const provisioning = new BooksCompanyProvisioningService({ persistence: { party: { deleteMany, updateMany } } } as never);
+
+    await provisioning.activateWorkspaceUserParties(50, [20]);
+    await provisioning.deletePendingWorkspaceUserParties(50, [20]);
+
+    const companyId = { in: [20] };
+    expect(updateMany).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ where: { userId: 50, companyId, pendingUserVerification: true, deletedAt: null } }),
+    );
+    expect(deleteMany).toHaveBeenCalledWith({ where: { userId: 50, companyId, pendingUserVerification: true } });
+    expect(updateMany).toHaveBeenNthCalledWith(2, { where: { userId: 50, companyId }, data: { userId: null } });
+  });
+
   function mockOperations(calls: string[]) {
     for (const [module, method, label] of operations) {
       (jest.spyOn(module, method as never) as unknown as jest.Mock).mockImplementation(async () => {

@@ -13,6 +13,7 @@ type ServiceInvoiceServiceInternals = {
   ) => Promise<void>;
   ensureStatusTransitionAllowed: (currentStatus: ServiceInvoiceStatus, targetStatus: ServiceInvoiceStatus) => void;
   getPartyName: (party: Record<string, unknown>, fallback?: string | null) => string;
+  normalizeInvoiceInput: (dto: Record<string, unknown>) => { dateFrom: Date | null; dateTo: Date | null };
   normalizeStatus: (status: string) => ServiceInvoiceStatus;
   resolveDueDate: (dates: { documentDate: Date; dueDate: Date }, term: unknown) => Date;
   resolveTerm: (tx: unknown, companyId: number, dto: { termId?: string | null; terms?: string | null }, savedTermId?: bigint | null) => Promise<unknown>;
@@ -188,5 +189,32 @@ describe('ServiceInvoiceService', () => {
     } as unknown as Parameters<typeof mapServiceInvoice>[0];
 
     expect(mapServiceInvoice(invoice, new Map()).customerPoNo).toBe('PO-123');
+  });
+
+  it('returns the service period, or null when it is blank', () => {
+    const invoice = {
+      id: 1n,
+      documentDate: new Date('2026-12-14'),
+      dueDate: new Date('2026-12-14'),
+      createdAt: new Date('2026-12-14'),
+      updatedAt: new Date('2026-12-14'),
+      dateFrom: new Date('2026-12-01'),
+      dateTo: null,
+      details: [],
+      journalEntries: [],
+    } as unknown as Parameters<typeof mapServiceInvoice>[0];
+
+    expect(mapServiceInvoice(invoice, new Map())).toMatchObject({ dateFrom: '2026-12-01', dateTo: null });
+  });
+
+  it('accepts a blank or ordered service period and rejects a reversed one', () => {
+    const dto = { currency: 'PHP', documentDate: '2026-12-21', dueDate: '2026-12-21' };
+
+    expect(service.normalizeInvoiceInput(dto)).toMatchObject({ dateFrom: null, dateTo: null });
+    expect(service.normalizeInvoiceInput({ ...dto, dateFrom: '2026-12-01', dateTo: '2026-12-31' })).toMatchObject({
+      dateFrom: new Date('2026-12-01T00:00:00.000Z'),
+      dateTo: new Date('2026-12-31T00:00:00.000Z'),
+    });
+    expect(() => service.normalizeInvoiceInput({ ...dto, dateFrom: '2026-12-31', dateTo: '2026-12-01' })).toThrow('Date To cannot be earlier than Date From.');
   });
 });
