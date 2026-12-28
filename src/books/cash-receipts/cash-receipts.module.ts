@@ -5,6 +5,7 @@ import { OfficialReceiptModule } from './official-receipt/official-receipt.modul
 import { ProvisionalReceiptModule } from './provisional-receipt/provisional-receipt.module';
 import { BankDepositModule } from './bank-deposit/bank-deposit.module';
 import { BankReconciliationModule } from './bank-reconciliation/bank-reconciliation.module';
+import { PostDatedCheckModule } from './post-dated-check/post-dated-check.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { BankReconciliationModule } from './bank-reconciliation/bank-reconciliat
     ProvisionalReceiptModule,
     BankDepositModule,
     BankReconciliationModule,
+    PostDatedCheckModule,
   ],
 })
 export class CashReceiptModule {}

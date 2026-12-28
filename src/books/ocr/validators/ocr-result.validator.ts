@@ -50,7 +50,7 @@ export class OcrResultValidator {
    * Checks that extracted date strings represent valid dates.
    */
   private validateDateFields(data: NormalizedOcrData, warnings: string[]): void {
-    const dateKeys = ['invoiceDate', 'receiptDate', 'statementDate', 'deliveryDate', 'dueDate'];
+    const dateKeys = ['invoiceDate', 'receiptDate', 'checkDate', 'statementDate', 'deliveryDate', 'dueDate'];
 
     for (const key of dateKeys) {
       const candidate = data.fieldCandidates[key]?.[0];

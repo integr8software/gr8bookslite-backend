@@ -12,6 +12,7 @@ type RequestRow = {
   partyCodeSnapshot: string;
   currencyCode: string;
   paymentType: { classification: PaymentTypeClassification } | null;
+  paymentSchedules?: Prisma.JsonValue;
   details: Array<{ id: bigint; lineNumber: number; netPayableAmount: Prisma.Decimal }>;
 };
 
@@ -89,6 +90,19 @@ describe('RequestForPaymentCopySourceService.validateLines', () => {
     await expect(
       service.validateLines(tx as never, { companyId: 7, voucherType: 'DV', lines: [{ requestForPaymentDetailId: 101n, amount: 600 }] }),
     ).rejects.toThrow('RFP-0012 is paid by Cash Voucher, not Disbursement Voucher');
+  });
+
+  it('accepts only Payment Schedule rows of the paid request', async () => {
+    const paymentSchedules = [{ id: 'row-1', installmentNo: 1, dueDate: '2027-01-30', percentage: 100, amount: 1000, remarks: '' }];
+    const { tx } = makeTx(request({ paymentType: { classification: PaymentTypeClassification.CHECK }, paymentSchedules }));
+    const pay = (requestForPaymentScheduleId: string) =>
+      service.validateCopiedDetails(tx as never, {
+        companyId: 7,
+        voucherType: 'DV',
+        details: [{ requestForPaymentDetailId: '101', requestForPaymentScheduleId, netPayableAmount: 600 }],
+      });
+    await expect(pay('row-1')).resolves.toBeUndefined();
+    await expect(pay('other')).rejects.toThrow('does not belong to Request for Payment RFP-0012');
   });
 
   it('allows a Petty Cash Voucher whatever the voucher-type rule says', async () => {

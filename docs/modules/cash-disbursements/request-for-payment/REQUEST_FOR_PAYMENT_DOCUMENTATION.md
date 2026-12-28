@@ -69,3 +69,12 @@ The migration has not been applied, and no live API or database check has been r
 - The validated line amount is `netPayableAmount || debit`, the same value CV/DV store.
 - Voucher candidates are filtered before paging, so `total` counts only payable requests.
 - The status-change `reason` (max 500) is written to the audit event; `partyId` is limited to 40 characters like CV/DV.
+
+## Payment Schedule for checks (26 December 2026, confirmed by the user)
+
+- `requests_for_payment.payment_schedules` (JSONB) stores the scheduled checks. `disbursement_voucher_details.request_for_payment_schedule_id` names the row a voucher line pays. Migration: `20261226140000_request_for_payment_payment_schedule`.
+- The schedule is kept only when the Payment Type is classified CHECK; any save with another Payment Type clears it.
+- `assertReady` checks a schedule that has rows: unique rows, amounts above zero, due dates on or after the RFP Date, and a total equal to the net payable amount. Drafts skip these checks.
+- `getNextRequestForPaymentSchedule` (`utils/request-for-payment-schedule.util.ts`) returns the earliest row vouchers have not fully taken. Linked amounts count against their own row, so a cancelled voucher frees that row. Overpayments and lines without a row are taken from the earliest rows.
+- Request and voucher candidate responses expose it as `nextPaymentSchedule`. The RFP line balance and Closed rules are unchanged.
+- A Disbursement Voucher may pay any amount within the RFP line balance. It is rejected when it names a schedule row of another request.
