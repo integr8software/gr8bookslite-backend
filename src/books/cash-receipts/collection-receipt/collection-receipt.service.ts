@@ -148,7 +148,7 @@ export class CollectionReceiptService {
     this.ensureCan(user, companyId, PermissionAction.VIEW);
     const receipt = await this.findReceiptOrThrow(companyId, parsePositiveBigIntId(id));
     const approval = await this.prisma.approvalTransaction.findFirst({
-      where: { companyId, moduleScope: CollectionReceiptModuleCode, referenceNo: receipt.transactionNo },
+      where: { companyId, moduleScope: CollectionReceiptModuleCode, referenceNo: `${CollectionReceiptReferenceType}-${receipt.id}` },
       include: { approvers: { orderBy: { sequence: 'asc' } } },
     });
     const approverUserIds = approval?.approvers.map((item) => item.userId) ?? [];
@@ -157,7 +157,8 @@ export class CollectionReceiptService {
     return {
       history: {
         createdAt: receipt.createdAt.toISOString(),
-        submittedAt: approval?.createdAt.toISOString() ?? null,
+        // Receipts submitted before submittedAt was saved show when their approval record was created.
+        submittedAt: (receipt.submittedAt ?? (receipt.status === CollectionReceiptStatus.DRAFT ? null : approval?.createdAt))?.toISOString() ?? null,
         status: receipt.status,
         postedAt: receipt.postedAt?.toISOString() ?? null,
         disapprovedAt: receipt.disapprovedAt?.toISOString() ?? null,
@@ -442,7 +443,7 @@ export class CollectionReceiptService {
 
         await this.fundLifecycle?.checkFundDocumentLink(tx, 'CR', collectionReceiptId, { isSubmission: false });
         const edited = await tx.collectionReceipt.findUniqueOrThrow({ where: { id: collectionReceiptId }, include: CollectionReceiptInclude });
-        const saved = wasPosted ? await this.resubmitEditedPostedReceipt(tx, companyId, edited) : edited;
+        const saved = wasPosted ? await this.resubmitEditedPostedReceipt(tx, companyId, edited, user.id) : edited;
         await this.recordReceiptAudit(user, companyId, saved, 'UPDATE');
         return (await this.attachJournalEntries([saved], tx))[0];
       }, MaintenanceTransactionOptions);
@@ -1233,13 +1234,13 @@ export class CollectionReceiptService {
   /** Approve and Disapprove of a submitted receipt belong to its approver in Approval Management. */
   private async assertNotDecidedOutsideApproval(
     companyId: number,
-    current: { status: CollectionReceiptStatus; transactionNo: string },
+    current: { id: bigint; status: CollectionReceiptStatus },
     targetStatus: CollectionReceiptStatus,
   ) {
     if (current.status !== CollectionReceiptStatus.FOR_APPROVAL) return;
     if (targetStatus !== CollectionReceiptStatus.POSTED && targetStatus !== CollectionReceiptStatus.DISAPPROVED) return;
     const approval = await this.prisma.approvalTransaction.findFirst({
-      where: { companyId, moduleScope: CollectionReceiptModuleCode, referenceNo: current.transactionNo },
+      where: { companyId, moduleScope: CollectionReceiptModuleCode, referenceNo: `${CollectionReceiptReferenceType}-${current.id}` },
       select: { id: true },
     });
     if (approval) throw new BadRequestException('Approve or disapprove this Collection Receipt through Approval Management.');
@@ -1263,6 +1264,14 @@ export class CollectionReceiptService {
 
   private getStatusAuditData(targetStatus: CollectionReceiptStatus, userId: number): Prisma.CollectionReceiptUncheckedUpdateInput {
     const now = new Date();
+
+    if (targetStatus === CollectionReceiptStatus.DRAFT) {
+      return { submittedAt: null, submittedByUserId: null };
+    }
+
+    if (targetStatus === CollectionReceiptStatus.FOR_APPROVAL) {
+      return { submittedAt: now, submittedByUserId: userId };
+    }
 
     if (targetStatus === CollectionReceiptStatus.DISAPPROVED) {
       return { disapprovedAt: now, disapprovedByUserId: userId };
@@ -1338,6 +1347,7 @@ export class CollectionReceiptService {
     tx: Prisma.TransactionClient,
     companyId: number,
     receipt: Prisma.CollectionReceiptGetPayload<{ include: typeof CollectionReceiptInclude }>,
+    userId: number,
   ) {
     if (!receipt.partyCodeSnapshot.trim() || receipt.partyCodeSnapshot === 'MANUAL') {
       throw new BadRequestException('Customer is required before submission.');
@@ -1365,6 +1375,8 @@ export class CollectionReceiptService {
         status: targetStatus,
         postedAt: null,
         postedByUserId: null,
+        submittedAt: new Date(),
+        submittedByUserId: userId,
       },
       include: CollectionReceiptInclude,
     });

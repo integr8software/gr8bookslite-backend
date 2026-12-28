@@ -147,7 +147,7 @@ export class AcknowledgementReceiptService {
     this.ensureCan(user, companyId, PermissionAction.VIEW);
     const receipt = await this.findReceiptOrThrow(companyId, parsePositiveBigIntId(id));
     const approval = await this.prisma.approvalTransaction.findFirst({
-      where: { companyId, moduleScope: AcknowledgementReceiptModuleCode, referenceNo: receipt.transactionNo },
+      where: { companyId, moduleScope: AcknowledgementReceiptModuleCode, referenceNo: `${AcknowledgementReceiptReferenceType}-${receipt.id}` },
       include: { approvers: { orderBy: { sequence: 'asc' } } },
     });
     const approverUserIds = approval?.approvers.map((item) => item.userId) ?? [];
@@ -156,7 +156,8 @@ export class AcknowledgementReceiptService {
     return {
       history: {
         createdAt: receipt.createdAt.toISOString(),
-        submittedAt: approval?.createdAt.toISOString() ?? null,
+        // Receipts submitted before submittedAt was saved show when their approval record was created.
+        submittedAt: (receipt.submittedAt ?? (receipt.status === AcknowledgementReceiptStatus.DRAFT ? null : approval?.createdAt))?.toISOString() ?? null,
         status: receipt.status,
         postedAt: receipt.postedAt?.toISOString() ?? null,
         disapprovedAt: receipt.disapprovedAt?.toISOString() ?? null,
@@ -1209,13 +1210,13 @@ export class AcknowledgementReceiptService {
   /** Approve and Disapprove of a submitted receipt belong to its approver in Approval Management. */
   private async assertNotDecidedOutsideApproval(
     companyId: number,
-    current: { status: AcknowledgementReceiptStatus; transactionNo: string },
+    current: { id: bigint; status: AcknowledgementReceiptStatus },
     targetStatus: AcknowledgementReceiptStatus,
   ) {
     if (current.status !== AcknowledgementReceiptStatus.FOR_APPROVAL) return;
     if (targetStatus !== AcknowledgementReceiptStatus.POSTED && targetStatus !== AcknowledgementReceiptStatus.DISAPPROVED) return;
     const approval = await this.prisma.approvalTransaction.findFirst({
-      where: { companyId, moduleScope: AcknowledgementReceiptModuleCode, referenceNo: current.transactionNo },
+      where: { companyId, moduleScope: AcknowledgementReceiptModuleCode, referenceNo: `${AcknowledgementReceiptReferenceType}-${current.id}` },
       select: { id: true },
     });
     if (approval) throw new BadRequestException('Approve or disapprove this Acknowledgement Receipt through Approval Management.');
@@ -1240,8 +1241,12 @@ export class AcknowledgementReceiptService {
   private getStatusAuditData(targetStatus: AcknowledgementReceiptStatus, userId: number): Prisma.AcknowledgementReceiptUncheckedUpdateInput {
     const now = new Date();
 
+    if (targetStatus === AcknowledgementReceiptStatus.DRAFT) {
+      return { submittedAt: null, submittedByUserId: null };
+    }
+
     if (targetStatus === AcknowledgementReceiptStatus.FOR_APPROVAL) {
-      return { approvedAt: null, approvedByUserId: null };
+      return { approvedAt: null, approvedByUserId: null, submittedAt: now, submittedByUserId: userId };
     }
 
     if (targetStatus === AcknowledgementReceiptStatus.DISAPPROVED) {

@@ -147,7 +147,7 @@ export class OfficialReceiptService {
     this.ensureCan(user, companyId, PermissionAction.VIEW);
     const receipt = await this.findReceiptOrThrow(companyId, parsePositiveBigIntId(id));
     const approval = await this.prisma.approvalTransaction.findFirst({
-      where: { companyId, moduleScope: OfficialReceiptModuleCode, referenceNo: receipt.transactionNo },
+      where: { companyId, moduleScope: OfficialReceiptModuleCode, referenceNo: `${OfficialReceiptReferenceType}-${receipt.id}` },
       include: { approvers: { orderBy: { sequence: 'asc' } } },
     });
     const approverUserIds = approval?.approvers.map((item) => item.userId) ?? [];
@@ -156,7 +156,8 @@ export class OfficialReceiptService {
     return {
       history: {
         createdAt: receipt.createdAt.toISOString(),
-        submittedAt: approval?.createdAt.toISOString() ?? null,
+        // Receipts submitted before submittedAt was saved show when their approval record was created.
+        submittedAt: (receipt.submittedAt ?? (receipt.status === OfficialReceiptStatus.DRAFT ? null : approval?.createdAt))?.toISOString() ?? null,
         status: receipt.status,
         postedAt: receipt.postedAt?.toISOString() ?? null,
         disapprovedAt: receipt.disapprovedAt?.toISOString() ?? null,
@@ -1206,13 +1207,13 @@ export class OfficialReceiptService {
   /** Approve and Disapprove of a submitted receipt belong to its approver in Approval Management. */
   private async assertNotDecidedOutsideApproval(
     companyId: number,
-    current: { status: OfficialReceiptStatus; transactionNo: string },
+    current: { id: bigint; status: OfficialReceiptStatus },
     targetStatus: OfficialReceiptStatus,
   ) {
     if (current.status !== OfficialReceiptStatus.FOR_APPROVAL) return;
     if (targetStatus !== OfficialReceiptStatus.POSTED && targetStatus !== OfficialReceiptStatus.DISAPPROVED) return;
     const approval = await this.prisma.approvalTransaction.findFirst({
-      where: { companyId, moduleScope: OfficialReceiptModuleCode, referenceNo: current.transactionNo },
+      where: { companyId, moduleScope: OfficialReceiptModuleCode, referenceNo: `${OfficialReceiptReferenceType}-${current.id}` },
       select: { id: true },
     });
     if (approval) throw new BadRequestException('Approve or disapprove this Official Receipt through Approval Management.');
@@ -1237,8 +1238,12 @@ export class OfficialReceiptService {
   private getStatusAuditData(targetStatus: OfficialReceiptStatus, userId: number): Prisma.OfficialReceiptUncheckedUpdateInput {
     const now = new Date();
 
+    if (targetStatus === OfficialReceiptStatus.DRAFT) {
+      return { submittedAt: null, submittedByUserId: null };
+    }
+
     if (targetStatus === OfficialReceiptStatus.FOR_APPROVAL) {
-      return { approvedAt: null, approvedByUserId: null };
+      return { approvedAt: null, approvedByUserId: null, submittedAt: now, submittedByUserId: userId };
     }
 
     if (targetStatus === OfficialReceiptStatus.DISAPPROVED) {
