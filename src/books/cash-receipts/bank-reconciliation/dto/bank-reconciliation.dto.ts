@@ -82,4 +82,3 @@ export class ConfirmBankStatementCheckDto {
   @MaxLength(80)
   checkNo!: string;
 }
-
