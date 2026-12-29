@@ -1,9 +1,178 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { BankReconciliationService } from './bank-reconciliation.service';
 
+function makeSearchablePdf(pages: string[]): Buffer {
+  const fontId = 3 + pages.length * 2;
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    `<< /Type /Pages /Kids [${pages.map((_, index) => `${3 + index * 2} 0 R`).join(' ')}] /Count ${pages.length} >>`,
+  ];
+  pages.forEach((content, index) => {
+    const pageId = 3 + index * 2;
+    const contentId = pageId + 1;
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${fontId} 0 R >> >> /Contents ${contentId} 0 R >>`);
+    objects.push(`<< /Length ${Buffer.byteLength(content, 'latin1')} >>\nstream\n${content}\nendstream`);
+  });
+  objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  objects.forEach((object, index) => {
+    offsets.push(Buffer.byteLength(pdf, 'latin1'));
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+  });
+  const xrefOffset = Buffer.byteLength(pdf, 'latin1');
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  pdf += offsets
+    .slice(1)
+    .map((offset) => `${offset.toString().padStart(10, '0')} 00000 n \n`)
+    .join('');
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+  return Buffer.from(pdf, 'latin1');
+}
+
 describe('BankReconciliationService statement save', () => {
   const user = { id: 7, companyId: 3, role: AppRole.SUPER_ADMIN, permissions: [] } as unknown as AuthUser;
+
+  it('includes cleared deposit ids in saved reconciliation summaries', async () => {
+    const findMany = jest.fn().mockResolvedValue([
+      {
+        id: 30n,
+        bankAccountId: 9n,
+        endingDate: new Date('2026-12-21'),
+        statementEndingBalance: 500,
+        statementFileName: 'statement.csv',
+        createdAt: new Date('2026-12-21T12:00:00Z'),
+        bankAccount: { bankName: 'AUB', accountNumber: '123' },
+        _count: { lines: 2 },
+        lines: [{ bankDepositId: 11n }],
+      },
+    ]);
+    const provider = { persistence: { bankReconciliation: { findMany } } };
+    const core = {
+      assertCompanyAccess: jest.fn(),
+      findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 4 }),
+    };
+    const service = new BankReconciliationService(provider as never, core as never, {} as never, {} as never);
+
+    await expect(service.list(user, 4)).resolves.toEqual([
+      expect.objectContaining({ clearedDepositIds: ['11'], lineCount: 2, statementFileName: 'statement.csv' }),
+    ]);
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: expect.objectContaining({
+          lines: { where: { bankDepositId: { not: null } }, select: { bankDepositId: true } },
+        }),
+      }),
+    );
+  });
+
+  it('extracts a searchable PDF locally without calling AWS Textract', async () => {
+    const textract = { analyzeTables: jest.fn() };
+    const service = new BankReconciliationService({} as never, { assertCompanyAccess: jest.fn() } as never, {} as never, textract as never);
+    const buffer = readFileSync(join(__dirname, 'fixtures', 'bank-reconciliation-searchable-soa.pdf'));
+
+    await expect(service.extractStatement(user, { buffer, mimetype: 'application/pdf' } as never)).resolves.toEqual({
+      rows: [
+        ['Date', 'Reference', 'Debit', 'Credit'],
+        ['12/27/2026', 'SYNTH-TEST-001', '-', '1234.56'],
+        ['12/27/2026', 'SYNTH-TEST-002', '100.00', '-'],
+      ],
+    });
+    expect(textract.analyzeTables).not.toHaveBeenCalled();
+  });
+
+  it('extracts transaction rows from every page of a searchable PDF without calling AWS Textract', async () => {
+    const textract = { analyzeTables: jest.fn() };
+    const service = new BankReconciliationService({} as never, { assertCompanyAccess: jest.fn() } as never, {} as never, textract as never);
+    const page = (reference: string, amount: string) =>
+      [
+        'BT /F1 10 Tf 60 730 Td (Date) Tj ET',
+        'BT /F1 10 Tf 180 730 Td (Reference) Tj ET',
+        'BT /F1 10 Tf 325 730 Td (Debit) Tj ET',
+        'BT /F1 10 Tf 415 730 Td (Credit) Tj ET',
+        `BT /F1 10 Tf 60 700 Td (12/27/2026) Tj ET`,
+        `BT /F1 10 Tf 180 700 Td (${reference}) Tj ET`,
+        `BT /F1 10 Tf 325 700 Td (-) Tj ET`,
+        `BT /F1 10 Tf 415 700 Td (${amount}) Tj ET`,
+      ].join('\n');
+    const buffer = makeSearchablePdf([page('PAGE-ONE', '100.00'), page('PAGE-TWO', '200.00')]);
+
+    await expect(service.extractStatement(user, { buffer, mimetype: 'application/pdf' } as never)).resolves.toEqual({
+      rows: [
+        ['Date', 'Reference', 'Debit', 'Credit'],
+        ['12/27/2026', 'PAGE-ONE', '-', '100.00'],
+        ['12/27/2026', 'PAGE-TWO', '-', '200.00'],
+      ],
+    });
+    expect(textract.analyzeTables).not.toHaveBeenCalled();
+  });
+
+  it('keeps dated-group transactions and attaches continuation check references', async () => {
+    const textract = { analyzeTables: jest.fn() };
+    const service = new BankReconciliationService({} as never, { assertCompanyAccess: jest.fn() } as never, {} as never, textract as never);
+    const buffer = makeSearchablePdf([
+      [
+        'BT /F1 10 Tf 60 730 Td (TRANSACTION DATE) Tj ET',
+        'BT /F1 10 Tf 180 730 Td (TRANSACTION DESCRIPTION) Tj ET',
+        'BT /F1 10 Tf 325 730 Td (DEBIT) Tj ET',
+        'BT /F1 10 Tf 415 730 Td (CREDIT) Tj ET',
+        'BT /F1 10 Tf 505 730 Td (BALANCE) Tj ET',
+        'BT /F1 10 Tf 60 700 Td (03Nov26) Tj ET',
+        'BT /F1 10 Tf 180 700 Td (ATM WITHDRAWAL) Tj ET',
+        'BT /F1 10 Tf 325 700 Td (1,000.00) Tj ET',
+        'BT /F1 10 Tf 180 680 Td (C94_452_758214) Tj ET',
+        'BT /F1 10 Tf 180 660 Td (ATM WITHDRAWAL) Tj ET',
+        'BT /F1 10 Tf 325 660 Td (56.00) Tj ET',
+        'BT /F1 10 Tf 180 640 Td (C94_452_758215) Tj ET',
+        'BT /F1 10 Tf 60 620 Td (12Nov26) Tj ET',
+        'BT /F1 10 Tf 180 620 Td (CREDIT TRANSFER) Tj ET',
+        'BT /F1 10 Tf 415 620 Td (8,533.89) Tj ET',
+      ].join('\n'),
+    ]);
+
+    await expect(service.extractStatement(user, { buffer, mimetype: 'application/pdf' } as never)).resolves.toEqual({
+      rows: [
+        ['Date', 'Reference', 'Description', 'Debit', 'Credit'],
+        ['03Nov26', 'C94_452_758214', 'ATM WITHDRAWAL', '1,000.00', ''],
+        ['03Nov26', 'C94_452_758215', 'ATM WITHDRAWAL', '56.00', ''],
+        ['12Nov26', '', 'CREDIT TRANSFER', '', '8,533.89'],
+      ],
+    });
+    expect(textract.analyzeTables).not.toHaveBeenCalled();
+  });
+
+  it('extracts BDO-style amount columns and peso suffixes from a searchable PDF', async () => {
+    const textract = { analyzeTables: jest.fn() };
+    const service = new BankReconciliationService({} as never, { assertCompanyAccess: jest.fn() } as never, {} as never, textract as never);
+    const content = [
+      'BT /F1 10 Tf 29 730 Td (Date) Tj ET',
+      'BT /F1 10 Tf 131 730 Td (Details) Tj ET',
+      'BT /F1 10 Tf 263 730 Td (Withdrawals) Tj ET',
+      'BT /F1 10 Tf 354 730 Td (Debit) Tj ET',
+      'BT /F1 10 Tf 404 730 Td (Deposits) Tj ET',
+      'BT /F1 10 Tf 508 730 Td (Balance) Tj ET',
+      'BT /F1 10 Tf 29 700 Td (September 10, 2023) Tj ET',
+      'BT /F1 10 Tf 131 700 Td (Fund Transfer) Tj ET',
+      'BT /F1 10 Tf 463 700 Td (8,717.00 P) Tj ET',
+      'BT /F1 10 Tf 548 700 Td (8,717.00 P) Tj ET',
+      'BT /F1 10 Tf 29 680 Td (September 10, 2023) Tj ET',
+      'BT /F1 10 Tf 131 680 Td (ATM Withdrawal) Tj ET',
+      'BT /F1 10 Tf 316 680 Td (8,700.00) Tj ET',
+      'BT /F1 10 Tf 559 680 Td (17.00 P) Tj ET',
+    ].join('\n');
+
+    await expect(service.extractStatement(user, { buffer: makeSearchablePdf([content]), mimetype: 'application/pdf' } as never)).resolves.toEqual({
+      rows: [
+        ['Date', 'Reference', 'Description', 'Debit', 'Credit'],
+        ['September 10, 2023', '', 'Fund Transfer', '', '8,717.00 P'],
+        ['September 10, 2023', '', 'ATM Withdrawal', '8,700.00', ''],
+      ],
+    });
+    expect(textract.analyzeTables).not.toHaveBeenCalled();
+  });
 
   it('recomputes exact matches from posted deposits and records auto-clear events atomically', async () => {
     const tx = {
@@ -11,8 +180,8 @@ describe('BankReconciliationService statement save', () => {
       bankAccount: { findFirst: jest.fn().mockResolvedValue({ id: 9n }) },
       bankDeposit: {
         findMany: jest.fn().mockResolvedValue([
-          { id: 11n, depositNo: 'BD000001', depositSlipNo: 'SLIP-101', totalAmount: 20000 },
-          { id: 12n, depositNo: 'BD000002', depositSlipNo: 'SLIP-102', totalAmount: 20000 },
+          { id: 11n, depositNo: 'BD000001', depositSlipNo: 'SLIP-101', totalAmount: 20000, depositDate: new Date('2026-12-21') },
+          { id: 12n, depositNo: 'BD000002', depositSlipNo: 'SLIP-102', totalAmount: 20000, depositDate: new Date('2026-12-21') },
         ]),
       },
       bankReconciliation: { create: jest.fn().mockResolvedValue({ id: 30n }) },
@@ -49,7 +218,7 @@ describe('BankReconciliationService statement save', () => {
       },
     };
     const core = { assertCompanyAccess: jest.fn(), findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 4 }) };
-    const service = new BankReconciliationService(provider as never, core as never, {} as never);
+    const service = new BankReconciliationService(provider as never, core as never, {} as never, {} as never);
 
     await service.saveStatement(user, {
       branchUnitId: 4,
@@ -72,7 +241,7 @@ describe('BankReconciliationService statement save', () => {
     expect(tx.bankReconciliationLine.createMany).toHaveBeenCalledWith({
       data: [
         expect.objectContaining({ rowNo: 2, status: 'CLEARED', bankDepositId: 11n, clearedByUserId: 7 }),
-        expect.objectContaining({ rowNo: 3, status: 'UNMATCHED', bankDepositId: null }),
+        expect.objectContaining({ rowNo: 3, status: 'REVIEW', bankDepositId: null }),
       ],
     });
     expect(tx.bankReconciliationEvent.createMany).toHaveBeenCalledWith({
@@ -94,7 +263,7 @@ describe('BankReconciliationService statement save', () => {
     };
     const provider = { persistence: { $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)) } };
     const core = { assertCompanyAccess: jest.fn() };
-    const service = new BankReconciliationService(provider as never, core as never, {} as never);
+    const service = new BankReconciliationService(provider as never, core as never, {} as never, {} as never);
 
     await expect(service.clear(user, '30', '41', { bankDepositId: '99' })).rejects.toThrow('Choose a posted deposit');
     expect(tx.bankDeposit.findFirst).toHaveBeenCalledWith({
@@ -119,7 +288,7 @@ describe('BankReconciliationService statement save', () => {
       },
     };
     const core = { assertCompanyAccess: jest.fn(), findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 4 }) };
-    const service = new BankReconciliationService(provider as never, core as never, {} as never);
+    const service = new BankReconciliationService(provider as never, core as never, {} as never, {} as never);
 
     await expect(service.bookBalance(user, 4, '9', '2026-12-21')).resolves.toMatchObject({ bookBalance: 1100, totalDebit: 1500, totalCredit: 400 });
     expect(aggregate).toHaveBeenCalledWith({
@@ -159,7 +328,7 @@ describe('BankReconciliationService statement save', () => {
       },
     };
     const core = { assertCompanyAccess: jest.fn(), findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 4 }) };
-    const service = new BankReconciliationService(provider as never, core as never, {} as never);
+    const service = new BankReconciliationService(provider as never, core as never, {} as never, {} as never);
 
     await expect(service.releasedCheckCandidates(user, 4, '9', '2026-12-21')).resolves.toMatchObject([{ id: 'DV:20:CHK-10', checkNo: 'CHK-10', amount: 500 }]);
     expect(findMany).toHaveBeenCalledWith(
@@ -194,7 +363,7 @@ describe('BankReconciliationService statement save', () => {
       },
     };
     const core = { assertCompanyAccess: jest.fn(), findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 4 }) };
-    const service = new BankReconciliationService(provider as never, core as never, {} as never);
+    const service = new BankReconciliationService(provider as never, core as never, {} as never, {} as never);
 
     await expect(service.releasedCheckCandidates(user, 4, '9', '2026-12-23')).resolves.toMatchObject([
       { id: 'DV:21:TEST-SBR-0001', voucherNo: 'DV000021', checkNo: 'TEST-SBR-0001', amount: 2000 },
@@ -265,7 +434,7 @@ describe('BankReconciliationService statement save', () => {
     };
     const checkRelease = { applyStatus: jest.fn() };
     const core = { assertCompanyAccess: jest.fn() };
-    const service = new BankReconciliationService(provider as never, core as never, checkRelease as never);
+    const service = new BankReconciliationService(provider as never, core as never, checkRelease as never, {} as never);
 
     await service.confirmCheck(user, '30', '41', { voucherId: '20', checkNo: 'CHK-10' });
 
@@ -310,7 +479,7 @@ describe('BankReconciliationService statement save', () => {
     };
     const provider = { persistence: { $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)) } };
     const checkRelease = { applyStatus: jest.fn() };
-    const service = new BankReconciliationService(provider as never, { assertCompanyAccess: jest.fn() } as never, checkRelease as never);
+    const service = new BankReconciliationService(provider as never, { assertCompanyAccess: jest.fn() } as never, checkRelease as never, {} as never);
 
     await expect(service.confirmCheck(user, '30', '41', { voucherId: '20', checkNo: 'CHK-10' })).rejects.toThrow('ambiguous');
     expect(checkRelease.applyStatus).not.toHaveBeenCalled();

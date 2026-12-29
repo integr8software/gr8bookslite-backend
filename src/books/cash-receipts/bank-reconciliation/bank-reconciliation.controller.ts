@@ -1,10 +1,13 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Get, Param, Patch, Post, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiConsumes, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import { BankReconciliationService } from './bank-reconciliation.service';
 import { ClearBankStatementLineDto, ConfirmBankStatementCheckDto, SaveBankStatementDto } from './dto/bank-reconciliation.dto';
+import { MAX_OCR_FILE_SIZE_BYTES } from '../../ocr/ocr.service';
+import type { UploadedOcrDocumentFile } from '../../ocr/types/uploaded-ocr-document-file.type';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -56,6 +59,15 @@ export class BankReconciliationController {
   @ApiCreatedResponse({ description: 'Bank statement saved with its parsed lines and match results.' })
   saveStatement(@CurrentUser() user: AuthUser, @Body() dto: SaveBankStatementDto) {
     return this.reconciliations.saveStatement(user, dto);
+  }
+
+  @Post('statement/extract')
+  @ApiOperation({ summary: 'Extract statement table rows from a PDF or image for user review' })
+  @ApiConsumes('multipart/form-data')
+  @ApiOkResponse({ description: 'Extracted table rows ready for the bank statement preview.' })
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_OCR_FILE_SIZE_BYTES } }))
+  extractStatement(@CurrentUser() user: AuthUser, @UploadedFile() file: UploadedOcrDocumentFile | undefined) {
+    return this.reconciliations.extractStatement(user, file);
   }
 
   @Patch(':id/lines/:lineId/clear')
