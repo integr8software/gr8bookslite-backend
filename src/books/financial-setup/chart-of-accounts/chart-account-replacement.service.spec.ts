@@ -74,7 +74,7 @@ describe('ChartAccountReplacementService', () => {
     const result = await service.replace(user, {
       rows: [
         {
-          accountName: 'Equity',
+          accountTitle: 'Equity',
           accountCode: '3000000',
           accountLevel: 'MAJOR',
           parentRowIndex: null,
@@ -86,7 +86,7 @@ describe('ChartAccountReplacementService', () => {
           showTotal: true,
         },
         {
-          accountName: 'Capital Stock',
+          accountTitle: 'Capital Stock',
           accountCode: '3100000',
           accountLevel: 'SPECIFIC',
           parentRowIndex: 0,
@@ -126,14 +126,14 @@ describe('ChartAccountReplacementService', () => {
       if (sql.includes('SELECT EXISTS')) return [{ exists: true }];
       return [];
     });
-    await expect(service.replace(user, { rows: [{ accountName: 'Equity', accountLevel: 'MAJOR' }] } as never)).rejects.toThrow(ConflictException);
+    await expect(service.replace(user, { rows: [{ accountTitle: 'Equity', accountLevel: 'MAJOR' }] } as never)).rejects.toThrow(ConflictException);
     expect(calls.filter((sql) => /^(INSERT|UPDATE|DELETE)\b/.test(sql))).toEqual([]);
     expect(tx.chartAccount.create).not.toHaveBeenCalled();
   });
 
   it('rolls back when an uploaded row has no account code', async () => {
     const { service, tx } = fixture();
-    await expect(service.replace(user, { rows: [{ accountName: 'Equity', accountCode: '' }] } as never)).rejects.toThrow('needs an Account Code');
+    await expect(service.replace(user, { rows: [{ accountTitle: 'Equity', accountCode: '' }] } as never)).rejects.toThrow('needs an Account Code');
     expect(tx.chartAccount.create).not.toHaveBeenCalled();
   });
 

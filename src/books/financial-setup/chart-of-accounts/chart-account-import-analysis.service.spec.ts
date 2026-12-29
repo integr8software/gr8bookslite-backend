@@ -15,7 +15,7 @@ describe('suggestChartAccountImportMapping', () => {
         'Class',
       ]),
     ).toEqual([
-      'accountName',
+      'accountTitle',
       'sourceAccountCode',
       'parentAccount',
       'accountLevel',

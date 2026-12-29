@@ -23,7 +23,7 @@ describe('buildPartyAccountingAccountOptions', () => {
     );
     expect(result.defaultAccounts.employeePayableAccount).toBe('902');
     expect(result.accountOptions.employeePayableAccount).toEqual([
-      expect.objectContaining({ id: '902', accountName: 'Employee Reimbursement Payable', accountNumber: '2010004005' }),
+      expect.objectContaining({ id: '902', accountTitle: 'Employee Reimbursement Payable', accountNumber: '2010004005' }),
     ]);
   });
 

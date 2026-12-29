@@ -56,15 +56,17 @@ export function findOrphanRows(rows: ChartAccountImportRow[]) {
     .map((row) => ({ row, candidates: groups.filter((group) => group !== row && group.accountType === row.accountType && canHold(group, row)) }));
 }
 
-/** Suggested fixes per row: a parent for each orphan (AI's pick, else an added General group), contra and nature checks, and AI title and type checks. */
-export function suggestChartFixes(rows: ChartAccountImportRow[], addedRowNumbers: number[], ai: AiChartReview = {}): ChartRowSuggestion[] {
+const belowMajor = (candidates: ChartAccountImportRow[]) => candidates.find((group) => group.accountLevel !== ChartAccountLevel.MAJOR) ?? candidates[0];
+
+/** Suggested fixes per row: a parent for each orphan (AI's pick, else a fitting group below a Major), contra and nature checks, and AI title and type checks. */
+export function suggestChartFixes(rows: ChartAccountImportRow[], ai: AiChartReview = {}): ChartRowSuggestion[] {
   const suggestions: ChartRowSuggestion[] = [];
   const byRow = new Map(rows.map((row) => [row.rowNumber, row]));
 
   for (const { row, candidates } of findOrphanRows(rows)) {
     const aiCode = ai.parents?.find((item) => item.row === row.rowNumber)?.parentAccountCode;
     const aiPick = candidates.find((group) => group.accountCode === aiCode);
-    const pick = aiPick ?? candidates.find((group) => addedRowNumbers.includes(group.rowNumber)) ?? candidates[0];
+    const pick = aiPick ?? belowMajor(candidates);
     suggestions.push(
       pick
         ? {
@@ -82,7 +84,18 @@ export function suggestChartFixes(rows: ChartAccountImportRow[], addedRowNumbers
 
   for (const row of rows) {
     const { accountType: type, accountNature: nature, accountTitle: title } = row;
-    if (!type || !nature || !Types.includes(type) || isYes(row.contraAccount)) continue;
+    if (!type || !nature || !Types.includes(type)) continue;
+    if (isYes(row.contraAccount)) {
+      const contraNature = oppositeNature(normalNature(type));
+      if (nature !== contraNature) {
+        suggestions.push({
+          row: row.rowNumber,
+          message: `A contra ${type} account reduces its group, so it usually has ${contraNature} nature; this row has ${nature}.`,
+          changes: { accountNature: contraNature },
+        });
+      }
+      continue;
+    }
     // Allowance and accumulated depreciation reduce assets; an expense such as "Rice Allowance" is not a contra account.
     if (type === ChartAccountType.ASSET && ContraTitle.test(title ?? '')) {
       const contraNature = oppositeNature(normalNature(type));
@@ -109,10 +122,9 @@ export function suggestChartFixes(rows: ChartAccountImportRow[], addedRowNumbers
 
   const byCode = new Map(rows.filter((row) => row.accountCode).map((row) => [row.accountCode!.trim(), row]));
   const groups = rows.filter((row) => row.accountCode && !isYes(row.isPostingAccount));
-  // A parent must have the row's type (as Chart of Accounts maintenance requires): an added General group first, as for orphans.
+  // A parent must have the row's type (as Chart of Accounts maintenance requires), below a Major when one fits, as for orphans.
   const parentOfType = (row: ChartAccountImportRow, type: string) => {
-    const candidates = groups.filter((group) => group !== row && group.accountType === type && canHold(group, row));
-    return candidates.find((group) => addedRowNumbers.includes(group.rowNumber)) ?? candidates[0];
+    return belowMajor(groups.filter((group) => group !== row && group.accountType === type && canHold(group, row)));
   };
   const retypedByAi = new Set<number>();
   // AI answers vary (QA 2026-12-17: "Cost of Sales" typed REVENUE was missed): a cost typed as revenue is always flagged.
@@ -138,11 +150,18 @@ export function suggestChartFixes(rows: ChartAccountImportRow[], addedRowNumbers
     });
     // A child must have its parent's type, so the accounts under a retyped group take the same type.
     if (isYes(row.isPostingAccount)) continue;
-    const below = (code: string): ChartAccountImportRow[] =>
+    // seen stops a parent loop (a row that is its own parent) from recursing forever.
+    const below = (code: string, seen: Set<string>): ChartAccountImportRow[] =>
       rows
         .filter((child) => child.parentAccountCode?.trim() === code)
-        .flatMap((child) => [child, ...(child.accountCode ? below(child.accountCode.trim()) : [])]);
-    for (const child of row.accountCode ? below(row.accountCode.trim()) : []) {
+        .flatMap((child) => {
+          const childCode = child.accountCode?.trim();
+          if (!childCode || seen.has(childCode)) return [child];
+          return [child, ...below(childCode, new Set(seen).add(childCode))];
+        });
+    const rootCode = row.accountCode?.trim();
+    for (const child of rootCode ? below(rootCode, new Set([rootCode])) : []) {
+      if (child === row) continue;
       if (retypedByAi.has(child.rowNumber) || child.accountType === type) continue;
       retypedByAi.add(child.rowNumber);
       suggestions.push({

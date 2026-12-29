@@ -102,7 +102,7 @@ export function buildPartyAccountingAccountOptions(
           {
             ...mapPartyAccountingAccountOption(type.expenseCoa),
             id: type.id.toString(),
-            accountName: type.name,
+            accountTitle: type.name,
             description: type.description ?? type.expenseCoa.accountTitle,
           },
         ]
@@ -183,7 +183,7 @@ function mapPartyAccountingAccountOption(account: ChartAccount): PartyAccounting
   return {
     id: account.id.toString(),
     accountNumber: account.accountCode,
-    accountName: account.accountTitle,
+    accountTitle: account.accountTitle,
     accountType: mapPartyAccountingAccountType(account),
     statementGroup: account.statementSection ?? '',
     statementSection: account.statementSection ?? '',

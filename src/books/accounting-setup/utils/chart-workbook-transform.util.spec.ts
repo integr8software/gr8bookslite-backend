@@ -1,5 +1,5 @@
 import { validateChartAccountImport } from './chart-account-import.util';
-import { addMissingSubGroups, transformChartWorkbookRows, type WorkbookRow } from './chart-workbook-transform.util';
+import { transformChartWorkbookRows, type WorkbookRow } from './chart-workbook-transform.util';
 
 // Shape of a legacy export: no parent column, its own words for type, posting and status.
 const legacyRow = (rowNumber: number, code: string, title: string, kind: 'Grouping' | 'Posting', type: string, status = 'Active'): WorkbookRow => ({
@@ -165,7 +165,7 @@ describe('transformChartWorkbookRows', () => {
   });
 });
 
-describe('addMissingSubGroups', () => {
+describe('legacy chart posting under a Major', () => {
   // A legacy chart that posts straight under its top group, as in an old-system export.
   const rows = () =>
     transformChartWorkbookRows(
@@ -179,29 +179,46 @@ describe('addMissingSubGroups', () => {
       legacyMapping,
     );
 
-  it('adds one Sub Account 1 group under each major with Specific children, coded like its siblings', () => {
-    const before = validateChartAccountImport(rows());
-    expect(before.failures).toEqual([]);
+  it('keeps Specific accounts under their Major and adds no account the file does not have', () => {
+    const transformed = rows();
 
-    const { rows: fixed, addedRowNumbers } = addMissingSubGroups(rows());
-
-    expect(addedRowNumbers).toEqual([7]);
-    expect(fixed.map((row) => [row.accountCode, row.parentAccountCode, row.accountLevel])).toEqual([
+    expect(transformed.map((row) => [row.accountCode, row.parentAccountCode, row.accountLevel])).toEqual([
       ['5000000', '', 'MAJOR'],
-      ['5900000', '5000000', 'SUB1'],
-      ['5010100', '5900000', 'SPECIFIC'],
-      ['5010200', '5900000', 'SPECIFIC'],
+      ['5010100', '5000000', 'SPECIFIC'],
+      ['5010200', '5000000', 'SPECIFIC'],
       ['5800000', '5000000', 'SUB1'],
       ['5800100', '5800000', 'SPECIFIC'],
     ]);
-    expect(fixed[1]).toMatchObject({ accountTitle: 'Cost Of Sales - General', accountType: 'EXPENSE', isPostingAccount: 'No', status: 'ACTIVE' });
-    expect(validateChartAccountImport(fixed).failures).toEqual([]);
+    expect(validateChartAccountImport(transformed).failures).toEqual([]);
   });
 
-  it('uses the chosen suffix and title, and skips codes already taken', () => {
-    const taken = [...rows(), { ...rows()[0], rowNumber: 9, accountCode: '5000000-X', accountLevel: 'SUB1', parentAccountCode: '5000000' }];
-    const { rows: fixed } = addMissingSubGroups(taken, { titleTemplate: 'Other {title}', codeMode: 'SUFFIX', codeSuffix: '-X' });
-
-    expect(fixed.find((row) => row.rowNumber === 10)).toMatchObject({ accountCode: '5000000-X2', accountTitle: 'Other Cost Of Sales' });
+  it('gives a contra account the opposite nature, rejects unknown statuses and ignores prototype value keys', () => {
+    const mapping = {
+      columns: {
+        accountCode: 'Code',
+        accountTitle: 'Title',
+        parentAccountCode: 'Parent',
+        accountLevel: 'Level',
+        accountType: 'Type',
+        contraAccount: 'Contra',
+        status: 'Status',
+      },
+      values: { accountType: {} },
+    };
+    const sheet: WorkbookRow[] = [
+      { rowNumber: 2, cells: { Code: '1000', Title: 'Assets', Parent: '', Level: 'MAJOR', Type: 'ASSET', Contra: '', Status: '' } },
+      {
+        rowNumber: 3,
+        cells: { Code: '1290', Title: 'Accumulated Depreciation', Parent: '1000', Level: 'SPECIFIC', Type: 'ASSET', Contra: 'Yes', Status: 'Closed' },
+      },
+      { rowNumber: 4, cells: { Code: '1300', Title: 'Odd', Parent: '1000', Level: 'SPECIFIC', Type: 'constructor', Contra: 'No', Status: 'inactive' } },
+    ];
+    const rows = transformChartWorkbookRows(sheet, mapping);
+    expect(rows.map((row) => [row.accountNature, row.status])).toEqual([
+      ['DEBIT', 'ACTIVE'],
+      ['CREDIT', 'CLOSED'],
+      ['', 'INACTIVE'],
+    ]);
+    expect(validateChartAccountImport(rows).failures.map((failure) => failure.row)).toContain(3);
   });
 });

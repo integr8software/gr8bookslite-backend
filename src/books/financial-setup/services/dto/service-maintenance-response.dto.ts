@@ -163,7 +163,7 @@ export class ServiceMaintenanceAccountOptionResponseDto {
   accountNumber!: string;
 
   @ApiProperty()
-  accountName!: string;
+  accountTitle!: string;
 
   @ApiPropertyOptional({ nullable: true })
   description?: string | null;

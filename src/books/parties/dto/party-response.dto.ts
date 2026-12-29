@@ -522,7 +522,7 @@ export class PartyAccountingAccountOptionResponseDto {
   accountNumber!: string;
 
   @ApiProperty()
-  accountName!: string;
+  accountTitle!: string;
 
   @ApiProperty()
   accountType!: string;

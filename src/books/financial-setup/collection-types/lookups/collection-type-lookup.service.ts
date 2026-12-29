@@ -88,7 +88,7 @@ export class CollectionTypeLookupService {
       accounts: accounts.map((account) => ({
         id: account.id.toString(),
         accountNumber: account.accountCode,
-        accountName: account.accountTitle,
+        accountTitle: account.accountTitle,
         accountType: account.accountType,
         statementGroup: 'Income Statement',
         statementSection: account.statementSection ?? 'Revenues',

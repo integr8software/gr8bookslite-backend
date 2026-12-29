@@ -94,7 +94,7 @@ export class ServicesLookupService {
     return accounts.map((account) => ({
       id: account.id.toString(),
       accountNumber: account.accountCode,
-      accountName: account.accountTitle,
+      accountTitle: account.accountTitle,
       description: account.description ?? '',
       accountType: account.accountType ?? '',
       accountCategory: account.accountLevel === ChartAccountLevel.SPECIFIC ? 'Detail' : 'Header',

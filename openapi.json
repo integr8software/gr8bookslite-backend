@@ -29143,6 +29143,26 @@
         ]
       }
     },
+    "/api/v1/cash-receipts/bank-reconciliation/statement/extract": {
+      "post": {
+        "operationId": "BankReconciliationController_extractStatement_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Extracted table rows ready for the bank statement preview."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Extract statement table rows from a PDF or image for user review",
+        "tags": [
+          "Bank Reconciliation"
+        ]
+      }
+    },
     "/api/v1/cash-receipts/bank-reconciliation/{id}/lines/{lineId}/clear": {
       "patch": {
         "operationId": "BankReconciliationController_clear_v1",
@@ -45707,13 +45727,13 @@
               "enum": [
                 "description",
                 "status",
+                "accountTitle",
                 "accountLevel",
                 "accountType",
                 "statementSection",
                 "reportAlias",
                 "isPostingAccount",
                 "parentAccount",
-                "accountName",
                 "sourceAccountCode",
                 "normalBalance",
                 "showInReports"
@@ -45770,7 +45790,7 @@
             "minLength": 1,
             "maxLength": 20
           },
-          "accountName": {
+          "accountTitle": {
             "type": "string",
             "maxLength": 250
           },
@@ -45834,7 +45854,7 @@
         },
         "required": [
           "accountCode",
-          "accountName",
+          "accountTitle",
           "accountLevel",
           "accountType",
           "accountNature",
@@ -47465,32 +47485,6 @@
           "rowNumber"
         ]
       },
-      "ChartGroupOptionsDto": {
-        "type": "object",
-        "properties": {
-          "titleTemplate": {
-            "type": "string",
-            "maxLength": 100,
-            "description": "{title} is replaced by the major account title."
-          },
-          "codeMode": {
-            "enum": [
-              "NEXT_FREE",
-              "SUFFIX"
-            ],
-            "type": "string"
-          },
-          "codeSuffix": {
-            "type": "string",
-            "maxLength": 10
-          }
-        },
-        "required": [
-          "titleTemplate",
-          "codeMode",
-          "codeSuffix"
-        ]
-      },
       "PreviewChartWorkbookDto": {
         "type": "object",
         "properties": {
@@ -47500,9 +47494,6 @@
             "items": {
               "$ref": "#/components/schemas/WorkbookRowDto"
             }
-          },
-          "groups": {
-            "$ref": "#/components/schemas/ChartGroupOptionsDto"
           },
           "mapping": {
             "$ref": "#/components/schemas/WorkbookSheetMappingDto"
@@ -47672,12 +47663,6 @@
               "$ref": "#/components/schemas/ChartAccountImportRowDto"
             }
           },
-          "addedRowNumbers": {
-            "type": "array",
-            "items": {
-              "type": "number"
-            }
-          },
           "failures": {
             "type": "array",
             "items": {
@@ -47699,7 +47684,6 @@
         },
         "required": [
           "rows",
-          "addedRowNumbers",
           "failures",
           "suggestions",
           "mappingSuggestions"
@@ -49268,6 +49252,10 @@
             "type": "string",
             "nullable": true
           },
+          "projectManager": {
+            "type": "string",
+            "nullable": true
+          },
           "description": {
             "type": "string",
             "nullable": true
@@ -49302,6 +49290,7 @@
           "projectName",
           "projectBudget",
           "address",
+          "projectManager",
           "description",
           "status",
           "createdBy",
@@ -49558,6 +49547,10 @@
             "type": "string",
             "maxLength": 500
           },
+          "projectManager": {
+            "type": "string",
+            "maxLength": 150
+          },
           "description": {
             "type": "string",
             "maxLength": 500
@@ -49610,6 +49603,10 @@
           "address": {
             "type": "string",
             "maxLength": 500
+          },
+          "projectManager": {
+            "type": "string",
+            "maxLength": 150
           },
           "description": {
             "type": "string",
@@ -52348,7 +52345,7 @@
           "accountNumber": {
             "type": "string"
           },
-          "accountName": {
+          "accountTitle": {
             "type": "string"
           },
           "accountType": {
@@ -52384,7 +52381,7 @@
         "required": [
           "id",
           "accountNumber",
-          "accountName",
+          "accountTitle",
           "accountType",
           "statementGroup",
           "statementSection",
@@ -56485,7 +56482,7 @@
           "accountNumber": {
             "type": "string"
           },
-          "accountName": {
+          "accountTitle": {
             "type": "string"
           },
           "accountType": {
@@ -56513,7 +56510,7 @@
         "required": [
           "id",
           "accountNumber",
-          "accountName",
+          "accountTitle",
           "accountType",
           "statementGroup",
           "statementSection",
@@ -56980,7 +56977,7 @@
           "accountNumber": {
             "type": "string"
           },
-          "accountName": {
+          "accountTitle": {
             "type": "string"
           },
           "accountType": {
@@ -57008,7 +57005,7 @@
         "required": [
           "id",
           "accountNumber",
-          "accountName",
+          "accountTitle",
           "accountType",
           "statementGroup",
           "statementSection",
@@ -57416,7 +57413,7 @@
           "accountNumber": {
             "type": "string"
           },
-          "accountName": {
+          "accountTitle": {
             "type": "string"
           },
           "description": {
@@ -57458,7 +57455,7 @@
         "required": [
           "id",
           "accountNumber",
-          "accountName"
+          "accountTitle"
         ]
       },
       "ServiceMaintenanceAccountOptionsResponseDto": {
@@ -60900,7 +60897,7 @@
           "moduleScope",
           "validUntil",
           "approvers",
-            "approversWithoutAccess",
+          "approversWithoutAccess",
           "createdAt",
           "updatedAt"
         ]
@@ -61669,9 +61666,9 @@
           },
           "reviewPolicy": {
             "enum": [
+              "Standard Review",
               "Always Require Review",
-              "Review Low-Confidence Fields",
-              "Standard Review"
+              "Review Low-Confidence Fields"
             ],
             "type": "string"
           },

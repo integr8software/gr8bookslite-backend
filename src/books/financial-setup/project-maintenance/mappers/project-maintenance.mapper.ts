@@ -8,6 +8,7 @@ export function mapProjectMaintenance(project: ProjectMaintenance, userNames: Ma
     projectName: project.projectName,
     projectBudget: project.projectBudget.toNumber(),
     address: project.address ?? '',
+    projectManager: project.projectManager ?? '',
     description: project.projectDescription ?? '',
     status: project.status,
     createdBy: project.createdByUserId === null ? SystemGeneratedAuditLabel : (userNames.get(project.createdByUserId) ?? null),

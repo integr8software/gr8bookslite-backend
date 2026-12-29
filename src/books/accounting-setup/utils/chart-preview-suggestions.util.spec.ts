@@ -26,16 +26,16 @@ describe('suggestChartFixes', () => {
     row(7, '5006000', 'Rice Allowance', { parentAccountCode: '5900000' }),
   ];
 
-  it('suggests an added General group as parent for an orphan, and the AI pick when it is a candidate', () => {
-    expect(suggestChartFixes(rows, [2]).find((item) => item.row === 4)?.changes).toEqual({ parentAccountCode: '5900000' });
-    const ai = suggestChartFixes(rows, [2], { parents: [{ row: 4, parentAccountCode: '5100000' }] });
+  it('suggests a group below the Major as parent for an orphan, and the AI pick when it is a candidate', () => {
+    expect(suggestChartFixes(rows).find((item) => item.row === 4)?.changes).toEqual({ parentAccountCode: '5900000' });
+    const ai = suggestChartFixes(rows, { parents: [{ row: 4, parentAccountCode: '5100000' }] });
     expect(ai.find((item) => item.row === 4)?.changes).toEqual({ parentAccountCode: '5100000' });
-    const invalid = suggestChartFixes(rows, [2], { parents: [{ row: 4, parentAccountCode: '9999999' }] });
+    const invalid = suggestChartFixes(rows, { parents: [{ row: 4, parentAccountCode: '9999999' }] });
     expect(invalid.find((item) => item.row === 4)?.changes).toEqual({ parentAccountCode: '5900000' });
   });
 
   it('suggests contra and nature fixes without applying them', () => {
-    const suggestions = suggestChartFixes(rows, [2]);
+    const suggestions = suggestChartFixes(rows);
     expect(suggestions.find((item) => item.row === 5)?.changes).toEqual({ accountNature: 'CREDIT', contraAccount: 'Yes' });
     expect(suggestions.find((item) => item.row === 6)?.changes).toEqual({ accountNature: 'CREDIT' });
     expect(rows[4].accountNature).toBe('DEBIT');
@@ -43,12 +43,12 @@ describe('suggestChartFixes', () => {
   });
 
   it('drops a nature hint when AI suggests a type for the row', () => {
-    const suggestions = suggestChartFixes(rows, [2], { types: [{ row: 6, accountType: 'ASSET' }] });
+    const suggestions = suggestChartFixes(rows, { types: [{ row: 6, accountType: 'ASSET' }] });
     expect(suggestions.filter((item) => item.row === 6).map((item) => item.changes)).toEqual([{ accountType: 'ASSET', accountNature: 'DEBIT' }]);
   });
 
   it('keeps only valid AI titles and types', () => {
-    const suggestions = suggestChartFixes(rows, [2], {
+    const suggestions = suggestChartFixes(rows, {
       titles: [
         { row: 4, accountTitle: 'Transportation and Travel' },
         { row: 99, accountTitle: 'x' },
@@ -80,7 +80,7 @@ describe('suggestChartFixes', () => {
       row(5, '5500200', 'Other Income', { parentAccountCode: '5590000' }),
       row(6, '4101000', 'Cost of Services', { parentAccountCode: '4900000' }),
     ];
-    const suggestions = suggestChartFixes(mixed, [2, 4], { types: [{ row: 5, accountType: 'REVENUE' }] });
+    const suggestions = suggestChartFixes(mixed, { types: [{ row: 5, accountType: 'REVENUE' }] });
     expect(suggestions.find((item) => item.row === 5)?.changes).toEqual({ accountType: 'REVENUE', accountNature: 'CREDIT', parentAccountCode: '4900000' });
     expect(suggestions.find((item) => item.row === 6)?.changes).toEqual({ parentAccountCode: '5590000' });
   });
@@ -93,11 +93,31 @@ describe('suggestChartFixes', () => {
       row(3, '41000200', 'Applied Direct Labor', { ...revenue, parentAccountCode: '41000000' }),
       row(4, '50000000', 'Expenses', { accountLevel: 'MAJOR', isPostingAccount: 'No' }),
     ];
-    const suggestions = suggestChartFixes(chart, []);
+    const suggestions = suggestChartFixes(chart);
     expect(suggestions.filter((item) => item.row === 2).map((item) => item.changes)).toEqual([
       { accountType: 'EXPENSE', accountNature: 'DEBIT', parentAccountCode: '50000000' },
     ]);
     expect(suggestions.find((item) => item.row === 3)?.changes).toEqual({ accountType: 'EXPENSE', accountNature: 'DEBIT' });
+  });
+
+  it('retypes a group caught in a parent loop without recursing forever', () => {
+    const revenue = { accountType: 'REVENUE', accountNature: 'CREDIT', accountLevel: 'SUB1', isPostingAccount: 'No' };
+    const looped = [
+      row(1, '4100', 'Cost of Services', { ...revenue, parentAccountCode: '4100' }),
+      row(2, '4200', 'Cost of Goods', { ...revenue, parentAccountCode: '4300' }),
+      row(3, '4300', 'Direct Costs', { ...revenue, parentAccountCode: '4200' }),
+    ];
+    const suggestions = suggestChartFixes(looped);
+    expect(suggestions.find((item) => item.row === 1)?.changes).toMatchObject({ accountType: 'EXPENSE' });
+    expect(suggestions.find((item) => item.row === 3)?.changes).toMatchObject({ accountType: 'EXPENSE' });
+  });
+
+  it('flags a contra account that has its type normal nature', () => {
+    const contra = [row(1, '1290', 'Accumulated Depreciation', { accountType: 'ASSET', accountNature: 'DEBIT', contraAccount: 'Yes' })];
+    const natureFixes = () => suggestChartFixes(contra).filter((item) => 'accountNature' in item.changes);
+    expect(natureFixes().map((item) => item.changes)).toEqual([{ accountNature: 'CREDIT' }]);
+    contra[0].accountNature = 'CREDIT';
+    expect(natureFixes()).toEqual([]);
   });
 });
 

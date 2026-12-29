@@ -180,7 +180,11 @@ export const AccountingAndInventorySidebarTemplate = [
   AccountingBaseSidebarTemplate[0],
   {
     ...AccountingBaseSidebarTemplate[1],
-    children: [...AccountingBaseSidebarTemplate[1].children, link('project-maintenance', 'PJM', 'folder')],
+    children: [
+      ...AccountingBaseSidebarTemplate[1].children.slice(0, -1),
+      link('project-maintenance', 'PJM', 'folder'),
+      ...AccountingBaseSidebarTemplate[1].children.slice(-1),
+    ],
   },
   link('parties', 'PM', 'users'),
   {

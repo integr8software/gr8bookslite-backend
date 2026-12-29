@@ -61,6 +61,7 @@ describe('ProjectMaintenanceService', () => {
             { projectCode: { contains: 'portal', mode: 'insensitive' } },
             { projectName: { contains: 'portal', mode: 'insensitive' } },
             { address: { contains: 'portal', mode: 'insensitive' } },
+            { projectManager: { contains: 'portal', mode: 'insensitive' } },
             { projectDescription: { contains: 'portal', mode: 'insensitive' } },
           ],
         },
