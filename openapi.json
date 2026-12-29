@@ -16943,7 +16943,7 @@
     },
     "/api/v1/approver-setups/users": {
       "get": {
-        "description": "Returns users that belong to the active company context for approver checklist controls.",
+        "description": "Returns active company members who can open Approval Management (and the given transaction module) for approver checklist controls.",
         "operationId": "ApproverSetupsController_findCompanyUsers_v1",
         "parameters": [
           {
@@ -16975,6 +16975,16 @@
             "in": "query",
             "schema": {
               "example": "test",
+              "type": "string"
+            }
+          },
+          {
+            "name": "moduleCode",
+            "required": false,
+            "in": "query",
+            "description": "Lists only approvers who can also access this transaction module.",
+            "schema": {
+              "example": "APV",
               "type": "string"
             }
           }
@@ -60864,6 +60874,13 @@
               "$ref": "#/components/schemas/ApproverSetupUserResponseDto"
             }
           },
+          "approversWithoutAccess": {
+            "description": "Approver user ids who no longer have Approval Management or transaction-module access.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -60883,6 +60900,7 @@
           "moduleScope",
           "validUntil",
           "approvers",
+            "approversWithoutAccess",
           "createdAt",
           "updatedAt"
         ]

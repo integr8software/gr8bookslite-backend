@@ -754,6 +754,7 @@ export class ApprovalManagementService {
       isSequential,
       selectedApprover,
     });
+    await this.assertApproverStillHasAccess(user, companyId, context.header.referenceType);
 
     const now = new Date();
     let willComplete = approvers.every((approver) => approver.userId === user.id || approver.status === ApprovalStatusApproved);
@@ -1007,6 +1008,7 @@ export class ApprovalManagementService {
       isSequential,
       selectedApprover,
     });
+    await this.assertApproverStillHasAccess(user, companyId, context.header.referenceType);
 
     const now = new Date();
 
@@ -1088,6 +1090,7 @@ export class ApprovalManagementService {
       isSequential: isSequentialApprovalRule(context.rule),
       selectedApprover,
     });
+    await this.assertApproverStillHasAccess(user, companyId, context.header.referenceType);
 
     const now = new Date();
     const requesterUserId = await this.prisma.$transaction(async (tx) => {
@@ -2949,6 +2952,30 @@ export class ApprovalManagementService {
     return context;
   }
 
+  /**
+   * The approver path comes from the saved setup, so a role or override removed later must be caught here.
+   * Company admins and super admins stay eligible; others need Approval Management and any permission of the transaction module.
+   */
+  private async assertApproverStillHasAccess(user: AuthUser, companyId: number, referenceType: string) {
+    if (hasReservedRoleAccess(user, companyId)) return;
+
+    const moduleScope = getApprovalModuleScope(referenceType);
+    const module = await this.core.findFirstModule({
+      where: { code: moduleScope },
+      select: { permissions: { where: { isActive: true }, select: { code: true } } },
+    });
+    const grantedCodes = new Set(user.permissions.map((key) => key.slice(0, key.lastIndexOf(':'))));
+    const hasApprovalManagement = grantedCodes.has(ApprovalManagementPermissionCode);
+    // shortcut: a scope with no matching module (legacy data) is checked for Approval Management only; tighten once scopes are validated.
+    const hasModule = !module || module.permissions.some((permission) => grantedCodes.has(permission.code));
+
+    if (!hasApprovalManagement || !hasModule) {
+      throw new ForbiddenException(
+        `You no longer have access to approve ${moduleScope} transactions. Ask an administrator to update your role or the approver setup.`,
+      );
+    }
+  }
+
   private assertUserCanAct({
     currentApprover,
     isSequential,
@@ -3718,6 +3745,8 @@ function isSupportedApprovalSourceScope(referenceType: string): referenceType is
   return (SupportedApprovalSourceScopes as readonly string[]).includes(referenceType);
 }
 
+/** The Approval Management module and its primary permission share this code. */
+const ApprovalManagementPermissionCode = 'AM';
 const TransactionModuleTypeWhere = [
   { type: { array_contains: ['transaction'] } },
   { type: { array_contains: ['Transaction'] } },

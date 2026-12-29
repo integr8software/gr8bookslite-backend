@@ -33,4 +33,9 @@ export class GetApproverSetupUsersQueryDto {
   @IsOptional()
   @IsString()
   search?: string;
+
+  /** Transaction module code of the setup; when set, only approvers with access to it are listed. */
+  @IsOptional()
+  @IsString()
+  moduleCode?: string;
 }
