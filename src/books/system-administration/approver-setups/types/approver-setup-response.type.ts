@@ -24,6 +24,8 @@ export type ApproverSetupResponse = {
   moduleScope: string;
   validUntil: Date | null;
   approvers: ApproverSetupUserResponse[];
+  /** Approver user ids who no longer have Approval Management or transaction-module access. */
+  approversWithoutAccess: number[];
   createdAt: Date;
   updatedAt: Date;
 };

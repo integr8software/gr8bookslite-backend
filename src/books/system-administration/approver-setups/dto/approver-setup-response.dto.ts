@@ -55,6 +55,9 @@ export class ApproverSetupResponseDto {
   @ApiProperty({ type: [ApproverSetupUserResponseDto] })
   approvers!: ApproverSetupUserResponseDto[];
 
+  @ApiProperty({ type: [Number], description: 'Approver user ids who no longer have Approval Management or transaction-module access.' })
+  approversWithoutAccess!: number[];
+
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt!: string;
 

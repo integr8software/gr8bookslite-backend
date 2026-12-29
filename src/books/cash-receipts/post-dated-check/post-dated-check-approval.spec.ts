@@ -19,6 +19,7 @@ function makeUser(branchUnitIds: number[], overrides: Partial<AuthUser> = {}) {
     membershipRole: 'MEMBER',
     membershipStatus: 'ACTIVE',
     accessScope: 'BRANCH',
+    permissions: ['AM:view', 'PDCW:view'],
     userModules: { items: [], byBranch: branchUnitIds.map((branchUnitId) => ({ branchUnitId })) },
     ...overrides,
   } as unknown as AuthUser;
@@ -111,6 +112,7 @@ function setup(approvers: Approver[]) {
     countAuditLog: jest.fn().mockResolvedValue(0),
     findManyAuditLogs: jest.fn().mockResolvedValue([]),
     auditUserNames: jest.fn().mockResolvedValue(new Map()),
+    findFirstModule: jest.fn().mockResolvedValue({ permissions: [{ code: 'PDCW' }] }),
     numberingReferences: jest.fn(),
   };
   const service = new ApprovalManagementService({ persistence: db } as never, core as never, {} as never, {} as never, { emit: jest.fn() } as never);
@@ -262,7 +264,7 @@ describe('PDCW approval branch access', () => {
 
   it.each([
     ['company scope', makeUser([], { accessScope: 'COMPANY' })],
-    ['a reserved role', makeUser([], { membershipRole: 'ADMIN' })],
+    ['a reserved role', makeUser([], { membershipRole: 'ADMIN', permissions: [] })],
   ])('keeps company-wide access for %s', async (_label, companyUser) => {
     const { service, statusChanges } = setup([approver(1)]);
     expect((await service.findTransactions(companyUser, true)).transactions).toHaveLength(1);
