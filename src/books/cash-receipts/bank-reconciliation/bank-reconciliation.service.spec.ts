@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { BankReconciliationService } from './bank-reconciliation.service';
@@ -72,7 +70,22 @@ describe('BankReconciliationService statement save', () => {
   it('extracts a searchable PDF locally without calling AWS Textract', async () => {
     const textract = { analyzeTables: jest.fn() };
     const service = new BankReconciliationService({} as never, { assertCompanyAccess: jest.fn() } as never, {} as never, textract as never);
-    const buffer = readFileSync(join(__dirname, 'fixtures', 'bank-reconciliation-searchable-soa.pdf'));
+    const buffer = makeSearchablePdf([
+      [
+        'BT /F1 10 Tf 60 730 Td (Date) Tj ET',
+        'BT /F1 10 Tf 180 730 Td (Reference) Tj ET',
+        'BT /F1 10 Tf 325 730 Td (Debit) Tj ET',
+        'BT /F1 10 Tf 415 730 Td (Credit) Tj ET',
+        'BT /F1 10 Tf 60 700 Td (12/27/2026) Tj ET',
+        'BT /F1 10 Tf 180 700 Td (SYNTH-TEST-001) Tj ET',
+        'BT /F1 10 Tf 325 700 Td (-) Tj ET',
+        'BT /F1 10 Tf 415 700 Td (1234.56) Tj ET',
+        'BT /F1 10 Tf 60 670 Td (12/27/2026) Tj ET',
+        'BT /F1 10 Tf 180 670 Td (SYNTH-TEST-002) Tj ET',
+        'BT /F1 10 Tf 325 670 Td (100.00) Tj ET',
+        'BT /F1 10 Tf 415 670 Td (-) Tj ET',
+      ].join('\n'),
+    ]);
 
     await expect(service.extractStatement(user, { buffer, mimetype: 'application/pdf' } as never)).resolves.toEqual({
       rows: [
