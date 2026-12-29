@@ -15,6 +15,10 @@ import {
   DisbursementVoucherCheckReleaseService,
 } from '../../cash-disbursements/disbursement-voucher/services/disbursement-voucher-check-release.service';
 import { listDisbursementVoucherChecks, normalizeCheckNo } from '../../cash-disbursements/disbursement-voucher/utils/disbursement-voucher-checks.util';
+import { loadEsm } from 'load-esm';
+import type { UploadedOcrDocumentFile } from '../../ocr/types/uploaded-ocr-document-file.type';
+import { OCR_UPLOAD_CONFIG, declaredOcrMimeMatchesContent, isAllowedDeclaredOcrMimeType } from '../../ocr/ocr-upload.config';
+import { AwsTextractService } from '../../ocr/providers/aws-textract.service';
 
 const detailInclude = {
   bankAccount: { select: { bankName: true, accountNumber: true } },
@@ -29,9 +33,156 @@ export class BankReconciliationService {
     private readonly provider: BooksPrismaService,
     private readonly core: CoreLookupService,
     private readonly checkRelease: DisbursementVoucherCheckReleaseService,
+    private readonly textract: AwsTextractService,
   ) {}
   private get db() {
     return this.provider.persistence;
+  }
+
+  async extractStatement(user: AuthUser, file: UploadedOcrDocumentFile | undefined) {
+    await this.authorize(user, PermissionAction.CREATE);
+    if (!file?.buffer?.length) throw new BadRequestException('Choose a PDF, JPEG, or PNG bank statement.');
+    if (file.buffer.length > OCR_UPLOAD_CONFIG.maxFileSizeBytes) throw new BadRequestException('The bank statement must be 10 MB or smaller.');
+    const mime = file.mimetype?.toLowerCase();
+    if (!mime || !isAllowedDeclaredOcrMimeType(mime)) throw new BadRequestException('Only PDF, JPEG, and PNG bank statements are supported.');
+    const { fileTypeFromBuffer } = await loadEsm<typeof import('file-type')>('file-type');
+    const detected = await fileTypeFromBuffer(file.buffer);
+    if (!detected || !OCR_UPLOAD_CONFIG.allowedContentTypes.has(detected.mime) || !declaredOcrMimeMatchesContent(mime, detected.mime)) {
+      throw new BadRequestException('The statement content does not match a supported PDF or image file.');
+    }
+
+    let extractedRows = mime === 'application/pdf' ? await this.extractSearchablePdfRows(file.buffer) : [];
+    if (extractedRows.length < 2) {
+      const result = await this.textract.analyzeTables(file.buffer);
+      const blocks = result.Blocks ?? [];
+      const byId = new Map(blocks.filter((block) => block.Id).map((block) => [block.Id!, block]));
+      const rows = new Map<number, Map<number, string>>();
+      for (const table of blocks.filter((block) => block.BlockType === 'TABLE')) {
+        for (const relation of table.Relationships ?? []) {
+          if (relation.Type !== 'CHILD') continue;
+          for (const id of relation.Ids ?? []) {
+            const cell = byId.get(id);
+            if (cell?.BlockType !== 'CELL' || !cell.RowIndex || !cell.ColumnIndex) continue;
+            const text = (cell.Relationships ?? [])
+              .filter((item) => item.Type === 'CHILD')
+              .flatMap((item) => item.Ids ?? [])
+              .map((childId) => byId.get(childId)?.Text ?? '')
+              .filter(Boolean)
+              .join(' ');
+            const row = rows.get(cell.RowIndex) ?? new Map<number, string>();
+            row.set(cell.ColumnIndex, text);
+            rows.set(cell.RowIndex, row);
+          }
+        }
+      }
+      extractedRows = [...rows.entries()]
+        .sort(([a], [b]) => a - b)
+        .map(([, cells]) => {
+          const maxColumn = Math.max(...cells.keys());
+          return Array.from({ length: maxColumn }, (_, index) => cells.get(index + 1) ?? '');
+        })
+        .filter((row) => row.some(Boolean));
+    }
+    if (extractedRows.length < 2) throw new BadRequestException('No readable transaction table was found. Use a clear statement image or a searchable PDF.');
+    return { rows: extractedRows };
+  }
+
+  private async extractSearchablePdfRows(buffer: Buffer): Promise<string[][]> {
+    try {
+      const pdfjs = await loadEsm<typeof import('pdfjs-dist/legacy/build/pdf.mjs')>('pdfjs-dist/legacy/build/pdf.mjs');
+      const document = await pdfjs.getDocument({ data: new Uint8Array(buffer), useSystemFonts: true, verbosity: 0 }).promise;
+      let detectedHeaders: string[] = [];
+      let detectedCenters: number[] = [];
+      let currentDate = '';
+      let transactionDescriptionColumn = -1;
+      let debitColumn = -1;
+      let creditColumn = -1;
+      let referenceColumn = -1;
+      let statementLayout = false;
+      let dateColumn = 0;
+      const extractedRows: string[][] = [];
+      for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
+        const page = await document.getPage(pageNumber);
+        const content = await page.getTextContent();
+        const groups = new Map<number, Array<{ x: number; text: string }>>();
+        for (const item of content.items) {
+          if (!('str' in item) || !item.str.trim()) continue;
+          const y = Math.round(item.transform[5] / 3) * 3;
+          const line = groups.get(y) ?? [];
+          line.push({ x: item.transform[4], text: item.str.trim() });
+          groups.set(y, line);
+        }
+        const orderedLines = [...groups.entries()].sort(([a], [b]) => b - a).map(([y, items]) => ({ y, items: items.sort((a, b) => a.x - b.x) }));
+        const headerIndex = orderedLines.findIndex(({ items }) => {
+          const header = items.map(({ text }) => text.toLowerCase()).join(' ');
+          return /date/.test(header) && /debit|withdraw|paid out|credit|deposit|paid in|amount/.test(header);
+        });
+        if (headerIndex >= 0) {
+          const header = orderedLines[headerIndex];
+          const centers = header.items.flatMap(({ x, text }, index) => {
+            if (/description.*debit|debit.*description/i.test(text) && header.items[index + 1]) {
+              return [x, (x + header.items[index + 1].x) / 2];
+            }
+            return [x];
+          });
+          if (centers.length < 2) continue;
+          if (!detectedHeaders.length) {
+            detectedHeaders = header.items.map(({ text }) => text);
+            const findColumn = (pattern: RegExp) => {
+              const index = header.items.findIndex(({ text }) => pattern.test(text));
+              if (index < 0) return -1;
+              if (/debit|withdraw|paid out/i.test(pattern.source) && /description.*debit|debit.*description/i.test(header.items[index].text)) return index + 1;
+              let column = 0;
+              for (let candidate = 1; candidate < centers.length; candidate += 1) {
+                if (Math.abs(header.items[index].x - centers[candidate]) < Math.abs(header.items[index].x - centers[column])) column = candidate;
+              }
+              return column;
+            };
+            transactionDescriptionColumn = findColumn(/description|details|particular|narrative/i);
+            debitColumn = findColumn(/debit|withdraw|paid out/i);
+            creditColumn = findColumn(/credit|deposit|paid in/i);
+            referenceColumn = findColumn(/reference|trace|check no/i);
+            statementLayout = transactionDescriptionColumn >= 0 && debitColumn >= 0 && creditColumn >= 0 && referenceColumn < 0;
+          }
+          dateColumn = Math.max(
+            0,
+            header.items.findIndex(({ text }) => /date/i.test(text)),
+          );
+          detectedCenters = centers;
+        }
+        if (!detectedCenters.length) continue;
+        const firstLine = headerIndex >= 0 ? headerIndex + 1 : 0;
+        for (const line of orderedLines.slice(firstLine)) {
+          const cells = Array.from({ length: detectedCenters.length }, () => '');
+          for (const item of line.items) {
+            let column = 0;
+            for (let index = 1; index < detectedCenters.length && item.x >= detectedCenters[index]; index += 1) column = index;
+            cells[column] = [cells[column], item.text].filter(Boolean).join(' ');
+          }
+          const dateText = cells[dateColumn]?.trim() ?? '';
+          const hasDate = /^(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{1,2}[A-Za-z]{3,9}\d{2,4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})$/.test(
+            dateText,
+          );
+          if (hasDate) currentDate = dateText;
+          if (statementLayout) {
+            const amountPattern = /^(?:(?:PHP|₱|P)\s*)?-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?(?:\s*(?:PHP|₱|P))?$/i;
+            const debit = cells[debitColumn]?.trim() ?? '';
+            const credit = cells[creditColumn]?.trim() ?? '';
+            const description = cells[transactionDescriptionColumn]?.trim() ?? '';
+            const hasAmount = amountPattern.test(debit) || amountPattern.test(credit);
+            if (hasAmount && currentDate) {
+              extractedRows.push([currentDate, '', description, debit, credit]);
+            } else if (description && extractedRows.length && /^[A-Z0-9]{1,12}[_-][A-Z0-9_-]{3,}$/i.test(description)) {
+              extractedRows[extractedRows.length - 1][1] = description;
+            }
+          } else if (cells.some(Boolean) && hasDate) extractedRows.push(cells);
+        }
+      }
+      const outputHeaders = statementLayout ? ['Date', 'Reference', 'Description', 'Debit', 'Credit'] : detectedHeaders;
+      return outputHeaders.length && extractedRows.length ? [outputHeaders, ...extractedRows] : [];
+    } catch {
+      return [];
+    }
   }
 
   async list(user: AuthUser, branchUnitId: number) {
@@ -39,7 +190,11 @@ export class BankReconciliationService {
     await this.assertBranch(user, companyId, branchUnitId);
     const rows = await this.db.bankReconciliation.findMany({
       where: { companyId, branchUnitId },
-      include: { bankAccount: { select: { bankName: true, accountNumber: true } }, _count: { select: { lines: true } } },
+      include: {
+        bankAccount: { select: { bankName: true, accountNumber: true } },
+        _count: { select: { lines: true } },
+        lines: { where: { bankDepositId: { not: null } }, select: { bankDepositId: true } },
+      },
       orderBy: { createdAt: 'desc' },
     });
     return rows.map((row) => ({
@@ -51,6 +206,7 @@ export class BankReconciliationService {
       statementEndingBalance: Number(row.statementEndingBalance),
       statementFileName: row.statementFileName,
       lineCount: row._count.lines,
+      clearedDepositIds: row.lines.map((line) => line.bankDepositId?.toString()).filter((id): id is string => Boolean(id)),
       createdAt: row.createdAt.toISOString(),
     }));
   }
@@ -218,7 +374,7 @@ export class BankReconciliationService {
         if (!bank) throw new BadRequestException('Select an active company bank account.');
         const deposits = await tx.bankDeposit.findMany({
           where: { companyId, branchUnitId: dto.branchUnitId, bankAccountId, status: BankDepositStatus.POSTED, depositDate: { lte: endingDate } },
-          select: { id: true, depositNo: true, depositSlipNo: true, totalAmount: true },
+          select: { id: true, depositNo: true, depositSlipNo: true, totalAmount: true, depositDate: true },
         });
         const occupied = await tx.bankReconciliationLine.findMany({
           where: { bankDepositId: { in: deposits.map((deposit) => deposit.id) } },
@@ -233,6 +389,7 @@ export class BankReconciliationService {
             depositNo: deposit.depositNo,
             depositSlipNo: deposit.depositSlipNo,
             amount: Number(deposit.totalAmount),
+            date: deposit.depositDate.toISOString().slice(0, 10),
           })),
         );
         const created = await tx.bankReconciliation.create({
