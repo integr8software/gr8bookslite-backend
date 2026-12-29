@@ -35,7 +35,11 @@ There is no single-account delete endpoint. The import replacement endpoint remo
 
 ## Account code and hierarchy
 
-Codes are 10 digits split into segments: Major (1 digit), Sub1 (2), Sub2 (2), Sub3 (2), Specific (3). `utils/chart-account-code.util.ts` owns parsing, building, level inference and prefix rewriting; reuse it instead of string slicing.
+Module Settings > Chart of Accounts (`settings/chart-code-settings.ts`, stored as JSON in `module_settings` with module code `COA`) sets the code mode per company:
+
+- **STRUCTURED** (default): codes are digits split into segments, by default 10 digits: Major (1), Sub1 (2), Sub2 (2), Sub3 (2), Specific (3). `utils/chart-account-code.util.ts` owns parsing, building, level inference and prefix rewriting; reuse it instead of string slicing.
+- **CUSTOM**: users type each code (at most 20 characters). Optional `codePatterns` hold up to 5 masks per level (`9` = digit, `A` = letter, any other character as typed). When a level has masks, a created or edited code must fit one of them, `GET next-code` suggests the next code after the parent's children (`nextSiblingCode`) when it fits, and saving masks that existing codes break is refused. Without masks, any code is accepted and no code is suggested.
+- **Uploaded charts (decision 2026-12-29).** Accounting Setup keeps the uploaded codes by default: the wizard calls `POST accounting-setup/chart/code-patterns`, which asks AI for the masks of each level (falling back to the distinct code shapes) and adds the shape of every code no mask fits, so every uploaded code fits. The wizard then saves CUSTOM with those masks. Chart preview and import flag codes that break the masks with `codeFormat: true`.
 
 | Parent level | Allowed child levels |
 | --- | --- |

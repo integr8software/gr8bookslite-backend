@@ -5,7 +5,6 @@ type AccountRoleCatalogEntry = {
   accountRole: string;
   label: string;
   section: string;
-  // null: any account type (tax accounts can be assets or liabilities).
   accountType: ChartAccountType | null;
   required: boolean;
   accountCode: string;
@@ -14,7 +13,6 @@ type AccountRoleCatalogEntry = {
   description: string;
 };
 
-/** Every system account role. Companies map each role to an account in Default Accounts. accountCode is the standard chart account only. */
 export const StandardDefaultAccountMappings = [
   {
     moduleCode: 'BM',
@@ -41,7 +39,6 @@ export const StandardDefaultAccountMappings = [
     description: 'Default cash credit account for Cash Vouchers.',
   },
   {
-    // Re-added 2026-12-15 (user decision): used by Accounting Setup to suggest bank accounts first.
     moduleCode: 'BM',
     accountRole: 'CASH_IN_BANK_PARENT',
     label: 'Cash in Bank Group',
@@ -66,7 +63,6 @@ export const StandardDefaultAccountMappings = [
     description: 'Default Fund Account of a new Petty Cash Fund.',
   },
   {
-    // Added 2026-12-15 (user decision): kept apart from Petty Cash Fund. Funds prefill a new Revolving Fund with it.
     moduleCode: 'CD',
     accountRole: 'REVOLVING_FUND',
     label: 'Revolving Fund',
@@ -297,11 +293,10 @@ export const StandardDefaultAccountMappings = [
   {
     moduleCode: 'TXM',
     accountRole: 'INPUT_TAX_ACCOUNT',
-    label: 'Input Value Added Tax (VAT)',
+    label: 'Input Value Added Tax',
     section: 'Tax',
     accountType: null,
     required: true,
-    // Input VAT is deductible from VAT owed, so it is an asset (1010104003), not a liability (decision 2026-12-16).
     accountCode: '1010104003',
     requiredLevel: ChartAccountLevel.SPECIFIC,
     usageType: DefaultAccountUsageType.POSTING,
@@ -310,7 +305,7 @@ export const StandardDefaultAccountMappings = [
   {
     moduleCode: 'TXM',
     accountRole: 'OUTPUT_VAT_ACCOUNT',
-    label: 'Output Value Added Tax (VAT)',
+    label: 'Output Value Added Tax',
     section: 'Tax',
     accountType: null,
     required: true,
@@ -323,7 +318,7 @@ export const StandardDefaultAccountMappings = [
   {
     moduleCode: 'TXM',
     accountRole: 'VAT_PAYABLE',
-    label: 'Value Added Tax (VAT) Payable',
+    label: 'Value Added Tax Payable',
     section: 'Tax',
     accountType: null,
     required: true,
@@ -336,7 +331,7 @@ export const StandardDefaultAccountMappings = [
   {
     moduleCode: 'TXM',
     accountRole: 'DEFERRED_VAT_ACCOUNT',
-    label: 'Deferred Output Value Added Tax (VAT)',
+    label: 'Deferred Output Value Added Tax',
     section: 'Tax',
     accountType: null,
     required: true,
@@ -375,7 +370,7 @@ export const StandardDefaultAccountMappings = [
   {
     moduleCode: 'TXM',
     accountRole: 'WITHHOLDING_VATABLE_TAX_ACCOUNT',
-    label: 'Creditable Withholding Value Added Tax (VAT)',
+    label: 'Creditable Withholding Value Added Tax',
     section: 'Tax',
     accountType: null,
     required: true,
@@ -388,7 +383,7 @@ export const StandardDefaultAccountMappings = [
   {
     moduleCode: 'TXM',
     accountRole: 'WITHHOLDING_VAT_PAYABLE',
-    label: 'Withholding Value Added Tax (VAT) Payable',
+    label: 'Withholding Value Added Tax Payable',
     section: 'Tax',
     accountType: null,
     required: true,

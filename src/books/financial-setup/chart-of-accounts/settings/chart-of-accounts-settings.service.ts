@@ -6,7 +6,7 @@ import { ensureModuleAction } from '../../../../common/utils/module-permissions.
 import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 import { ModuleSettingsService } from '../../../system-administration/module-settings/module-settings.service';
-import { validateAccountCode } from '../utils/chart-account-code.util';
+import { codePatternReason, validateAccountCode } from '../utils/chart-account-code.util';
 import {
   assertValidCodeSettings,
   ChartOfAccountsSettingsModuleCode,
@@ -18,7 +18,6 @@ import type { SaveChartOfAccountsSettingsDto } from './dto/chart-of-accounts-set
 
 export { ChartOfAccountsSettingsModuleCode } from './chart-code-settings';
 
-/** Chart of Accounts settings (company level): the account code format and how codes are set. */
 @Injectable()
 export class ChartOfAccountsSettingsService implements OnModuleInit {
   constructor(
@@ -47,7 +46,7 @@ export class ChartOfAccountsSettingsService implements OnModuleInit {
 
     const settings = toChartCodeSettings({ ...dto, subGroups: dto.subGroups.map((group) => ({ ...group, name: group.name.trim() })) });
     assertValidCodeSettings(settings);
-    if (settings.codeMode === 'STRUCTURED') {
+    if (settings.codeMode === 'STRUCTURED' || Object.keys(settings.codePatterns).length > 0) {
       await this.assertExistingCodesFit(companyId, settings);
     }
 
@@ -55,7 +54,6 @@ export class ChartOfAccountsSettingsService implements OnModuleInit {
     return { chartOfAccounts: settings };
   }
 
-  /** Decision 2026-12-12: a format that existing accounts break cannot be saved. */
   private async assertExistingCodesFit(companyId: number, settings: ChartCodeSettings) {
     const accounts = await this.prismaProvider.persistence.chartAccount.findMany({
       where: { companyId, deletedAt: null },
@@ -63,13 +61,16 @@ export class ChartOfAccountsSettingsService implements OnModuleInit {
     });
     const codeById = new Map(accounts.map((account) => [account.id, account.accountCode]));
     const problems = accounts.flatMap((account) => {
-      const reason = validateAccountCode({
-        code: account.accountCode,
-        accountLevel: account.accountLevel,
-        accountType: account.accountType,
-        parentCode: account.parentAccountId ? (codeById.get(account.parentAccountId) ?? null) : null,
-        settings,
-      });
+      const reason =
+        settings.codeMode === 'CUSTOM'
+          ? codePatternReason(account.accountCode, account.accountLevel, settings.codePatterns)
+          : validateAccountCode({
+              code: account.accountCode,
+              accountLevel: account.accountLevel,
+              accountType: account.accountType,
+              parentCode: account.parentAccountId ? (codeById.get(account.parentAccountId) ?? null) : null,
+              settings,
+            });
       return reason ? [{ code: account.accountCode, reason }] : [];
     });
 
