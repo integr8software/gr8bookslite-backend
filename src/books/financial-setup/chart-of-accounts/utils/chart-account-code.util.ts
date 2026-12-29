@@ -7,6 +7,7 @@ import {
   DefaultChartCodeSettings,
   DefaultSegmentDigits,
   type ChartAccountSubGroup,
+  type ChartCodePatterns,
   type ChartCodeSettings,
   type SegmentDigits,
 } from '../settings/chart-code-settings';
@@ -21,12 +22,10 @@ function levelIndex(level: ChartAccountLevel) {
   return ChartAccountLevelOrder.indexOf(level);
 }
 
-/** Digits before the end of this level's segment, e.g. SUB1 in 1-2-2-2-3 is 3. */
 function prefixLength(level: ChartAccountLevel, digits: SegmentDigits) {
   return ChartAccountLevelOrder.slice(0, levelIndex(level) + 1).reduce((sum, item) => sum + digits[item], 0);
 }
 
-/** True when the code fits the segment layout (default: 10 digits, 1-2-2-2-3); uploaded charts can use any code. */
 export function isStructuredAccountCode(code: string, digits: SegmentDigits = DefaultSegmentDigits) {
   return DigitsPattern.test(code) && code.length === codeLength(digits);
 }
@@ -50,11 +49,6 @@ export function buildChartAccountCode(parts: ParsedChartAccountCode, digits: Seg
   return ChartAccountLevelOrder.map((level) => formatSegment(parts[level], digits[level], AccountLevelLabels[level])).join('');
 }
 
-/**
- * Levels a parent can hold (decision 2026-12-15): any lower used sub level, so a level may be skipped as the standard chart does
- * (Sub Account 3 under Sub Account 1, its Sub Account 2 code part 0), and Specific under any grouping level.
- * A 0-digit level is never offered.
- */
 export function getAllowedChildLevels(parentLevel: ChartAccountLevel, digits: SegmentDigits = DefaultSegmentDigits): ChartAccountLevel[] {
   if (parentLevel === ChartAccountLevel.SPECIFIC) return [];
   const lower = ChartAccountLevelOrder.slice(levelIndex(parentLevel) + 1, levelIndex(ChartAccountLevel.SPECIFIC)).filter((level) => digits[level] > 0);
@@ -88,7 +82,6 @@ export function inferAccountLevelFromCode(code: string, digits: SegmentDigits = 
   return [...ChartAccountLevelOrder].reverse().find((level) => parts[level] > 0) ?? ChartAccountLevel.MAJOR;
 }
 
-/** The sub-groups (SUB1 ranges) of a type; empty when the type has none. */
 export function getSubGroups(settings: Pick<ChartCodeSettings, 'subGroups'>, accountType: ChartAccountType | null | undefined) {
   return accountType ? settings.subGroups.filter((group) => group.accountType === accountType) : [];
 }
@@ -104,15 +97,12 @@ export function generateNextAccountCodeFromSiblings({
   parentCode: string | null;
   accountLevel: ChartAccountLevel;
   siblingCodes: string[];
-  /** Needed for a Major account: its code is the type prefix. */
   accountType?: ChartAccountType | null;
-  /** Sub Account 1 only: the sub-group range to number in; defaults to the first range with a free number. */
   subGroupName?: string | null;
   settings?: Pick<ChartCodeSettings, 'segmentDigits' | 'typePrefixes' | 'subGroups' | 'numberingStep' | 'reuseGaps'>;
 }) {
   const digits = settings.segmentDigits;
 
-  // A parent with its own (uploaded) code gets children numbered after it: CASH -> CASH-001, CASH-002.
   if (parentCode && !isStructuredAccountCode(parentCode, digits)) {
     const childPattern = new RegExp(`^${parentCode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-(\\d+)$`);
     const used = siblingCodes.flatMap((code) => {
@@ -159,7 +149,6 @@ function pickFromRanges(used: number[], ranges: ChartAccountSubGroup[], options:
 
 function trySequence(used: number[], { min, max, step, reuseGaps }: { min: number; max: number; step: number; reuseGaps: boolean }) {
   const taken = new Set(used);
-  // Without gap reuse, numbering continues after the highest code already used.
   const floor = reuseGaps || used.length === 0 ? 0 : Math.max(...used);
   for (let value = Math.max(min, 1); value <= max; value += step) {
     if (value > floor && !taken.has(value)) return value;
@@ -175,7 +164,6 @@ function pickSequence(used: number[], options: { min: number; max: number; step:
   return next;
 }
 
-/** Why a structured code breaks the format, or null when it fits. */
 export function validateAccountCode({
   code,
   accountLevel,
@@ -253,11 +241,6 @@ export function replaceChartAccountCodePrefix(
 
 const trailingZeros = (value: string) => value.length - value.replace(/0+$/, '').length;
 
-/**
- * Next code for a new child of an uploaded chart's parent (decision 2026-12-16). Numeric codes of one length continue after the last
- * sibling at its precision (1150210 + 10 = 1150220; 2130600 + 100 = 2130700) and stay inside the parent's block (2130000-2139999). When nothing is free after the last sibling, the first free number at that precision or a finer one is used.
- * Anything else gets the parent code plus -001, -002. A code in `taken` is never returned.
- */
 export function nextSiblingCode(parentCode: string, siblingCodes: readonly string[], taken: ReadonlySet<string>): string {
   if (DigitsPattern.test(parentCode)) {
     const blockSize = 10 ** trailingZeros(parentCode);
@@ -266,7 +249,6 @@ export function nextSiblingCode(parentCode: string, siblingCodes: readonly strin
       .filter((code) => DigitsPattern.test(code) && code.length === parentCode.length)
       .map(Number)
       .sort((a, b) => a - b);
-    // The last sibling's precision is the step: 1150210 -> +10, 2130600 -> +100; no sibling: two levels below the parent.
     const last = siblings.at(-1);
     const step = last === undefined ? Math.max(1, blockSize / 100) : 10 ** trailingZeros(String(last));
     let next = (last ?? Number(parentCode)) + step;
@@ -275,7 +257,6 @@ export function nextSiblingCode(parentCode: string, siblingCodes: readonly strin
       if (code.length === parentCode.length && !taken.has(code)) return code;
       next += step;
     }
-    // No room after the last sibling: the first free number at that precision, then at finer ones (5000000 -> 5100000).
     for (let size = step; size >= 1; size /= 10) {
       for (let number = Number(parentCode) + size; number < blockEnd; number += size) {
         const code = String(number);
@@ -287,4 +268,23 @@ export function nextSiblingCode(parentCode: string, siblingCodes: readonly strin
     const code = `${parentCode}-${String(number).padStart(3, '0')}`;
     if (!taken.has(code)) return code;
   }
+}
+
+export function codeShape(code: string) {
+  return code.replace(/\d/g, '9').replace(/[A-Za-z]/g, 'A');
+}
+
+export function codePatternRegex(mask: string) {
+  const body = [...mask].map((char) => (char === '9' ? '\\d' : char === 'A' ? '[A-Za-z]' : char.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'))).join('');
+  return new RegExp(`^${body}$`);
+}
+
+export function codeFitsPatterns(code: string, masks: readonly string[]) {
+  return masks.some((mask) => codePatternRegex(mask).test(code));
+}
+
+export function codePatternReason(code: string, accountLevel: ChartAccountLevel, patterns: ChartCodePatterns): string | null {
+  const masks = patterns[accountLevel] ?? [];
+  if (masks.length === 0 || codeFitsPatterns(code, masks)) return null;
+  return `${AccountLevelLabels[accountLevel]} codes must follow ${masks.join(' or ')} (9 = digit, A = letter).`;
 }

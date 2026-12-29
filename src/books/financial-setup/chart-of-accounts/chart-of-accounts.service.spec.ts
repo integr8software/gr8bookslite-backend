@@ -173,6 +173,17 @@ describe('ChartOfAccountsService update and status', () => {
     expect(prisma.chartAccount.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ accountCode: 'AR-TRADE' }) }));
   });
 
+  it('rejects a CUSTOM code that fits none of its level code patterns', async () => {
+    const { prisma, service } = createService({ '300': account() }, { codeMode: 'CUSTOM', codePatterns: { SPECIFIC: ['9999-999'] } });
+
+    await service.create(user, { parentAccountId: '300', accountCode: '1150-001', accountTitle: 'Fits', accountLevel: 'SPECIFIC' } as never);
+    await expect(
+      service.create(user, { parentAccountId: '300', accountCode: '1150X', accountTitle: 'Breaks', accountLevel: 'SPECIFIC' } as never),
+    ).rejects.toThrow("does not fit this company's code pattern");
+
+    expect(prisma.chartAccount.create).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps CUSTOM codes when an account moves', async () => {
     const { prisma, service } = createService(
       { '300': account({ accountCode: 'AR' }), '400': account({ id: 400n, parentAccountId: 100n, accountCode: 'ASSETS-2', accountLevel: 'SUB1' }) },
