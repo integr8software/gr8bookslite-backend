@@ -155,7 +155,9 @@ describe('ApprovalManagementService', () => {
     rule.approverSetup.approvers.push({ userId: 33, sequence: 2, user: { id: 33, name: 'Next Approver' } });
     pending.approvers.push({ ...pending.approvers[0], userId: 33, sequence: 2, user: { id: 33, name: 'Next Approver' } });
 
-    await expect(service.approveTransaction({ id: 33, companyId: 7 } as AuthUser, '55')).rejects.toThrow('Waiting for Approver to approve first.');
+    await expect(service.approveTransaction({ id: 33, companyId: 7, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, '55')).rejects.toThrow(
+      'Waiting for Approver to approve first.',
+    );
   });
 
   it.each(['DV', 'CV'] as const)('approves %s with the identifier emitted by the approval list', async (kind) => {
@@ -165,7 +167,10 @@ describe('ApprovalManagementService', () => {
       .mockResolvedValueOnce(pending)
       .mockResolvedValueOnce(pending)
       .mockResolvedValueOnce({ ...pending, status: 'Approved', approvers: [{ ...pending.approvers[0], status: 'Approved' }] });
-    const result = await service.approveTransaction({ id: 22, companyId: 7 } as AuthUser, kind === 'DV' ? 'DV-2' : '55');
+    const result = await service.approveTransaction(
+      { id: 22, companyId: 7, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser,
+      kind === 'DV' ? 'DV-2' : '55',
+    );
     expect(result.status).toBe('Approved');
     expect(result.id).toBe(kind === 'DV' ? 'DV-2' : '55');
     expect(sourceDelegate.updateMany).toHaveBeenCalledWith(
@@ -190,7 +195,7 @@ describe('ApprovalManagementService', () => {
     jest.mocked(resolveTransactionNumberForCompanyBranch).mockClear();
     jest.mocked(resolveTransactionNumberForCompanyBranch).mockResolvedValueOnce(`${kind}000011`);
 
-    await service.approveTransaction({ id: 22, companyId: 7 } as AuthUser, kind === 'CV' ? '55' : `${kind}-2`);
+    await service.approveTransaction({ id: 22, companyId: 7, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, kind === 'CV' ? '55' : `${kind}-2`);
 
     expect(resolveTransactionNumberForCompanyBranch).toHaveBeenCalledWith(tx, expect.objectContaining({ moduleCode: kind }), expect.anything());
     expect(sourceDelegate.updateMany).toHaveBeenCalledWith(
@@ -207,7 +212,7 @@ describe('ApprovalManagementService', () => {
       .mockResolvedValueOnce({ ...pending, status: 'Approved', approvers: [{ ...pending.approvers[0], status: 'Approved' }] });
     jest.mocked(resolveTransactionNumberForCompanyBranch).mockClear();
 
-    await service.approveTransaction({ id: 22, companyId: 7 } as AuthUser, 'DV-2');
+    await service.approveTransaction({ id: 22, companyId: 7, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, 'DV-2');
 
     expect(resolveTransactionNumberForCompanyBranch).not.toHaveBeenCalled();
     expect(sourceDelegate.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ transactionNo: 'DV000010' }) }));
@@ -215,7 +220,7 @@ describe('ApprovalManagementService', () => {
 
   it('checks Auto Close after final approval posts the linked liquidation journal', async () => {
     const { service, tx, settlement } = paymentApprovalService('JV');
-    await service.approveTransaction({ id: 22, companyId: 7 } as AuthUser, '55');
+    await service.approveTransaction({ id: 22, companyId: 7, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, '55');
 
     expect(settlement.autoCloseAfterLiquidation).toHaveBeenCalledWith(
       tx,
@@ -228,9 +233,9 @@ describe('ApprovalManagementService', () => {
   it.each(['CV', 'DV', 'AR', 'CR', 'OR'] as const)('rejects final %s approval when the CA settlement no longer reconciles', async (kind) => {
     const { service, settlement } = paymentApprovalService(kind);
     settlement.validateLinkedSettlement.mockRejectedValueOnce(new Error('Settlement document exceeds the remaining Cash Advance balance.'));
-    await expect(service.approveTransaction({ id: 22, companyId: 7 } as AuthUser, kind === 'DV' ? 'DV:2' : '55')).rejects.toThrow(
-      'exceeds the remaining Cash Advance balance',
-    );
+    await expect(
+      service.approveTransaction({ id: 22, companyId: 7, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, kind === 'DV' ? 'DV:2' : '55'),
+    ).rejects.toThrow('exceeds the remaining Cash Advance balance');
     expect(settlement.validateLinkedSettlement).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ id: 22 }), kind, 2n);
   });
 
@@ -240,7 +245,13 @@ describe('ApprovalManagementService', () => {
       .mockResolvedValueOnce(pending)
       .mockResolvedValueOnce(pending)
       .mockResolvedValueOnce({ ...pending, status: 'Disapproved' });
-    const result = await service.disapproveTransaction({ id: 22, companyId: 7 } as AuthUser, kind === 'DV' ? 'DV:2' : '55', { remarks: 'Needs correction' });
+    const result = await service.disapproveTransaction(
+      { id: 22, companyId: 7, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser,
+      kind === 'DV' ? 'DV:2' : '55',
+      {
+        remarks: 'Needs correction',
+      },
+    );
     expect(result.status).toBe('Disapproved');
     expect(sourceDelegate.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'DISAPPROVED' }) }));
     expect(tx.journalEntryHeader.update).toHaveBeenCalledWith({ where: { id: 55n }, data: { status: 'Disapproved' } });
@@ -248,21 +259,65 @@ describe('ApprovalManagementService', () => {
 
   it.each(['DRAFT', 'POSTED', 'CANCELLED', 'DISAPPROVED'])('rejects direct DV approval when the source status is %s', async (status) => {
     const { service, tx } = paymentApprovalService('DV', status);
-    await expect(service.approveTransaction({ id: 22, companyId: 7 } as AuthUser, 'DV:2')).rejects.toThrow('no longer pending approval');
+    await expect(service.approveTransaction({ id: 22, companyId: 7, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, 'DV:2')).rejects.toThrow(
+      'no longer pending approval',
+    );
     expect(tx.$transaction).not.toHaveBeenCalled();
   });
 
   it('does not approve a direct DV that is missing or belongs to another company', async () => {
     const { service, sourceDelegate } = paymentApprovalService('DV');
     sourceDelegate.findMany.mockResolvedValue([]);
-    await expect(service.approveTransaction({ id: 22, companyId: 7 } as AuthUser, 'DV:2')).rejects.toThrow('Approval transaction not found');
+    await expect(service.approveTransaction({ id: 22, companyId: 7, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, 'DV:2')).rejects.toThrow(
+      'Approval transaction not found',
+    );
     expect(sourceDelegate.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { companyId: 7, deletedAt: null, id: 2n } }));
   });
 
   it('rejects a direct DV decision from a user outside its approver path', async () => {
     const { service, tx } = paymentApprovalService('DV');
-    await expect(service.approveTransaction({ id: 99, companyId: 7 } as AuthUser, 'DV:2')).rejects.toThrow('not a pending approver');
+    await expect(service.approveTransaction({ id: 99, companyId: 7, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, 'DV:2')).rejects.toThrow(
+      'not a pending approver',
+    );
     expect(tx.$transaction).not.toHaveBeenCalled();
+  });
+
+  describe('approver access at decision time', () => {
+    const approverUser = (permissions: string[]) => ({ id: 22, companyId: 7, role: AppRole.USER, permissions }) as unknown as AuthUser;
+    const decide = {
+      approve: (service: ApprovalManagementService, user: AuthUser) => service.approveTransaction(user, '55'),
+      disapprove: (service: ApprovalManagementService, user: AuthUser) => service.disapproveTransaction(user, '55', { remarks: 'No' }),
+      return: (service: ApprovalManagementService, user: AuthUser) => service.returnForRevision(user, '55', { remarks: 'Fix' }),
+    };
+
+    function serviceWithModulePermissions() {
+      const built = paymentApprovalService('CV');
+      const findFirstModule = jest.fn().mockResolvedValue({ permissions: [{ code: 'CV' }] });
+      const service = createService(built.tx, { findFirstModule }, true, built.settlement);
+      return { ...built, service, findFirstModule };
+    }
+
+    it.each(Object.keys(decide) as (keyof typeof decide)[])('rejects %s when the approver role no longer grants Approval Management', async (action) => {
+      const { service, tx } = serviceWithModulePermissions();
+      await expect(decide[action](service, approverUser(['CV:view']))).rejects.toThrow('You no longer have access to approve CV transactions');
+      expect(tx.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('rejects approval when the approver lost access to the transaction module', async () => {
+      const { service, tx, findFirstModule } = serviceWithModulePermissions();
+      await expect(decide.approve(service, approverUser(['AM:view']))).rejects.toThrow('You no longer have access to approve CV transactions');
+      expect(findFirstModule).toHaveBeenCalledWith(expect.objectContaining({ where: { code: 'CV' } }));
+      expect(tx.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('lets an approver with Approval Management and module access decide', async () => {
+      const { service, tx, pending } = serviceWithModulePermissions();
+      tx.approvalTransaction.findFirst
+        .mockResolvedValueOnce(pending)
+        .mockResolvedValueOnce(pending)
+        .mockResolvedValueOnce({ ...pending, status: 'Approved', approvers: [{ ...pending.approvers[0], status: 'Approved' }] });
+      await expect(decide.approve(service, approverUser(['AM:view', 'CV:create']))).resolves.toEqual(expect.objectContaining({ status: 'Approved' }));
+    });
   });
 
   function employeeApprovalService(remainingApprover = false, approvalAmountEnabled = true) {
@@ -295,7 +350,7 @@ describe('ApprovalManagementService', () => {
 
   it('uses the requested amount when Approval of Amount is disabled', async () => {
     const { service, prisma } = employeeApprovalService(false, false);
-    await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA:50');
+    await service.approveTransaction({ companyId: 7, id: 22, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, 'CA:50');
     expect(prisma.cashAdvance.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 50n, companyId: 7, deletedAt: null } }));
     expect(prisma.cashAdvance.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { approvedAmount: new Prisma.Decimal(15000) } }));
   });
@@ -307,31 +362,37 @@ describe('ApprovalManagementService', () => {
       limitEvaluation: { flagged: true, result: 'EXCEEDS_BOTH', employee: { excess: '1000.00' }, type: { excess: '4000.00' } },
     });
 
-    await expect(service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA:50')).rejects.toThrow('acknowledge the limit exception');
+    await expect(service.approveTransaction({ companyId: 7, id: 22, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, 'CA:50')).rejects.toThrow(
+      'acknowledge the limit exception',
+    );
     expect(prisma.cashAdvance.updateMany).not.toHaveBeenCalled();
 
-    await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA:50', { limitExceptionAcknowledged: true });
+    await service.approveTransaction({ companyId: 7, id: 22, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, 'CA:50', {
+      limitExceptionAcknowledged: true,
+    });
     expect(prisma.cashAdvance.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { approvedAmount: new Prisma.Decimal(15000) } }));
   });
 
   it('does not ask for acknowledgement when the Cash Advance was within limits', async () => {
     const { service, prisma } = employeeApprovalService(false, false);
     prisma.cashAdvance.findFirst.mockResolvedValue({ branchUnitId: 4, limitEvaluation: { flagged: false, result: 'WITHIN_LIMITS' } });
-    await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA:50');
+    await service.approveTransaction({ companyId: 7, id: 22, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, 'CA:50');
     expect(prisma.cashAdvance.updateMany).toHaveBeenCalled();
   });
 
   it('rejects manually submitted amounts when Approval of Amount is disabled', async () => {
     const { service, prisma } = employeeApprovalService(false, false);
     await expect(
-      service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA:50', { cashAdvanceRows: [{ detailId: '50', approvedAmount: '1' }] }),
+      service.approveTransaction({ companyId: 7, id: 22, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, 'CA:50', {
+        cashAdvanceRows: [{ detailId: '50', approvedAmount: '1' }],
+      }),
     ).rejects.toThrow('Approval of Amount is disabled');
     expect(prisma.cashAdvance.updateMany).not.toHaveBeenCalled();
   });
 
   it.each([false, true])('saves an explicit approved amount below the request (remaining approver: %s)', async (remainingApprover) => {
     const { service, prisma, sync } = employeeApprovalService(remainingApprover);
-    await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA:50', {
+    await service.approveTransaction({ companyId: 7, id: 22, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, 'CA:50', {
       cashAdvanceRows: [{ detailId: '50', approvedAmount: '5000' }],
     });
     expect(prisma.cashAdvance.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { approvedAmount: new Prisma.Decimal(5000) } }));
@@ -352,16 +413,18 @@ describe('ApprovalManagementService', () => {
     [[{ detailId: '999', approvedAmount: '5000' }]],
   ])('rejects missing, duplicate or foreign rows: %j', async (cashAdvanceRows) => {
     const { service, prisma } = employeeApprovalService();
-    await expect(service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA:50', { cashAdvanceRows })).rejects.toThrow(
-      /every (Cash Advance )?employee row/,
-    );
+    await expect(
+      service.approveTransaction({ companyId: 7, id: 22, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, 'CA:50', { cashAdvanceRows }),
+    ).rejects.toThrow(/every (Cash Advance )?employee row/);
     expect(prisma.cashAdvance.updateMany).not.toHaveBeenCalled();
   });
 
   it.each(['15000.01', '-1', '', '5000.001'])('rejects invalid approval %s and identifies the recipient', async (amount) => {
     const { service, prisma } = employeeApprovalService();
     await expect(
-      service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA:50', { cashAdvanceRows: [{ detailId: '50', approvedAmount: amount }] }),
+      service.approveTransaction({ companyId: 7, id: 22, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, 'CA:50', {
+        cashAdvanceRows: [{ detailId: '50', approvedAmount: amount }],
+      }),
     ).rejects.toThrow('Jason Castro');
     expect(prisma.cashAdvance.updateMany).not.toHaveBeenCalled();
   });
@@ -369,19 +432,25 @@ describe('ApprovalManagementService', () => {
   it('rejects an all-zero approval', async () => {
     const { service } = employeeApprovalService();
     await expect(
-      service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA:50', { cashAdvanceRows: [{ detailId: '50', approvedAmount: '0' }] }),
+      service.approveTransaction({ companyId: 7, id: 22, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, 'CA:50', {
+        cashAdvanceRows: [{ detailId: '50', approvedAmount: '0' }],
+      }),
     ).rejects.toThrow('Total Approved Amount must be greater than zero');
   });
 
   it('rejects a decision without an explicit approved amount', async () => {
     const { service } = employeeApprovalService();
-    await expect(service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA:50')).rejects.toThrow('every Cash Advance employee row');
+    await expect(service.approveTransaction({ companyId: 7, id: 22, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, 'CA:50')).rejects.toThrow(
+      'every Cash Advance employee row',
+    );
   });
 
   it('does not let another user change the approved amount', async () => {
     const { service, prisma } = employeeApprovalService();
     await expect(
-      service.approveTransaction({ companyId: 7, id: 99 } as AuthUser, 'CA:50', { cashAdvanceRows: [{ detailId: '50', approvedAmount: '5000' }] }),
+      service.approveTransaction({ companyId: 7, id: 99, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, 'CA:50', {
+        cashAdvanceRows: [{ detailId: '50', approvedAmount: '5000' }],
+      }),
     ).rejects.toThrow();
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
@@ -390,7 +459,9 @@ describe('ApprovalManagementService', () => {
     const { service, prisma } = employeeApprovalService();
     prisma.approvalTransactionApprover.updateMany.mockResolvedValue({ count: 0 });
     await expect(
-      service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA:50', { cashAdvanceRows: [{ detailId: '50', approvedAmount: '5000' }] }),
+      service.approveTransaction({ companyId: 7, id: 22, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, 'CA:50', {
+        cashAdvanceRows: [{ detailId: '50', approvedAmount: '5000' }],
+      }),
     ).rejects.toThrow('already been recorded');
     expect(prisma.cashAdvance.updateMany).not.toHaveBeenCalled();
   });
@@ -404,9 +475,9 @@ describe('ApprovalManagementService', () => {
       progress: { approvers: [{ userId: 22, sequence: 1, status: 'Pending' }] },
       rule: createApprovalRule({ ruleType: 'default' }),
     } as never);
-    await expect(service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA:50', { approvedAmount })).rejects.toThrow(
-      'Enter an Approved Amount for each',
-    );
+    await expect(
+      service.approveTransaction({ companyId: 7, id: 22, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, 'CA:50', { approvedAmount }),
+    ).rejects.toThrow('Enter an Approved Amount for each');
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
@@ -423,9 +494,9 @@ describe('ApprovalManagementService', () => {
       },
       rule: createApprovalRule({ ruleType: 'amount' }),
     } as never);
-    await expect(service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA:50', { approvedAmount: '3000' })).rejects.toThrow(
-      'Enter an Approved Amount for each',
-    );
+    await expect(
+      service.approveTransaction({ companyId: 7, id: 22, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, 'CA:50', { approvedAmount: '3000' }),
+    ).rejects.toThrow('Enter an Approved Amount for each');
   });
 
   it('marks SQ for approval when an amount rule and approver path match without creating progress on save', async () => {
@@ -820,7 +891,9 @@ describe('ApprovalManagementService', () => {
     } as any;
     const service = createService(prisma);
 
-    await expect(service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, '54')).rejects.toThrow('Billing record is no longer pending approval.');
+    await expect(service.approveTransaction({ companyId: 7, id: 22, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, '54')).rejects.toThrow(
+      'Billing record is no longer pending approval.',
+    );
   });
 
   it('uses cash and disbursement voucher numbers as approval transaction references', async () => {
@@ -1090,7 +1163,7 @@ describe('ApprovalManagementService', () => {
     } as any;
     const service = createService(prisma);
 
-    const result = await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'PCV:45');
+    const result = await service.approveTransaction({ companyId: 7, id: 22, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, 'PCV:45');
 
     const [updateArgs] = pettyCashVoucherUpdate.mock.calls[0] ?? [];
     expect(updateArgs?.where).toEqual({ companyId: 7, id: 45n });
@@ -1259,7 +1332,7 @@ describe('ApprovalManagementService', () => {
     } as any;
     const service = createService(prisma);
 
-    const result = await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'PCR-88');
+    const result = await service.approveTransaction({ companyId: 7, id: 22, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, 'PCR-88');
 
     const [updateArgs] = pettyCashReplenishmentUpdate.mock.calls[0] ?? [];
     expect(updateArgs?.where).toEqual({ companyId: 7, id: 88n });
@@ -1349,7 +1422,7 @@ describe('ApprovalManagementService', () => {
     } as any;
     const service = createService(prisma);
 
-    const result = await service.disapproveTransaction({ companyId: 7, id: 22 } as AuthUser, 'PCR-88', {
+    const result = await service.disapproveTransaction({ companyId: 7, id: 22, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, 'PCR-88', {
       remarks: 'Incomplete receipts',
     });
 
@@ -1455,7 +1528,7 @@ describe('ApprovalManagementService', () => {
       const { prisma, countSheetUpdate, journalEntryUpdate } = prismaFor(sheet, approvedProgress);
       const service = createService(prisma);
 
-      const result = await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'PRCS:31');
+      const result = await service.approveTransaction({ companyId: 7, id: 22, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, 'PRCS:31');
 
       const [updateArgs] = countSheetUpdate.mock.calls[0] ?? [];
       expect(updateArgs?.where).toEqual({ companyId: 7, id: 31n });
@@ -1475,7 +1548,9 @@ describe('ApprovalManagementService', () => {
       const { prisma, countSheetUpdate } = prismaFor(sheet, disapprovedProgress);
       const service = createService(prisma);
 
-      await service.disapproveTransaction({ companyId: 7, id: 22 } as AuthUser, 'PRCS-31', { remarks: 'Recount' });
+      await service.disapproveTransaction({ companyId: 7, id: 22, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, 'PRCS-31', {
+        remarks: 'Recount',
+      });
 
       const [updateArgs] = countSheetUpdate.mock.calls[0] ?? [];
       expect(updateArgs?.data).toEqual(expect.objectContaining({ status: 'DISAPPROVED', disapprovedByUserId: 22 }));
@@ -1485,7 +1560,9 @@ describe('ApprovalManagementService', () => {
       const { prisma, countSheetUpdate } = prismaFor({ ...sheet, status: 'DRAFT' }, pendingProgress);
       const service = createService(prisma);
 
-      await expect(service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'PRCS:31')).rejects.toThrow('no longer pending approval');
+      await expect(
+        service.approveTransaction({ companyId: 7, id: 22, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, 'PRCS:31'),
+      ).rejects.toThrow('no longer pending approval');
       expect(countSheetUpdate).not.toHaveBeenCalled();
     });
   });
@@ -1766,14 +1843,14 @@ describe('ApprovalManagementService', () => {
     } as any;
     const service = createService(prisma);
 
-    const rfResult = await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'RF-12');
+    const rfResult = await service.approveTransaction({ companyId: 7, id: 22, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, 'RF-12');
     const [rfUpdateArgs] = revolvingFundUpdate.mock.calls[0] ?? [];
     expect(rfUpdateArgs?.where).toEqual({ companyId: 7, id: 12n });
     expect(rfUpdateArgs?.data.status).toBe('APPROVED');
     expect(rfUpdateArgs?.data.postedByUserId).toBe(22);
     expect(rfResult).toEqual(expect.objectContaining({ id: 'RF-12', status: 'Approved' }));
 
-    const atsResult = await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'ATS-34');
+    const atsResult = await service.approveTransaction({ companyId: 7, id: 22, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, 'ATS-34');
     const [atsUpdateArgs] = advanceToSupplierUpdate.mock.calls[0] ?? [];
     expect(atsUpdateArgs?.where).toEqual({ companyId: 7, id: 34n });
     expect(atsUpdateArgs?.data.status).toBe('POSTED');
@@ -1945,7 +2022,7 @@ describe('ApprovalManagementService', () => {
     } as any;
     const service = createService(prisma);
 
-    const caResult = await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA-50', {
+    const caResult = await service.approveTransaction({ companyId: 7, id: 22, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, 'CA-50', {
       cashAdvanceRows: [{ detailId: '50', approvedAmount }],
     });
     const [caUpdateArgs] = cashAdvanceUpdateMany.mock.calls[1] ?? [];
@@ -2042,7 +2119,7 @@ describe('ApprovalManagementService', () => {
     } as any;
     const service = createService(prisma);
 
-    const caResult = await service.disapproveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA-50', {
+    const caResult = await service.disapproveTransaction({ companyId: 7, id: 22, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser, 'CA-50', {
       remarks: 'Budget exceeded',
     });
     const [caDisapproveArgs] = cashAdvanceUpdateMany.mock.calls[0] ?? [];
@@ -2110,7 +2187,7 @@ describe('ApprovalManagementService', () => {
       jest.spyOn(service as never, 'mapUpdatedApprovalTransaction').mockResolvedValue({} as never);
       return { service, realtime, events };
     }
-    const approver = { id: 22, companyId: 7 } as AuthUser;
+    const approver = { id: 22, companyId: 7, role: AppRole.ADMIN, membershipStatus: 'ACTIVE' } as AuthUser;
 
     it('emits requester and company signals only after the completing approval commits', async () => {
       const { service, realtime, events } = realtimeDecisionService();

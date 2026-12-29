@@ -410,3 +410,18 @@ For backend changes, cover the relevant items:
 
 - The Approver Setup user list (`GET approver-setups/users`) returns only active company members who can open Approval Management: company admins, or members whose roles and overrides grant any action on the `AM` permission. This is the same rule that shows Approval Management in the sidebar.
 - Creating or updating an approver setup rejects a user without that access (`Approver user ids have no access to Approval Management: …`). An existing setup that already holds such a user is not changed, but it cannot be saved until that user is removed or given access.
+
+## Approver transaction-module access (2026-12-29)
+
+- An approver must also have access to the setup's transaction module (`moduleScope`): any action on a permission of that module, through the company role, a branch role, or overrides. Company admins remain eligible.
+- `GET approver-setups/users?moduleCode=<code>` lists only users who pass both checks. Without `moduleCode` it returns the Approval Management list as before.
+- Creating or updating a setup rejects such a user (`Approver user ids have no access to module <code>: …`). The Approval Management check runs first.
+- Frontend: the Approver Setup drawer loads one list per selected module scope and shows only users present in all of them. The import dialog still checks against the Approval Management list, and the backend rejects rows whose approvers lack module access.
+
+## Approver access lost after setup (2026-12-29)
+
+- Removing a role or override does not change saved setups. The approver stays on the setup and in the approval path of pending transactions.
+- Approve, disapprove and return for revision re-check the acting approver on each request, using the permissions the access guard resolves for that request. A non-admin without Approval Management or any permission of the transaction's module gets `403 You no longer have access to approve <scope> transactions…`. Company admins and super admins are exempt.
+- If a scope matches no module (legacy data), only Approval Management is checked.
+- `GET approver-setups` returns `approversWithoutAccess` (user ids) per setup. The Approver Setup list shows a "No access" badge naming them. An admin fixes it by restoring the role or by editing the setup. Editing changes the approval path, which resets pending approvals for that setup's transactions.
+- Transactions waiting on such an approver (sequential or All approvers) stay pending until the setup or the role is fixed. Approvers are not skipped automatically.

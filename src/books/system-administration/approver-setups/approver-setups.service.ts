@@ -26,20 +26,29 @@ type ApproverSetupWithApprovers = Prisma.ApproverSetupGetPayload<{ include: type
 
 /** The Approval Management module and its primary permission share this code. */
 const ApprovalManagementPermissionCode = 'AM';
-const ApproverRolePermissionsSelect = {
-  permissions: {
-    where: { permission: { code: ApprovalManagementPermissionCode, isActive: true } },
-    select: {
-      canView: true,
-      canCreate: true,
-      canUpdate: true,
-      canCancel: true,
-      canUncancel: true,
-      canExport: true,
-      permission: { select: { code: true } },
-    },
-  },
-} satisfies CorePrisma.CompanyRoleSelect;
+const ApproverPermissionActionsSelect = {
+  canView: true,
+  canCreate: true,
+  canUpdate: true,
+  canCancel: true,
+  canUncancel: true,
+  canExport: true,
+  permission: { select: { code: true, module: { select: { code: true } } } },
+} as const;
+
+/** The AM permission, plus every permission of the approver setup's transaction module when one is given. */
+function approverPermissionWhere(moduleCode?: string): CorePrisma.PermissionWhereInput {
+  return {
+    isActive: true,
+    OR: [{ code: ApprovalManagementPermissionCode }, ...(moduleCode ? [{ module: { code: moduleCode } }] : [])],
+  };
+}
+
+function approverRolePermissionsSelect(moduleCode?: string) {
+  return {
+    permissions: { where: { permission: approverPermissionWhere(moduleCode) }, select: ApproverPermissionActionsSelect },
+  } satisfies CorePrisma.CompanyRoleSelect;
+}
 
 @Injectable()
 export class ApproverSetupsService {
@@ -70,8 +79,8 @@ export class ApproverSetupsService {
 
   async create(user: AuthUser, dto: CreateApproverSetupDto): Promise<CreateApproverSetupResponse> {
     const companyId = this.getCompanyContext(user);
-    const approverUserIds = await this.getValidApproverUserIds(companyId, dto.approverUserIds);
     const moduleScope = dto.moduleScope.trim();
+    const approverUserIds = await this.getValidApproverUserIds(companyId, dto.approverUserIds, moduleScope);
     const type = dto.type.trim();
     const moduleInfo = await this.core.findFirstModule({
       where: { code: moduleScope },
@@ -148,7 +157,7 @@ export class ApproverSetupsService {
 
   async update(user: AuthUser, setupId: string, dto: CreateApproverSetupDto): Promise<CreateApproverSetupResponse> {
     const companyId = this.getCompanyContext(user);
-    const approverUserIds = await this.getValidApproverUserIds(companyId, dto.approverUserIds);
+    const approverUserIds = await this.getValidApproverUserIds(companyId, dto.approverUserIds, dto.moduleScope.trim());
     await this.assertSetupBelongsToCompany(companyId, setupId);
     const moduleScope = dto.moduleScope.trim();
     const type = dto.type.trim();
@@ -260,8 +269,17 @@ export class ApproverSetupsService {
       this.prisma.persistence.approverSetup.count({ where }),
     ]);
 
+    // Roles can change after a setup is saved; flag approvers who would now be refused at decision time.
+    const eligibleByScope = new Map<string, Set<number>>();
+    for (const moduleScope of new Set(items.map((item) => item.moduleScope))) {
+      const userIds = [
+        ...new Set(items.filter((item) => item.moduleScope === moduleScope).flatMap((item) => item.approvers.map((approver) => approver.userId))),
+      ];
+      eligibleByScope.set(moduleScope, new Set(await this.findApprovalManagementUserIds(companyId, userIds, moduleScope)));
+    }
+
     return {
-      items: await Promise.all(items.map((item) => this.mapSetup(item))),
+      items: await Promise.all(items.map((item) => this.mapSetup(item, eligibleByScope.get(item.moduleScope)))),
       page,
       limit,
       total,
@@ -274,7 +292,7 @@ export class ApproverSetupsService {
     const page = Math.max(query.page, 1);
     const limit = Math.min(Math.max(query.limit, 1), 100);
     const search = query.search?.trim();
-    const approvalManagementUserIds = await this.findApprovalManagementUserIds(companyId);
+    const approvalManagementUserIds = await this.findApprovalManagementUserIds(companyId, undefined, query.moduleCode?.trim() || undefined);
     const users = await this.core.findManyUsers({
       where: {
         id: { in: approvalManagementUserIds },
@@ -336,7 +354,7 @@ export class ApproverSetupsService {
     }
   }
 
-  private async getValidApproverUserIds(companyId: number, userIds: number[]) {
+  private async getValidApproverUserIds(companyId: number, userIds: number[], moduleCode: string) {
     const approverUserIds = [...new Set(userIds)];
     const existingUsers = await this.core.findManyUsers({
       where: {
@@ -361,14 +379,22 @@ export class ApproverSetupsService {
       throw new BadRequestException(`Approver user ids have no access to Approval Management: ${usersWithoutAccess.join(', ')}`);
     }
 
+    const moduleUserIds = new Set(await this.findApprovalManagementUserIds(companyId, approverUserIds, moduleCode));
+    const usersWithoutModuleAccess = approverUserIds.filter((userId) => !moduleUserIds.has(userId));
+
+    if (usersWithoutModuleAccess.length > 0) {
+      throw new BadRequestException(`Approver user ids have no access to module ${moduleCode}: ${usersWithoutModuleAccess.join(', ')}`);
+    }
+
     return approverUserIds;
   }
 
   /**
    * Active members who can open Approval Management: company admins, or members whose roles and
    * overrides grant any action on its primary permission (the same rule that shows it in the sidebar).
+   * With a module code, non-admins must also hold any action on a permission of that transaction module.
    */
-  private async findApprovalManagementUserIds(companyId: number, userIds?: number[]): Promise<number[]> {
+  private async findApprovalManagementUserIds(companyId: number, userIds?: number[], moduleCode?: string): Promise<number[]> {
     const memberships = await this.core.findManyMemberships({
       where: {
         companyId,
@@ -378,20 +404,9 @@ export class ApproverSetupsService {
       select: {
         userId: true,
         role: true,
-        companyRole: { select: ApproverRolePermissionsSelect },
-        unitAccess: { select: { companyRole: { select: ApproverRolePermissionsSelect } } },
-        permissionOverrides: {
-          where: { permission: { code: ApprovalManagementPermissionCode, isActive: true } },
-          select: {
-            canView: true,
-            canCreate: true,
-            canUpdate: true,
-            canCancel: true,
-            canUncancel: true,
-            canExport: true,
-            permission: { select: { code: true } },
-          },
-        },
+        companyRole: { select: approverRolePermissionsSelect(moduleCode) },
+        unitAccess: { select: { companyRole: { select: approverRolePermissionsSelect(moduleCode) } } },
+        permissionOverrides: { where: { permission: approverPermissionWhere(moduleCode) }, select: ApproverPermissionActionsSelect },
       },
     });
 
@@ -399,12 +414,15 @@ export class ApproverSetupsService {
       .filter(
         (membership) =>
           membership.role === 'ADMIN' ||
-          this.permissions.computePermissions(membership, []).some((key) => key.startsWith(`${ApprovalManagementPermissionCode}:`)),
+          (this.permissions
+            .computePermissions(membership, [ApprovalManagementPermissionCode])
+            .some((key) => key.startsWith(`${ApprovalManagementPermissionCode}:`)) &&
+            (!moduleCode || this.permissions.computePermissions(membership, [moduleCode]).length > 0)),
       )
       .map((membership) => membership.userId);
   }
 
-  private async mapSetup(setup: ApproverSetupWithApprovers) {
+  private async mapSetup(setup: ApproverSetupWithApprovers, eligibleUserIds?: Set<number>) {
     const userIds = setup.approvers.map((approver) => approver.userId);
     const users = await this.core.findManyUsers({
       where: { id: { in: userIds } },
@@ -418,6 +436,7 @@ export class ApproverSetupsService {
 
     return mapApproverSetup({
       ...setup,
+      approversWithoutAccess: eligibleUserIds ? userIds.filter((id) => !eligibleUserIds.has(id)) : [],
       approvers: setup.approvers.map((approver) => ({
         user: userById.get(approver.userId)!,
       })),

@@ -11,6 +11,7 @@ type ApproverSetupPayload = {
   validUntil: Date | null;
   createdAt: Date;
   updatedAt: Date;
+  approversWithoutAccess: number[];
   approvers: Array<{
     user: {
       id: number;
@@ -37,5 +38,6 @@ export function mapApproverSetup(payload: ApproverSetupPayload): ApproverSetupRe
       name: user.name,
       email: user.email,
     })),
+    approversWithoutAccess: payload.approversWithoutAccess,
   };
 }

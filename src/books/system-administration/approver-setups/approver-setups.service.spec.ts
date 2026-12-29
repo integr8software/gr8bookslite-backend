@@ -427,8 +427,9 @@ describe('ApproverSetupsService', () => {
       canUncancel: false,
       canExport: false,
       ...actions,
-      permission: { code: 'AM' },
+      permission: { code: 'AM', module: { code: 'AM' } },
     });
+    const apvPermission = { ...amPermission({ canView: true }), permission: { code: 'APV', module: { code: 'APV' } } };
     const memberships = [
       adminMembership(10),
       userMembership(20, { companyRole: { permissions: [amPermission({ canView: true })] } }),
@@ -459,6 +460,56 @@ describe('ApproverSetupsService', () => {
       await expect(service.create(user, { ...createValidDto(), approverUserIds: [10, 40, 50] })).rejects.toThrow(
         'Approver user ids have no access to Approval Management: 40, 50',
       );
+    });
+
+    describe('transaction module access', () => {
+      const moduleMemberships = [
+        adminMembership(10),
+        userMembership(20, { companyRole: { permissions: [amPermission({ canView: true })] } }),
+        userMembership(30, { companyRole: { permissions: [amPermission({ canView: true }), apvPermission] } }),
+        userMembership(40, { companyRole: { permissions: [apvPermission] } }),
+        userMembership(60, {
+          companyRole: { permissions: [amPermission({ canView: true })] },
+          unitAccess: [{ companyRole: { permissions: [apvPermission] } }],
+        }),
+      ];
+
+      it('lists only members who can open Approval Management and the selected transaction module', async () => {
+        const findManyMemberships = jest.fn().mockResolvedValue(moduleMemberships);
+        const findManyUsers = jest.fn().mockResolvedValue([]);
+        const service = makeService({}, { findManyMemberships, findManyUsers });
+
+        await service.findCompanyUsers(user, { page: 1, limit: 100, moduleCode: 'APV' });
+
+        expect(findManyUsers).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: [10, 30, 60] } } }));
+      });
+
+      it('rejects saving an approver without access to the setup transaction module', async () => {
+        const findManyMemberships = jest.fn(async (args: any) => moduleMemberships.filter((membership) => args.where.userId.in.includes(membership.userId)));
+        const prisma = { approverSetup: { findFirst: jest.fn().mockResolvedValue(null) } };
+        const service = makeService(prisma, { findManyMemberships });
+
+        await expect(service.create(user, { ...createValidDto(), moduleScope: 'APV', approverUserIds: [10, 20, 30] })).rejects.toThrow(
+          'Approver user ids have no access to module APV: 20',
+        );
+      });
+
+      it('flags saved approvers who lost Approval Management or module access', async () => {
+        const findManyMemberships = jest.fn(async (args: any) => moduleMemberships.filter((membership) => args.where.userId.in.includes(membership.userId)));
+        const setups = [
+          createMockSetupRecord('setup-1', { approvers: [10, 20, 30].map((userId, index) => ({ userId, sequence: index + 1, moduleScope: 'APV' })) }),
+          createMockSetupRecord('setup-2', { approvers: [{ userId: 40, sequence: 1, moduleScope: 'APV' }] }),
+        ];
+        const prisma = {
+          approverSetup: { findMany: jest.fn().mockResolvedValue(setups), count: jest.fn().mockResolvedValue(2) },
+          $transaction: jest.fn((operations: Promise<unknown>[]) => Promise.all(operations)),
+        };
+        const service = makeService(prisma, { findManyMemberships });
+
+        const result = await service.findAll(user, { page: 1, limit: 20 });
+
+        expect(result.items.map((item) => item.approversWithoutAccess)).toEqual([[20], [40]]);
+      });
     });
   });
 });

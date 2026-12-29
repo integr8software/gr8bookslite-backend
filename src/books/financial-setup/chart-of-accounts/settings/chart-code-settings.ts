@@ -20,9 +20,9 @@ export const ChartAccountLevelOrder = [
 ] as const;
 
 export type SegmentDigits = Record<ChartAccountLevel, number>;
-/** The Major Account numbers each type may use, e.g. EXPENSE 5 (Cost of Sales) and 6 (Operating Expenses). */
 export type TypePrefixes = Record<ChartAccountType, number[]>;
 export type ChartAccountSubGroup = { accountType: ChartAccountType; name: string; from: number; to: number };
+export type ChartCodePatterns = Partial<Record<ChartAccountLevel, string[]>>;
 
 export type ChartCodeSettings = {
   codeMode: ChartAccountCodeMode;
@@ -33,9 +33,9 @@ export type ChartCodeSettings = {
   allowCodeOverride: boolean;
   numberingStep: number;
   reuseGaps: boolean;
+  codePatterns: ChartCodePatterns;
 };
 
-/** Min and max digits per level; SUB2 and SUB3 may be 0 (level not used). */
 export const SegmentDigitLimits: Record<ChartAccountLevel, { min: number; max: number }> = {
   [ChartAccountLevel.MAJOR]: { min: 1, max: 2 },
   [ChartAccountLevel.SUB1]: { min: 1, max: 4 },
@@ -44,7 +44,6 @@ export const SegmentDigitLimits: Record<ChartAccountLevel, { min: number; max: n
   [ChartAccountLevel.SPECIFIC]: { min: 1, max: 5 },
 };
 
-/** `chart_accounts.account_code` is VarChar(20). */
 export const MaxAccountCodeLength = 20;
 
 export const DefaultSegmentDigits: SegmentDigits = {
@@ -72,7 +71,11 @@ export const DefaultChartCodeSettings: ChartCodeSettings = {
   allowCodeOverride: false,
   numberingStep: 1,
   reuseGaps: true,
+  codePatterns: {},
 };
+
+export const MaxCodePatternsPerLevel = 5;
+const CodePatternShape = /^\S{1,20}$/;
 
 export const AccountLevelLabels: Record<ChartAccountLevel, string> = {
   [ChartAccountLevel.MAJOR]: 'Major Account',
@@ -82,7 +85,6 @@ export const AccountLevelLabels: Record<ChartAccountLevel, string> = {
   [ChartAccountLevel.SPECIFIC]: 'Specific Account',
 };
 
-/** Merges stored settings over the defaults; values the stored JSON lacks keep their default. */
 export function toChartCodeSettings(stored: Record<string, unknown> | null | undefined): ChartCodeSettings {
   const value = (stored ?? {}) as Partial<ChartCodeSettings>;
   return {
@@ -94,10 +96,29 @@ export function toChartCodeSettings(stored: Record<string, unknown> | null | und
     allowCodeOverride: value.allowCodeOverride === true,
     numberingStep: ChartAccountNumberingSteps.includes(value.numberingStep as 1) ? (value.numberingStep as number) : 1,
     reuseGaps: value.reuseGaps !== false,
+    codePatterns: toCodePatterns(value.codePatterns),
   };
 }
 
-/** Reads the company layer directly, for helpers that run inside another module's transaction. */
+function toCodePatterns(value: unknown): ChartCodePatterns {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const patterns: ChartCodePatterns = {};
+  for (const level of ChartAccountLevelOrder) {
+    const masks = (value as Record<string, unknown>)[level];
+    if (!Array.isArray(masks)) continue;
+    const kept = [
+      ...new Set(
+        masks
+          .filter((mask): mask is string => typeof mask === 'string')
+          .map((mask) => mask.trim())
+          .filter(Boolean),
+      ),
+    ];
+    if (kept.length > 0) patterns[level] = kept;
+  }
+  return patterns;
+}
+
 export async function readChartCodeSettings(client: { moduleSetting: Prisma.TransactionClient['moduleSetting'] }, companyId: number) {
   const row = await client.moduleSetting.findFirst({
     where: { companyId, branchUnitId: null, moduleCode: ChartOfAccountsSettingsModuleCode },
@@ -108,7 +129,6 @@ export async function readChartCodeSettings(client: { moduleSetting: Prisma.Tran
   return toChartCodeSettings(stored);
 }
 
-/** Cross-field rules that class-validator cannot express. */
 export function assertValidCodeSettings(settings: ChartCodeSettings) {
   for (const level of ChartAccountLevelOrder) {
     const digits = settings.segmentDigits[level];
@@ -139,6 +159,17 @@ export function assertValidCodeSettings(settings: ChartCodeSettings) {
         throw new BadRequestException(`Major Account number ${prefix} is used by both ${other} and ${type}.`);
       }
       seenPrefixes.set(prefix, type);
+    }
+  }
+
+  for (const level of ChartAccountLevelOrder) {
+    const masks = settings.codePatterns[level] ?? [];
+    if (masks.length > MaxCodePatternsPerLevel) {
+      throw new BadRequestException(`${AccountLevelLabels[level]} can have at most ${MaxCodePatternsPerLevel} code patterns.`);
+    }
+    const bad = masks.find((mask) => !CodePatternShape.test(mask));
+    if (bad !== undefined) {
+      throw new BadRequestException(`Code pattern ${bad} for ${AccountLevelLabels[level]} must be 1 to ${MaxAccountCodeLength} characters without spaces.`);
     }
   }
 

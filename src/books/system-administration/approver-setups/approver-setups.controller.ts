@@ -70,11 +70,18 @@ export class ApproverSetupsController {
   })
   @ApiOperation({
     summary: 'List company users for approver setup',
-    description: 'Returns users that belong to the active company context for approver checklist controls.',
+    description: 'Returns active company members who can open Approval Management (and the given transaction module) for approver checklist controls.',
   })
   @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
   @ApiQuery({ name: 'limit', required: false, type: Number, example: 100 })
   @ApiQuery({ name: 'search', required: false, type: String, example: 'test' })
+  @ApiQuery({
+    name: 'moduleCode',
+    required: false,
+    type: String,
+    example: 'APV',
+    description: 'Lists only approvers who can also access this transaction module.',
+  })
   @ApiOkResponse({ type: ApproverSetupUserResponseDto, isArray: true })
   findCompanyUsers(@CurrentUser() user: AuthUser, @Query() query: GetApproverSetupUsersQueryDto): Promise<ApproverSetupUserResponse[]> {
     return this.approverSetupsService.findCompanyUsers(user, query);

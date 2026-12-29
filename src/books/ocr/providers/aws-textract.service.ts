@@ -1,4 +1,10 @@
-import { AnalyzeExpenseCommand, type AnalyzeExpenseCommandOutput, TextractClient } from '@aws-sdk/client-textract';
+import {
+  AnalyzeDocumentCommand,
+  AnalyzeExpenseCommand,
+  type AnalyzeDocumentCommandOutput,
+  type AnalyzeExpenseCommandOutput,
+  TextractClient,
+} from '@aws-sdk/client-textract';
 import { BadRequestException, Injectable, InternalServerErrorException, Logger, ServiceUnavailableException } from '@nestjs/common';
 
 @Injectable()
@@ -28,6 +34,19 @@ export class AwsTextractService {
       },
     });
 
+    try {
+      return await this.client.send(command);
+    } catch (error: unknown) {
+      this.handleTextractError(error);
+      throw error;
+    }
+  }
+
+  async analyzeTables(documentBuffer: Buffer): Promise<AnalyzeDocumentCommandOutput> {
+    const command = new AnalyzeDocumentCommand({
+      Document: { Bytes: documentBuffer },
+      FeatureTypes: ['TABLES'],
+    });
     try {
       return await this.client.send(command);
     } catch (error: unknown) {
