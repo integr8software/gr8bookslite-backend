@@ -18,7 +18,8 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { DiscountType, DiscountValueType } from '#gr8neo/prisma/books';
+import { ChartAccountLevel, DiscountType, DiscountValueType } from '#gr8neo/prisma/books';
+import { ChartCodePatternsDto } from '../../financial-setup/chart-of-accounts/settings/dto/chart-of-accounts-settings.dto';
 import { MemoKind } from '../../financial-setup/credit-debit-types/dto/credit-debit-types.dto';
 import { AccountDefaultMappingDto } from '../../financial-setup/account-defaults/dto/account-defaults.dto';
 import { ChartAccountImportMaxRows } from '../utils/chart-account-import.util';
@@ -35,17 +36,14 @@ export type AccountingSetupPath = (typeof AccountingSetupPaths)[number];
 export class AccountingSetupStatusResponseDto {
   @ApiProperty({ enum: AccountingSetupStatuses })
   status!: AccountingSetupStatus;
-  /** The chart the company chose while setup is open; null when setup is not open. */
   @ApiProperty({ enum: AccountingSetupPaths, nullable: true })
   setupPath!: AccountingSetupPath | null;
   chartAccountCount!: number;
   @ApiProperty({ type: [String] })
   missingRoles!: string[];
-  /** The user may run Accounting Setup (Chart of Accounts create permission). */
   canSetUp!: boolean;
 }
 
-/** One spreadsheet row; yes/no cells arrive as text or booleans. */
 export class ChartAccountImportRowDto {
   @IsInt()
   @Min(1)
@@ -101,40 +99,34 @@ export class ImportChartOfAccountsResponseDto {
 const NumericId = /^\d+$/;
 
 export class SetupDisbursementTypeDto {
-  /** Stable row id from the wizard; Finish records each row's result under it so a retry never creates it twice. */
   @IsOptional() @IsString() @MaxLength(100) key?: string;
   @IsString() @MaxLength(250) name!: string;
   @IsString() @Matches(NumericId) expenseCoaId!: string;
 }
 
 export class SetupRevenueRecordDto {
-  /** Stable row id from the wizard; Finish records each row's result under it so a retry never creates it twice. */
   @IsOptional() @IsString() @MaxLength(100) key?: string;
   @IsString() @MaxLength(250) name!: string;
   @IsString() @Matches(NumericId) revenueCoaId!: string;
 }
 
 export class SetupCashAdvanceTypeDto {
-  /** Stable row id from the wizard; Finish records each row's result under it so a retry never creates it twice. */
   @IsOptional() @IsString() @MaxLength(100) key?: string;
   @IsString() @IsNotEmpty() @MaxLength(250) name!: string;
   @IsString() @Matches(NumericId) advanceAccountId!: string;
 }
 
 export class SetupDiscountDto {
-  /** Stable row id from the wizard; Finish records each row's result under it so a retry never creates it twice. */
   @IsOptional() @IsString() @MaxLength(100) key?: string;
   @IsString() @IsNotEmpty() @MaxLength(250) name!: string;
   @IsOptional() @IsString() @MaxLength(500) description?: string;
   @ApiProperty({ enum: DiscountType }) @IsEnum(DiscountType) type!: DiscountType;
   @ApiProperty({ enum: DiscountValueType }) @IsEnum(DiscountValueType) valueType!: DiscountValueType;
   @IsNumber() @Min(0) value!: number;
-  /** An existing account picked in the wizard; omitted: the Discounts module creates its "<Type> Discount - <name>" account. */
   @IsOptional() @IsString() @Matches(NumericId) chartAccountId?: string;
 }
 
 export class SetupCreditDebitTypeDto {
-  /** Stable row id from the wizard; Finish records each row's result under it so a retry never creates it twice. */
   @IsOptional() @IsString() @MaxLength(100) key?: string;
   @ApiProperty({ enum: MemoKind }) @IsEnum(MemoKind) memoKind!: MemoKind;
   @IsString() @IsNotEmpty() @MaxLength(250) name!: string;
@@ -142,7 +134,6 @@ export class SetupCreditDebitTypeDto {
   @IsString() @IsNotEmpty() defaultCoaId!: string;
 }
 
-/** A category of the approved tree (decision 2026-12-15): seedPath marks a default category, which keeps its seed code when renamed. */
 export class SetupItemCategoryNodeDto {
   @IsString() @IsNotEmpty() @MaxLength(250) name!: string;
 
@@ -163,15 +154,11 @@ export class SetupItemCategoryNodeDto {
   children?: SetupItemCategoryNodeDto[];
 }
 
-/** A top-level category with the sub-categories the user kept. Finish saves each one as its own branch. */
 export class SetupItemCategoryDto extends SetupItemCategoryNodeDto {
-  /** Stable row id from the wizard; Finish records each row's result under it so a retry never creates it twice. */
   @IsOptional() @IsString() @MaxLength(100) key?: string;
 
-  /** The user approved creating the Inventory, Sales, Cost of Sales and Expense accounts the category does not have yet. */
   @IsOptional() @IsBoolean() approveNewAccounts?: boolean;
 
-  /** Accounts picked in the wizard (decision 2026-12-16); an omitted one is found by title, or created once approved. */
   @IsOptional() @IsString() @Matches(NumericId) inventoryAccountId?: string;
   @IsOptional() @IsString() @Matches(NumericId) salesAccountId?: string;
   @IsOptional() @IsString() @Matches(NumericId) costOfSalesAccountId?: string;
@@ -234,7 +221,6 @@ export class SetupRecordsDto {
 }
 
 export class NewAccountSuggestionsDto {
-  /** Default Accounts role keys (moduleCode:accountRole) still empty. */
   @ApiProperty({ type: [String] })
   @IsArray()
   @ArrayMaxSize(100)
@@ -285,7 +271,6 @@ export class CompleteAccountingSetupDto {
   @Type(() => SetupRecordsDto)
   records!: SetupRecordsDto;
 
-  /** Keys of optional rows the user chose to skip, for example after they failed. */
   @ApiPropertyOptional({ type: [String] })
   @IsOptional()
   @IsArray()
@@ -295,7 +280,6 @@ export class CompleteAccountingSetupDto {
   skipKeys?: string[];
 }
 
-/** The setup wizard's unsaved work; stored as-is and only read back by the wizard. */
 export class SaveAccountingSetupDraftDto {
   @ApiProperty({ type: 'object', additionalProperties: true })
   @IsObject()
@@ -307,7 +291,6 @@ export class AccountingSetupDraftResponseDto {
   draft!: Record<string, unknown> | null;
   @ApiProperty({ type: String, nullable: true })
   savedAt!: string | null;
-  /** Finish results by row key, so a reload shows what is already saved. */
   @ApiProperty({ type: 'object', additionalProperties: true, description: 'SetupRowResultDto by row key' })
   results!: Record<string, SetupRowResultDto>;
 }
@@ -317,7 +300,6 @@ export class SaveAccountingSetupDraftResponseDto {
   savedAt!: string;
 }
 
-/** One account a top-level item category would reuse (accountId set) or create at Finish (accountId null). */
 export class ItemCategoryAccountPreviewDto {
   @ApiProperty()
   label!: string;
@@ -338,7 +320,6 @@ export class ItemCategoryAccountsPreviewDto {
   message!: string | null;
 }
 
-/** One default record as the setup lists it. */
 export class StandardRecordPreviewDto {
   name!: string;
   description?: string;
@@ -368,11 +349,9 @@ export class SetupRecordFailureDto {
   message!: string;
 }
 
-/** PENDING: Finish started the row but has not recorded its result yet (decision 2026-12-15). */
 export const SetupRowResultStatuses = ['SAVED', 'FAILED', 'SKIPPED', 'PENDING'] as const;
 export type SetupRowResultStatus = (typeof SetupRowResultStatuses)[number];
 
-/** What Finish did with one row, kept by row key in the ACCOUNTING_SETUP layer until setup starts over. */
 export class SetupRowResultDto {
   @ApiProperty({ enum: SetupRowResultStatuses })
   status!: SetupRowResultStatus;
@@ -384,19 +363,15 @@ export class SetupRowResultDto {
 
 export class CompleteAccountingSetupResponseDto {
   message!: string;
-  /** Rows saved by this request. */
   createdCount!: number;
   @ApiProperty({ type: [SetupRecordFailureDto] })
   recordFailures!: SetupRecordFailureDto[];
-  /** Every row result so far, by row key. */
   @ApiProperty({ type: 'object', additionalProperties: true, description: 'SetupRowResultDto by row key' })
   results!: Record<string, SetupRowResultDto>;
-  /** True only when setup is finished; false keeps it in progress with its draft. */
   complete!: boolean;
   status!: AccountingSetupStatusResponseDto;
 }
 
-/** Headers, a few rows and each column's distinct values (when few) of one worksheet. Cells are coerced to text by the service. */
 export class WorkbookSheetSampleDto {
   @IsString() @MaxLength(100) name!: string;
 
@@ -417,6 +392,36 @@ export class WorkbookSheetSampleDto {
   distinctValues!: Record<string, string[]>;
 }
 
+export class ChartCodePatternRowDto {
+  @ApiProperty({ maxLength: 20 })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(20)
+  accountCode!: string;
+
+  @ApiProperty({ enum: ChartAccountLevel })
+  @IsEnum(ChartAccountLevel)
+  accountLevel!: ChartAccountLevel;
+}
+
+export class SuggestChartCodePatternsDto {
+  @ApiProperty({ type: [ChartCodePatternRowDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(ChartAccountImportMaxRows)
+  @ValidateNested({ each: true })
+  @Type(() => ChartCodePatternRowDto)
+  rows!: ChartCodePatternRowDto[];
+}
+
+export class SuggestChartCodePatternsResponseDto {
+  @ApiProperty({ type: () => ChartCodePatternsDto })
+  patterns!: ChartCodePatternsDto;
+
+  @ApiProperty({ enum: ['AI', 'SHAPES'], description: 'AI: found by AI. SHAPES: the distinct shapes of the codes, used without AI.' })
+  source!: 'AI' | 'SHAPES';
+}
+
 export class AnalyzeWorkbookDto {
   @ApiProperty({ type: [WorkbookSheetSampleDto] })
   @IsArray()
@@ -434,12 +439,10 @@ export class WorkbookSheetMappingDto {
   @IsIn(WorkbookSheetKinds)
   kind!: WorkbookSheetKind;
 
-  /** Our field name to the sheet header that holds it. */
   @ApiProperty({ type: 'object', additionalProperties: { type: 'string' } })
   @IsObject()
   columns!: Record<string, string>;
 
-  /** Our field name to a map of file value to our value. */
   @ApiProperty({ type: 'object', additionalProperties: { type: 'object', additionalProperties: { type: 'string' } } })
   @IsObject()
   values!: Record<string, Record<string, string>>;
@@ -457,13 +460,11 @@ export class WorkbookRowDto {
   @Min(1)
   rowNumber!: number;
 
-  /** Sheet header to cell text. */
   @ApiProperty({ type: 'object', additionalProperties: { type: 'string' } })
   @IsObject()
   cells!: Record<string, string>;
 }
 
-/** How Sub Account 1 groups added under a Major are named and coded. */
 export class ChartGroupOptionsDto {
   @ApiProperty({ description: '{title} is replaced by the major account title.' })
   @IsString()
@@ -499,7 +500,6 @@ export class PreviewChartWorkbookDto {
   groups?: ChartGroupOptionsDto;
 }
 
-/** One-line party addresses from the user's workbook, to split into barangay, city or municipality and province. */
 export class ResolvePartyAddressesDto {
   @ApiProperty({ type: [String] })
   @IsArray()
@@ -517,26 +517,21 @@ export class ResolvedPartyAddressDto {
 }
 
 export class ResolvePartyAddressesResponseDto {
-  /** Same order as the request; null where no known address matched. */
   @ApiProperty({ type: [ResolvedPartyAddressDto], nullable: true })
   addresses!: Array<ResolvedPartyAddressDto | null>;
 }
 
-/** A fix for one preview row; applied only when the user chooses it. */
 export class ChartRowSuggestionDto {
   row!: number;
   message!: string;
-  /** Field to suggested value. */
   @ApiProperty({ type: 'object', additionalProperties: { type: 'string' } })
   changes!: Record<string, string>;
 }
 
-/** An unused chart column that looks like one of our fields. */
 export class ChartMappingSuggestionDto {
   @ApiProperty({ enum: ['accountLevel', 'statementSection'] })
   field!: 'accountLevel' | 'statementSection';
   header!: string;
-  /** File value to our value. */
   @ApiProperty({ type: 'object', additionalProperties: { type: 'string' } })
   values!: Record<string, string>;
   message!: string;
@@ -545,7 +540,6 @@ export class ChartMappingSuggestionDto {
 export class PreviewChartWorkbookResponseDto {
   @ApiProperty({ type: [ChartAccountImportRowDto] })
   rows!: ChartAccountImportRowDto[];
-  /** Rows of Sub Account 1 groups the preview added; they are not in the file. */
   @ApiProperty({ type: [Number] })
   addedRowNumbers!: number[];
   @ApiProperty({ type: [ChartAccountImportFailureDto] })
@@ -570,14 +564,12 @@ export class AnalyzeSetupRecordsDto {
   @ArrayMaxSize(UploadedRecordLimit)
   rows!: string[][];
 
-  /** The step the list was uploaded from: every row becomes this kind. Without it, rows are sorted by their account. */
   @ApiPropertyOptional({ enum: SetupRecordKinds })
   @IsOptional()
   @IsIn(SetupRecordKinds)
   kind?: SetupRecordKind;
 }
 
-/** Own chart: suggest item categories from its account titles and, optionally, an uploaded list of categories. */
 export class SuggestItemCategoriesDto {
   @ApiPropertyOptional({ type: [String] })
   @IsOptional()
@@ -608,7 +600,6 @@ export class SuggestItemCategoriesResponseDto {
   categories!: ItemCategorySuggestionDto[];
 }
 
-/** The accounts a top-level category would use: existing ones (accountId) and ones Finish would create (accountId null). */
 export class PreviewItemCategoryAccountsDto {
   @ApiProperty({ type: [String] })
   @IsArray()

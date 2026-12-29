@@ -1,6 +1,20 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsEnum, IsIn, IsInt, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsBoolean,
+  IsEnum,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
 import { ChartAccountType } from '#gr8neo/prisma/books';
 import {
   ChartAccountCodeModes,
@@ -12,7 +26,6 @@ import {
 
 export { ChartAccountCodeModes, type ChartAccountCodeMode } from '../chart-code-settings';
 
-/** Digits per level. Limits per level are checked in `assertValidCodeSettings`. */
 export class SegmentDigitsDto {
   @ApiProperty({ minimum: 1, maximum: 2 })
   @IsInt()
@@ -45,7 +58,6 @@ export class SegmentDigitsDto {
   SPECIFIC!: number;
 }
 
-/** The Major Account numbers each account type may use. */
 export class TypePrefixesDto {
   @ApiProperty({ type: [Number] })
   @IsArray()
@@ -93,7 +105,6 @@ export class TypePrefixesDto {
   EXPENSE!: number[];
 }
 
-/** A named range of Sub Account 1 numbers under one account type, e.g. Current Assets 1-9. */
 export class ChartAccountSubGroupDto {
   @ApiProperty({ enum: ChartAccountType })
   @IsEnum(ChartAccountType)
@@ -113,6 +124,50 @@ export class ChartAccountSubGroupDto {
   @IsInt()
   @Min(1)
   to!: number;
+}
+
+const CodePatternDescription = 'CUSTOM only: masks for this level, 9 = digit, A = letter, other characters as typed.';
+
+export class ChartCodePatternsDto {
+  @ApiPropertyOptional({ type: [String], description: CodePatternDescription })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(5)
+  @IsString({ each: true })
+  @MaxLength(20, { each: true })
+  MAJOR?: string[];
+
+  @ApiPropertyOptional({ type: [String], description: CodePatternDescription })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(5)
+  @IsString({ each: true })
+  @MaxLength(20, { each: true })
+  SUB1?: string[];
+
+  @ApiPropertyOptional({ type: [String], description: CodePatternDescription })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(5)
+  @IsString({ each: true })
+  @MaxLength(20, { each: true })
+  SUB2?: string[];
+
+  @ApiPropertyOptional({ type: [String], description: CodePatternDescription })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(5)
+  @IsString({ each: true })
+  @MaxLength(20, { each: true })
+  SUB3?: string[];
+
+  @ApiPropertyOptional({ type: [String], description: CodePatternDescription })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(5)
+  @IsString({ each: true })
+  @MaxLength(20, { each: true })
+  SPECIFIC?: string[];
 }
 
 export class SaveChartOfAccountsSettingsDto {
@@ -155,6 +210,12 @@ export class SaveChartOfAccountsSettingsDto {
   @ApiProperty({ description: 'True: use the first free number. False: number after the highest code at that level.' })
   @IsBoolean()
   reuseGaps!: boolean;
+
+  @ApiPropertyOptional({ type: () => ChartCodePatternsDto, description: 'CUSTOM only. Empty: users type any code.' })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ChartCodePatternsDto)
+  codePatterns?: ChartCodePatternsDto;
 }
 
 export class ChartOfAccountsSettingsResponseDto extends SaveChartOfAccountsSettingsDto {}

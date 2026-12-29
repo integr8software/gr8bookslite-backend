@@ -30,6 +30,8 @@ import {
   SuggestItemCategoriesResponseDto,
   ResolvePartyAddressesDto,
   ResolvePartyAddressesResponseDto,
+  SuggestChartCodePatternsDto,
+  SuggestChartCodePatternsResponseDto,
 } from './dto/accounting-setup.dto';
 
 @UseGuards(JwtAuthGuard)
@@ -97,6 +99,14 @@ export class AccountingSetupController {
   @ApiOkResponse({ type: PreviewChartWorkbookResponseDto })
   previewChart(@CurrentUser() user: AuthUser, @Body() dto: PreviewChartWorkbookDto) {
     return this.accountingSetupService.previewChart(user, dto);
+  }
+
+  @Post('chart/code-patterns')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Find the account code pattern of each level in an uploaded chart, so typed codes can follow it' })
+  @ApiOkResponse({ type: SuggestChartCodePatternsResponseDto })
+  suggestChartCodePatterns(@CurrentUser() user: AuthUser, @Body() dto: SuggestChartCodePatternsDto) {
+    return this.accountingSetupService.suggestChartCodePatterns(user, dto);
   }
 
   @Post('parties/addresses')

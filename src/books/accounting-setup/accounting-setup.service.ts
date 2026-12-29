@@ -12,7 +12,7 @@ import { AccountDefaultsService } from '../financial-setup/account-defaults/acco
 import { getStandardChartSeedAccounts } from '../financial-setup/chart-of-accounts/seed/chart-of-accounts.seed';
 import { StandardDefaultAccountMappings } from '../financial-setup/chart-of-accounts/seed/chart-of-accounts-system-groups.seed';
 import { ChartOfAccountsSettingsService } from '../financial-setup/chart-of-accounts/settings/chart-of-accounts-settings.service';
-import { validateAccountCode } from '../financial-setup/chart-of-accounts/utils/chart-account-code.util';
+import { codePatternReason, validateAccountCode } from '../financial-setup/chart-of-accounts/utils/chart-account-code.util';
 import { CollectionTypesModuleCode, CollectionTypesService } from '../financial-setup/collection-types/collection-types.service';
 import { DisbursementTypesModuleCode, DisbursementTypesService } from '../financial-setup/disbursement-types/disbursement-types.service';
 import { ServicesService } from '../financial-setup/services/services.service';
@@ -43,7 +43,9 @@ import type {
   SuggestItemCategoriesDto,
   ResolvePartyAddressesDto,
   NewAccountSuggestionsDto,
+  SuggestChartCodePatternsDto,
 } from './dto/accounting-setup.dto';
+import { ChartCodePatternAiPrompt, deriveCodePatternsByShape, sanitizeCodePatterns } from './utils/chart-code-pattern.util';
 import {
   AccountingSetupAiPrompt,
   recommendByGroupTags,
@@ -84,34 +86,26 @@ import {
 } from './utils/standard-accounting.seed';
 
 const ChartOfAccountsModuleCode = 'COA';
-/** Module Settings layer that marks setup open until Finish: { inProgress, path }. Companies without it finished before this flag existed. */
 const AccountingSetupSettingsModuleCode = 'ACCOUNTING_SETUP';
-/** Largest wizard draft kept, under the 5 MB body limit of the accounting-setup routes (app.setup.ts). */
 const DraftByteLimit = 4 * 1024 * 1024;
 const GeminiModel = 'gemini-2.5-flash';
-// 3 tries of 30 s plus the waits stay under the wizard's 100 s limit for AI requests (AccountingSetupApi.ts).
 const GeminiAttempts = 3;
 const GeminiAttemptTimeoutMs = 30_000;
 const GeminiRetryDelayMs = 1_000;
-// Seeding or importing a whole chart takes longer than a single maintenance save.
 const SetupTransactionOptions = { maxWait: 10_000, timeout: 120_000 };
-/** Longest cell text taken from an uploaded workbook. */
 const CellTextLimit = 300;
 const cellText = (value: unknown) =>
   typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value).trim().slice(0, CellTextLimit) : '';
 const ItemCategoryModuleCode = 'IC';
-/** A Finish older than this is treated as interrupted, so its lock no longer blocks a retry. */
 const FinishLockMs = 5 * 60 * 1000;
 
 type SetupRowResult = { status: SetupRowResultStatus; kind: string; name: string; message?: string; at: string };
 
 type SetupRecordKey = 'disbursementTypes' | 'collectionTypes' | 'services' | 'creditDebitTypes' | 'cashAdvanceTypes' | 'itemCategories' | 'discounts';
-/** How a PENDING row's record is found again; credit and debit types are unique per memo kind. */
 type ExistingRecordLookup =
   | { kind: Exclude<SetupRecordKey, 'creditDebitTypes'>; name: string }
   | { kind: 'creditDebitTypes'; name: string; memoKind: CreditDebitMemoKind };
 
-/** Reads the stored Finish results; entries with the wrong shape are ignored. */
 function toSetupResults(value: unknown): Record<string, SetupRowResult> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   return Object.fromEntries(
@@ -122,10 +116,8 @@ function toSetupResults(value: unknown): Record<string, SetupRowResult> {
   );
 }
 
-/** Keeps only the uploading step's kind of an AI answer. */
 const onlyKind = (answer: Omit<AiAnswer, 'mappings'>, kind?: SetupRecordKind): Omit<AiAnswer, 'mappings'> => (kind ? { [kind]: answer[kind] ?? [] } : answer);
 
-/** Gemini refused the request itself, so trying again cannot help. */
 class GeminiRefusedError extends Error {}
 
 @Injectable()
@@ -161,7 +153,6 @@ export class AccountingSetupService {
   async useStandardChart(user: AuthUser) {
     const companyId = await this.authorize(user);
     await this.assertChartIsEmpty(companyId);
-    // Decision 2026-12-12: Module Settings owns the code format; Accounting Setup only checks against it.
     const settings = await this.chartSettings.getSettings(companyId);
     if (settings.codeMode === 'STRUCTURED') {
       for (const account of getStandardChartSeedAccounts()) {
@@ -179,17 +170,11 @@ export class AccountingSetupService {
         }
       }
     }
-    // Open setup before seeding: a chart with every role mapped and no flag would count as finished.
     await this.openSetup(user, companyId, 'STANDARD');
-    // Records are created at Finish, from the rows the user keeps and edits in the record steps.
     await this.prisma.$transaction((tx) => seedCompanyStandardChart(tx, companyId), SetupTransactionOptions);
     return this.findStatus(user, companyId);
   }
 
-  /**
-   * Default record groups setup can seed, with each record's details and, when the company's chart has it, its account title.
-   * Cash Advance Types start from the company's Employee Advances account when it is set (decision 2026-12-15).
-   */
   async getStandardRecordGroups(user: AuthUser) {
     const companyId = await this.authorize(user);
     const [accounts, advanceMapping] = await Promise.all([
@@ -210,7 +195,6 @@ export class AccountingSetupService {
     return getStandardRecordGroupPreviews(new Map(accounts.map((account) => [account.accountCode, account.accountTitle])), advanceAccount);
   }
 
-  /** Own chart: item categories suggested from its account titles and an optional uploaded list. Saves nothing. */
   async suggestItemCategories(user: AuthUser, dto: SuggestItemCategoriesDto) {
     const companyId = await this.authorize(user);
     const accounts = (await this.findSetupAccounts(companyId)).filter((account) => account.isPostingAccount);
@@ -219,7 +203,6 @@ export class AccountingSetupService {
 
     let aiFailed = false;
     try {
-      // Only titles and types are sent, never codes, ids or amounts.
       const answer = await this.askGemini(ItemCategoryAiPrompt, {
         accounts: accounts.map((account) => ({ title: account.accountTitle, type: account.accountType })),
         headers: dto.headers ?? [],
@@ -235,7 +218,6 @@ export class AccountingSetupService {
       : { source: 'TITLES' as const, categories: suggestCategoriesFromTitles(titles), aiFailed };
   }
 
-  /** For each top-level category name: the accounts it would reuse and the ones Finish would create (accountId null). */
   async previewItemCategoryAccounts(user: AuthUser, dto: PreviewItemCategoryAccountsDto) {
     const companyId = await this.authorize(user);
     const names = [...new Set(dto.names.map((name) => name.trim()).filter(Boolean))];
@@ -244,7 +226,6 @@ export class AccountingSetupService {
         try {
           return { name, accounts: await previewItemCategoryAccountingAccounts(this.prisma, companyId, name), message: null };
         } catch (error) {
-          // A missing Item Categories group in Default Accounts: the step shows why instead of a preview.
           return { name, accounts: [], message: error instanceof HttpException ? error.message : 'Could not check the accounts for this category.' };
         }
       }),
@@ -265,13 +246,11 @@ export class AccountingSetupService {
       return { importedCount: 0, failures: formatFailures };
     }
 
-    // Open setup before saving: a chart with no flag would count as finished once its roles are set.
     await this.openSetup(user, companyId, 'OWN');
     await this.prisma.$transaction(async (tx) => {
       const idByCode = new Map<string, bigint>();
       const depths = [...new Set(accounts.map((account) => account.depth))];
 
-      // Parents first, one depth at a time, so each child can point at its saved parent.
       for (const depth of depths) {
         const created = await tx.chartAccount.createManyAndReturn({
           data: accounts
@@ -301,7 +280,6 @@ export class AccountingSetupService {
     return { importedCount: accounts.length, failures: [] };
   }
 
-  /** Reads which sheets of an uploaded workbook hold a chart, bank accounts, parties or records, and how their columns map to ours. */
   async analyzeWorkbook(user: AuthUser, dto: AnalyzeWorkbookDto): Promise<WorkbookAnalysis> {
     await this.authorize(user);
     const samples: WorkbookSheetSample[] = dto.sheets.map((sheet) => ({
@@ -327,7 +305,18 @@ export class AccountingSetupService {
     return { source: 'HEADERS', sheets: mapWorkbookByHeaders(samples) };
   }
 
-  /** Turns a chart sheet into accounts with the mapping and checks them. Saves nothing. */
+  async suggestChartCodePatterns(user: AuthUser, dto: SuggestChartCodePatternsDto) {
+    await this.authorize(user);
+    const rows = dto.rows.map((row) => ({ accountCode: row.accountCode.trim(), accountLevel: row.accountLevel }));
+    try {
+      const answer = await this.askGemini(ChartCodePatternAiPrompt, { accounts: rows.map((row) => ({ code: row.accountCode, level: row.accountLevel })) });
+      if (answer) return { source: 'AI' as const, patterns: sanitizeCodePatterns(answer, rows) };
+    } catch (error) {
+      this.logger.warn(`Accounting setup code pattern by AI failed; using code shapes. ${(error as Error).message}`);
+    }
+    return { source: 'SHAPES' as const, patterns: sanitizeCodePatterns({ patterns: deriveCodePatternsByShape(rows) }, rows) };
+  }
+
   async previewChart(user: AuthUser, dto: PreviewChartWorkbookDto) {
     const companyId = await this.authorize(user);
     const sheetRows = dto.rows.map((row) => ({
@@ -338,7 +327,6 @@ export class AccountingSetupService {
     const transformed = transformChartWorkbookRows(sheetRows, mapping);
     const { rows, addedRowNumbers } = addMissingSubGroups(transformed, dto.groups);
     const { accounts, failures } = validateChartAccountImport(rows);
-    // Checked even when other rows fail, so a code format problem shows in the preview and not only on Save.
     const formatFailures = await this.findCodeFormatFailures(companyId, accounts);
     const review = await this.reviewChartByAi(rows);
     return {
@@ -350,10 +338,6 @@ export class AccountingSetupService {
     };
   }
 
-  /**
-   * Splits one-line addresses from an old system ("..., Sampaloc II, CITY OF DASMARIÑAS, CAVITE") into a known barangay, city or
-   * municipality and province, by trying the last parts of each line against the address list. Lines that match nothing stay null.
-   */
   async resolvePartyAddresses(user: AuthUser, dto: ResolvePartyAddressesDto) {
     await this.authorize(user);
     const resolveLine = async (text: string) => {
@@ -361,7 +345,6 @@ export class AccountingSetupService {
         .split(',')
         .map((part) => part.trim())
         .filter(Boolean);
-      // The province can be one part ("CAVITE") or two ("NCR, SECOND DISTRICT").
       for (const provinceParts of [1, 2]) {
         const province = parts.slice(-provinceParts).join(', ');
         const [barangay, cityMunicipality] = parts.slice(-provinceParts - 2, -provinceParts);
@@ -379,18 +362,12 @@ export class AccountingSetupService {
       return null;
     };
     const results: Array<Awaited<ReturnType<typeof resolveLine>>> = [];
-    // In small batches, so a long party list does not open hundreds of queries at once.
     for (let start = 0; start < dto.addresses.length; start += 25) {
       results.push(...(await Promise.all(dto.addresses.slice(start, start + 25).map(resolveLine))));
     }
     return { addresses: results };
   }
 
-  /**
-   * Employees need an Employee Payable disbursement type, which an own chart's records rarely include. When none exists and Default
-   * Accounts names the Employee Payable account, "Employee Reimbursement Payable" is created on it, so Finish can give it to the
-   * employees imported during setup (decision 2026-12-15).
-   */
   private async ensureEmployeePayableType(user: AuthUser, companyId: number) {
     const { defaultAccounts } = await findPartyAccountingAccountOptions(this.prisma, companyId);
     if (defaultAccounts.employeePayableAccount) return;
@@ -410,7 +387,6 @@ export class AccountingSetupService {
     }
   }
 
-  /** Asks AI for orphan parents, title typos and misread types. Without AI the preview keeps its rule-based suggestions. */
   private async reviewChartByAi(rows: ChartAccountImportRow[]): Promise<AiChartReview> {
     try {
       const answer = await this.askGemini(ChartReviewAiPrompt, {
@@ -432,10 +408,6 @@ export class AccountingSetupService {
     }
   }
 
-  /**
-   * Reads the company's own record list on its chart's accounts. With a kind (the step it was uploaded from) every row becomes
-   * that kind; rows without a fitting account are kept with an empty account for the user to complete (decision 2026-12-15).
-   */
   async analyzeRecords(user: AuthUser, dto: AnalyzeSetupRecordsDto) {
     const companyId = await this.authorize(user);
     const accounts = await this.findSetupAccounts(companyId);
@@ -494,7 +466,6 @@ export class AccountingSetupService {
     return recommendByGroupTags(accounts, savedMappings);
   }
 
-  /** One-click accounts for empty Default Accounts roles (decision 2026-12-16): AI picks parent and title; codes and checks are ours. */
   async suggestNewAccounts(user: AuthUser, dto: NewAccountSuggestionsDto): Promise<NewAccountSuggestion[]> {
     const companyId = await this.authorize(user);
     const roles = newAccountRolePrompts(dto.roles);
@@ -530,11 +501,9 @@ export class AccountingSetupService {
           .filter((account) => account.isPostingAccount && account.status === ChartAccountStatus.ACTIVE && !used.includes(account.id.toString()))
           .map((account) => ({ id: account.id.toString(), code: account.accountCode, title: account.accountTitle, type: account.accountType })),
       });
-      // Without AI no account is invented: the user adds one with Add Account Title.
       return answer ? buildNewAccountSuggestions(dto.roles, accounts, answer, used) : [];
     } catch (error) {
       this.logger.warn(`Accounting setup new account suggestions by AI failed. ${(error as Error).message}`);
-      // An empty list would read as "nothing fits"; the form shows this error with Try again.
       throw new ServiceUnavailableException('AI did not answer. Try again, or choose the accounts yourself.');
     }
   }
@@ -559,10 +528,6 @@ export class AccountingSetupService {
     });
   }
 
-  /**
-   * Start over (decision 2026-12-14): removes the saved chart, its Default Accounts (tax accounts included) and Services Maintenance so the
-   * company can choose a chart again. Only before setup is finished, and only while no other record uses the chart.
-   */
   async reset(user: AuthUser) {
     const companyId = await this.authorize(user);
     if ((await this.findStatus(user, companyId)).status === 'COMPLETE') {
@@ -573,12 +538,10 @@ export class AccountingSetupService {
       await this.prisma.$transaction(async (tx) => {
         await tx.companyAccountMapping.deleteMany({ where: { companyId } });
         await tx.serviceMaintenance.deleteMany({ where: { companyId } });
-        // Parent links are Restrict, so clear them before deleting the accounts.
         await tx.chartAccount.updateMany({ where: { companyId }, data: { parentAccountId: null } });
         await tx.chartAccount.deleteMany({ where: { companyId } });
       }, SetupTransactionOptions);
     } catch (error) {
-      // Any other record that uses an account (imported bank accounts, parties, transactions) blocks the delete; nothing is removed.
       if (isPrismaForeignKeyError(error)) {
         throw new BadRequestException(
           'Some records already use this chart, for example imported bank accounts or parties. Remove them first, or continue with this chart.',
@@ -591,17 +554,10 @@ export class AccountingSetupService {
     return this.findStatus(user, companyId);
   }
 
-  /**
-   * Finish (decision 2026-12-15). Each row is created through its module, which keeps its own transaction, permission, numbering and
-   * audit. Its result is kept by row key in the ACCOUNTING_SETUP layer, so a retry, a reload or a lost response never creates a saved
-   * row again. Setup closes only when every sent row is saved or explicitly skipped; otherwise it stays in progress with its draft.
-   * Only the chart and the required Default Accounts block Finish; every record row is optional.
-   */
   async complete(user: AuthUser, dto: CompleteAccountingSetupDto) {
     const companyId = await this.authorize(user);
     const current = await this.findStatus(user, companyId);
     if (current.status === 'COMPLETE') {
-      // A repeated Finish (for example after a lost response) creates nothing.
       return {
         message: 'Accounting setup is already finished.',
         createdCount: 0,
@@ -631,7 +587,6 @@ export class AccountingSetupService {
     }
 
     const results = await this.readResults(companyId);
-    // Rows a crashed or interrupted Finish started but did not record: they are looked up before being created again.
     const startedBefore = new Set(Object.keys(results).filter((key) => results[key].status === 'PENDING'));
     const skipKeys = new Set(dto.skipKeys ?? []);
     const sentKeys: string[] = [];
@@ -639,11 +594,6 @@ export class AccountingSetupService {
     const failureMessage = (error: unknown, fallback: string) => (error instanceof HttpException && error.getStatus() < 500 ? error.message : fallback);
     const saveProgress = () => this.writeSetup(user, companyId, { results });
 
-    /**
-     * One group of rows. Each row not yet saved is marked PENDING (one write) before its module creates it, then the group's
-     * results are written. A row still PENDING from an earlier Finish whose record now exists is adopted as SAVED, so a crash
-     * between a module's save and the result write never makes the user skip a row that is in fact saved.
-     */
     const runGroup = async (kind: SetupRecordKey, rows: Array<{ key?: string; name: string; lookup: ExistingRecordLookup; save: () => Promise<unknown> }>) => {
       const keyed = rows.map((row) => ({ ...row, key: row.key ?? `${kind}:${row.name.trim().toLowerCase()}` }));
       const at = () => new Date().toISOString();
@@ -734,7 +684,6 @@ export class AccountingSetupService {
         save: () => this.cashAdvanceTypes.save(user, { name: record.name, advanceAccountId: record.advanceAccountId }),
       })),
     );
-    // Each top-level category is its own branch and transaction, saved exactly as approved.
     await runGroup(
       'itemCategories',
       (dto.records.itemCategories ?? []).map((category, position) => ({
@@ -776,10 +725,8 @@ export class AccountingSetupService {
     };
   }
 
-  /** One top-level category with the sub-categories the user kept. New accounts are created only when the user approved them. */
   private async saveItemCategoryBranch(user: AuthUser, companyId: number, category: SetupItemCategoryDto, position: number) {
     ensureModuleAction(user, companyId, ItemCategoryModuleCode, PermissionAction.CREATE, 'You do not have permission to add item categories.');
-    // Accounts the user picked win (decision 2026-12-16); only roles still without an account need approval to be created.
     const picked = await findPickedItemCategoryAccounts(this.prisma, companyId, category);
     if (!category.approveNewAccounts) {
       const missing = (await previewItemCategoryAccountingAccounts(this.prisma, companyId, category.name)).filter(
@@ -789,7 +736,6 @@ export class AccountingSetupService {
         throw new BadRequestException(`Approve the new accounts first: ${missing.map((account) => account.accountTitle).join(', ')}.`);
       }
     }
-    // An account with the exact title elsewhere in the chart is reused, never created twice (decision 2026-12-15).
     const existing = {
       ...toPreservedAccountIds(await findItemCategoryAccountsByTitle(this.prisma, companyId, category.name.trim())),
       ...picked.accountIds,
@@ -800,7 +746,6 @@ export class AccountingSetupService {
     );
   }
 
-  /** Whether the record a PENDING row stands for already exists, by company and name (case-insensitive), as each module names it. */
   private async findExistingRecord(companyId: number, lookup: ExistingRecordLookup) {
     const name = { equals: lookup.name.trim(), mode: Prisma.QueryMode.insensitive };
     const select = { id: true } as const;
@@ -827,17 +772,12 @@ export class AccountingSetupService {
     return toSetupResults(company.results);
   }
 
-  /**
-   * Marks Finish as running. A Finish started less than FinishLockMs ago for the same company is refused, so two requests never
-   * create the same rows. The row update locks the setup row until this short transaction commits (no raw SQL).
-   */
   private async claimFinish(user: AuthUser, companyId: number) {
     await this.writeSetup(user, companyId, {});
     await this.prisma.$transaction(async (tx) => {
       const where = { companyId, branchUnitId: null, moduleCode: AccountingSetupSettingsModuleCode };
       const row = await tx.moduleSetting.findFirst({ where, orderBy: { id: 'asc' }, select: { id: true } });
       if (!row) return;
-      // Locks the setup row until commit.
       await tx.moduleSetting.update({ where: { id: row.id }, data: { updatedAt: new Date() } });
       const { company } = await this.moduleSettings.readLayers(companyId, null, AccountingSetupSettingsModuleCode, tx);
       const startedAt = typeof company.finishingAt === 'string' ? Date.parse(company.finishingAt) : Number.NaN;
@@ -855,7 +795,6 @@ export class AccountingSetupService {
     const chartAccountCount = await this.prisma.chartAccount.count({ where: { companyId, deletedAt: null } });
     const missingRoles = chartAccountCount === 0 ? [] : await this.accountDefaults.findMissingRequiredRoles(companyId);
     const setup = await this.readSetup(companyId);
-    // Decision 2026-12-14: setup stays open (Books closed) until the user finishes it, even when every required account is set.
     const status: AccountingSetupStatus = chartAccountCount === 0 ? 'NOT_STARTED' : missingRoles.length > 0 || setup.inProgress ? 'IN_PROGRESS' : 'COMPLETE';
 
     return {
@@ -877,13 +816,11 @@ export class AccountingSetupService {
     return this.writeSetup(user, companyId, { inProgress: true, path });
   }
 
-  /** Updates part of the ACCOUNTING_SETUP layer: the open flag, the path and the wizard draft share one row. */
   private async writeSetup(user: AuthUser, companyId: number, patch: Prisma.InputJsonObject) {
     const { company } = await this.moduleSettings.readLayers(companyId, null, AccountingSetupSettingsModuleCode);
     await this.moduleSettings.writeLayer(companyId, null, AccountingSetupSettingsModuleCode, { ...(company as Prisma.InputJsonObject), ...patch }, user.id);
   }
 
-  /** The wizard's unsaved work (decision 2026-12-14): UI state only, restored on reload; every save still goes through the real endpoints. */
   async getDraft(user: AuthUser) {
     const companyId = await this.authorize(user);
     const { company } = await this.moduleSettings.readLayers(companyId, null, AccountingSetupSettingsModuleCode);
@@ -918,27 +855,25 @@ export class AccountingSetupService {
     }
   }
 
-  /** Code format check from Module Settings; only STRUCTURED mode has one. */
   private async findCodeFormatFailures(companyId: number, accounts: ValidChartAccountImportRow[]) {
     const settings = await this.chartSettings.getSettings(companyId);
-    if (settings.codeMode !== 'STRUCTURED') return [];
     const failures = accounts.flatMap((account) => {
-      const reason = validateAccountCode({
-        code: account.accountCode,
-        accountLevel: account.accountLevel,
-        accountType: account.accountType,
-        parentCode: account.parentAccountCode ?? null,
-        settings,
-      });
-      // Flagged so the wizard can offer one click to keep the file's own codes (QA 2026-12-17).
+      const reason =
+        settings.codeMode === 'CUSTOM'
+          ? codePatternReason(account.accountCode, account.accountLevel, settings.codePatterns)
+          : validateAccountCode({
+              code: account.accountCode,
+              accountLevel: account.accountLevel,
+              accountType: account.accountType,
+              parentCode: account.parentAccountCode ?? null,
+              settings,
+            });
       return reason ? [{ row: account.rowNumber, message: `${account.accountCode}: ${reason}`, codeFormat: true }] : [];
     });
 
-    // The wizard's banner offers Keep my own codes for every flagged row, so no row carries the hint.
     return failures.sort((a, b) => a.row - b.row);
   }
 
-  /** Returns null when no Gemini key is set. A failed try is repeated; the last error is thrown. */
   private async askGemini(prompt: string, payload: unknown) {
     const apiKey = this.config.get<string>('GEMINI_API_KEY')?.trim();
     if (!apiKey) return null;
@@ -946,7 +881,6 @@ export class AccountingSetupService {
       try {
         return await this.requestGemini(apiKey, prompt, payload);
       } catch (error) {
-        // A refused request (bad key, bad input) fails the same way every time.
         if (attempt >= GeminiAttempts || error instanceof GeminiRefusedError) throw error;
         this.logger.warn(`Accounting setup AI try ${attempt} of ${GeminiAttempts} failed; trying again. ${(error as Error).message}`);
         await new Promise((resolve) => setTimeout(resolve, GeminiRetryDelayMs * attempt));
@@ -975,7 +909,6 @@ export class AccountingSetupService {
     const body = (await response.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
     const text = body.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!text) throw new Error('Gemini sent an empty answer.');
-    // Each caller sanitizes the answer against its own input, so its shape is only assumed here.
     return JSON.parse(text) as Record<string, never>;
   }
 }
