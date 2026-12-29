@@ -39,10 +39,10 @@ describe('AccountDefaultsService', () => {
     expect(tax.every((role) => role.section === 'Tax')).toBe(true);
     expect(tax.map((role) => role.label)).toEqual(
       expect.arrayContaining([
-        'Input Value Added Tax (VAT)',
-        'Output Value Added Tax (VAT)',
-        'Value Added Tax (VAT) Payable',
-        'Withholding Value Added Tax (VAT) Payable',
+        'Input Value Added Tax',
+        'Output Value Added Tax',
+        'Value Added Tax Payable',
+        'Withholding Value Added Tax Payable',
         'Final Withholding Income Tax Payable',
       ]),
     );
@@ -65,7 +65,7 @@ describe('AccountDefaultsService', () => {
 
     expect(roles.filter((role) => !role.required).map((role) => role.accountRole)).toEqual([]);
     expect(await service.findMissingRequiredRoles(11)).toEqual(
-      expect.arrayContaining(['Cash in Bank Group', 'Revolving Fund', 'Cash Over', 'Cash Short', 'Value Added Tax (VAT) Payable']),
+      expect.arrayContaining(['Cash in Bank Group', 'Revolving Fund', 'Cash Over', 'Cash Short', 'Value Added Tax Payable']),
     );
   });
 
