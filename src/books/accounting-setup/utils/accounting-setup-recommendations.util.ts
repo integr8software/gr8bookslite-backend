@@ -80,10 +80,11 @@ export function recommendByGroupTags(accounts: SetupAccount[], savedMappings: re
     const account = tags.length > 0 ? accounts.find((candidate) => canSuggestAccount(role, candidate) && hasGroupTag(candidate, tags)) : undefined;
     return account ? [{ moduleCode: role.moduleCode, accountRole: role.accountRole, chartAccountId: account.id.toString() }] : [];
   });
-  const posting = (type: ChartAccountType) => accounts.filter((account) => account.isPostingAccount && account.accountType === type).slice(0, RecordLimit);
+  const allPosting = (type: ChartAccountType) => accounts.filter((account) => account.isPostingAccount && account.accountType === type);
+  const posting = (type: ChartAccountType) => allPosting(type).slice(0, RecordLimit);
   const receivableId = savedMappings.find((mapping) => mapping.moduleCode === 'PM' && mapping.accountRole === 'DEFAULT_RECEIVABLE_ACCOUNT')?.chartAccountId;
   const receivable = receivableId === undefined ? undefined : accounts.find((account) => account.id === receivableId && account.isPostingAccount);
-  const otherIncome = posting(ChartAccountType.REVENUE).filter(
+  const otherIncome = allPosting(ChartAccountType.REVENUE).filter(
     (account) => hasGroupTag(account, [SystemAccountGroupTags.revenue]) && !hasGroupTag(account, SalesRevenueTags),
   );
 
@@ -98,8 +99,9 @@ export function recommendByGroupTags(accounts: SetupAccount[], savedMappings: re
       collectionTypes: [...(receivable ? [receivable] : []), ...otherIncome]
         .slice(0, RecordLimit)
         .map((account) => ({ name: recordNameFromTitle(account.accountTitle, account.accountTitle), revenueCoaId: account.id.toString() })),
-      services: posting(ChartAccountType.REVENUE)
+      services: allPosting(ChartAccountType.REVENUE)
         .filter((account) => hasGroupTag(account, [SystemAccountGroupTags.serviceRevenues]))
+        .slice(0, RecordLimit)
         .map((account) => ({ name: recordNameFromTitle(account.accountTitle, account.accountTitle), revenueCoaId: account.id.toString() })),
     },
   };

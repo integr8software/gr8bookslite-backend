@@ -25,7 +25,6 @@ import { AccountDefaultMappingDto } from '../../financial-setup/account-defaults
 import { ChartAccountImportMaxRows } from '../utils/chart-account-import.util';
 import { SetupRecordKinds, UploadedRecordLimit, type SetupRecordKind } from '../utils/accounting-setup-recommendations.util';
 import { WorkbookSheetKinds, type WorkbookSheetKind } from '../utils/workbook-mapping.util';
-import { ChartGroupCodeModes } from '../utils/chart-workbook-transform.util';
 import { StandardRecordGroups, type StandardRecordGroup } from '../utils/standard-accounting.seed';
 
 export const AccountingSetupStatuses = ['NOT_STARTED', 'IN_PROGRESS', 'COMPLETE'] as const;
@@ -100,13 +99,13 @@ const NumericId = /^\d+$/;
 
 export class SetupDisbursementTypeDto {
   @IsOptional() @IsString() @MaxLength(100) key?: string;
-  @IsString() @MaxLength(250) name!: string;
+  @IsString() @IsNotEmpty() @MaxLength(250) name!: string;
   @IsString() @Matches(NumericId) expenseCoaId!: string;
 }
 
 export class SetupRevenueRecordDto {
   @IsOptional() @IsString() @MaxLength(100) key?: string;
-  @IsString() @MaxLength(250) name!: string;
+  @IsString() @IsNotEmpty() @MaxLength(250) name!: string;
   @IsString() @Matches(NumericId) revenueCoaId!: string;
 }
 
@@ -122,7 +121,7 @@ export class SetupDiscountDto {
   @IsOptional() @IsString() @MaxLength(500) description?: string;
   @ApiProperty({ enum: DiscountType }) @IsEnum(DiscountType) type!: DiscountType;
   @ApiProperty({ enum: DiscountValueType }) @IsEnum(DiscountValueType) valueType!: DiscountValueType;
-  @IsNumber() @Min(0) value!: number;
+  @IsNumber({ maxDecimalPlaces: 4 }) @Min(0) value!: number;
   @IsOptional() @IsString() @Matches(NumericId) chartAccountId?: string;
 }
 
@@ -131,7 +130,7 @@ export class SetupCreditDebitTypeDto {
   @ApiProperty({ enum: MemoKind }) @IsEnum(MemoKind) memoKind!: MemoKind;
   @IsString() @IsNotEmpty() @MaxLength(250) name!: string;
   @IsString() @IsNotEmpty() @MaxLength(500) description!: string;
-  @IsString() @IsNotEmpty() defaultCoaId!: string;
+  @IsString() @Matches(NumericId) defaultCoaId!: string;
 }
 
 export class SetupItemCategoryNodeDto {
@@ -465,21 +464,6 @@ export class WorkbookRowDto {
   cells!: Record<string, string>;
 }
 
-export class ChartGroupOptionsDto {
-  @ApiProperty({ description: '{title} is replaced by the major account title.' })
-  @IsString()
-  @MaxLength(100)
-  titleTemplate!: string;
-
-  @ApiProperty({ enum: ChartGroupCodeModes })
-  @IsIn(ChartGroupCodeModes)
-  codeMode!: (typeof ChartGroupCodeModes)[number];
-
-  @IsString()
-  @MaxLength(10)
-  codeSuffix!: string;
-}
-
 export class PreviewChartWorkbookDto {
   @ApiProperty({ type: [WorkbookRowDto] })
   @IsArray()
@@ -492,12 +476,6 @@ export class PreviewChartWorkbookDto {
   @ValidateNested()
   @Type(() => WorkbookSheetMappingDto)
   mapping!: WorkbookSheetMappingDto;
-
-  @ApiPropertyOptional({ type: ChartGroupOptionsDto })
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => ChartGroupOptionsDto)
-  groups?: ChartGroupOptionsDto;
 }
 
 export class ResolvePartyAddressesDto {
@@ -540,8 +518,6 @@ export class ChartMappingSuggestionDto {
 export class PreviewChartWorkbookResponseDto {
   @ApiProperty({ type: [ChartAccountImportRowDto] })
   rows!: ChartAccountImportRowDto[];
-  @ApiProperty({ type: [Number] })
-  addedRowNumbers!: number[];
   @ApiProperty({ type: [ChartAccountImportFailureDto] })
   failures!: ChartAccountImportFailureDto[];
   @ApiProperty({ type: [ChartRowSuggestionDto] })

@@ -258,9 +258,14 @@ export class AccountsPayableVoucherLookupService {
         defaultPayableAccount: options.defaultAccounts.defaultPayableAccount,
         employeePayableAccount: payableAccountIds.get(options.defaultAccounts.employeePayableAccount) ?? '',
       },
+      // The AP voucher lookup contract keeps accountName; party options call it accountTitle.
       accountOptions: {
-        defaultPayableAccount: options.accountOptions.defaultPayableAccount,
-        employeePayableAccount: options.accountOptions.employeePayableAccount.map((option) => ({ ...option, id: payableAccountIds.get(option.id)! })),
+        defaultPayableAccount: options.accountOptions.defaultPayableAccount.map(({ accountTitle, ...option }) => ({ ...option, accountName: accountTitle })),
+        employeePayableAccount: options.accountOptions.employeePayableAccount.map(({ accountTitle, ...option }) => ({
+          ...option,
+          accountName: accountTitle,
+          id: payableAccountIds.get(option.id)!,
+        })),
       },
     };
   }

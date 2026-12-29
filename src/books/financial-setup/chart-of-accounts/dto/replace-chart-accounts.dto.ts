@@ -26,7 +26,7 @@ export class ReplacementChartAccountRowDto {
   @ApiProperty()
   @IsString()
   @MaxLength(250)
-  accountName!: string;
+  accountTitle!: string;
 
   @ApiProperty({ enum: ChartAccountLevel })
   @IsEnum(ChartAccountLevel)

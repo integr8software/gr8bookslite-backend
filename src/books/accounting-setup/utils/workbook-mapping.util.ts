@@ -160,7 +160,8 @@ function completeMapping(
 
   for (const [field, spec] of Object.entries(fields)) {
     const header = rawColumns[field];
-    if (typeof header !== 'string' || !sample.headers.includes(header)) continue;
+    // One column feeds one field: an AI answer mapping "Code" to both code and parent makes every row its own parent.
+    if (typeof header !== 'string' || !sample.headers.includes(header) || Object.values(columns).includes(header)) continue;
     columns[field] = header;
     if (!spec.values) continue;
     const known = new Set(sample.distinctValues[header] ?? []);

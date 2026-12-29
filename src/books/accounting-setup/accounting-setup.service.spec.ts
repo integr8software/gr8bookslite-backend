@@ -291,6 +291,16 @@ describe('AccountingSetupService start over', () => {
     expect(calls).toEqual([]);
   });
 
+  it('refuses a finished company that only misses a newly required account', async () => {
+    const { calls, service } = createService({});
+    (service as unknown as { accountDefaults: { findMissingRequiredRoles: jest.Mock } }).accountDefaults.findMissingRequiredRoles.mockResolvedValue([
+      'Cash in Bank',
+    ]);
+
+    await expect(service.reset(user)).rejects.toThrow('Accounting setup is finished');
+    expect(calls).toEqual([]);
+  });
+
   it('explains when other records already use the chart', async () => {
     const inUse = new Prisma.PrismaClientKnownRequestError('Foreign key constraint failed', { code: 'P2003', clientVersion: 'test' });
     const { moduleSettings, service } = createService({ inProgress: true, path: 'OWN' }, inUse);
@@ -363,6 +373,13 @@ describe('AccountingSetupService draft', () => {
     const { service } = createService({});
 
     await expect(service.saveDraft(user, { draft: { step: 1 } })).rejects.toThrow('Accounting setup is finished');
+  });
+
+  it('refuses a draft while Finish runs, so it cannot reopen a finished setup', async () => {
+    const { moduleSettings, service } = createService({ inProgress: true, path: 'OWN', finishingAt: new Date().toISOString() });
+
+    await expect(service.saveDraft(user, { draft: { step: 1 } })).rejects.toThrow('Finish is running');
+    expect(moduleSettings.writeLayer).not.toHaveBeenCalled();
   });
 
   it('refuses a draft over the size limit', async () => {

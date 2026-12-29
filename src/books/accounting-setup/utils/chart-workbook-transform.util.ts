@@ -24,7 +24,9 @@ export function transformChartWorkbookRows(rows: WorkbookRow[], givenMapping: Ch
     if (field === 'accountTitle' && titleColumns) return titleColumns.map((header) => (row.cells[header] ?? '').trim()).find(Boolean) ?? '';
     const header = mapping.columns[field];
     const raw = header ? (row.cells[header] ?? '').trim() : '';
-    return mapping.values[field]?.[raw] ?? raw;
+    const values = mapping.values[field];
+    const mapped = values && Object.hasOwn(values, raw) ? values[raw] : undefined;
+    return typeof mapped === 'string' ? mapped : raw;
   };
 
   const accounts = rows
@@ -119,13 +121,16 @@ function findTitleColumns(rows: WorkbookRow[], mapping: ChartWorkbookMapping): s
   return columns.length > 1 && accounts.every((row) => columns.filter((column) => filled(row, column)).length === 1) ? columns : null;
 }
 
-function withDefaults<T extends { accountType: string; accountNature: string; status: string }>(account: T): T {
+function withDefaults<T extends { accountType: string; accountNature: string; contraAccount: string; status: string }>(account: T): T {
   const type = normalizeType(account.accountType);
+  // A contra account reduces its group, so its normal balance is the opposite of its type's.
+  const debit = DebitTypes.includes(type) !== YesValues.includes(account.contraAccount.trim().toLowerCase());
   return {
     ...account,
     accountType: type || account.accountType,
-    accountNature: account.accountNature || (type ? (DebitTypes.includes(type) ? AccountNature.DEBIT : AccountNature.CREDIT) : ''),
-    status: account.status.toUpperCase() === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
+    accountNature: account.accountNature || (type ? (debit ? AccountNature.DEBIT : AccountNature.CREDIT) : ''),
+    // Blank is ACTIVE; any other unknown value is kept so the import check rejects it instead of activating a closed account.
+    status: account.status.trim() ? account.status.trim().toUpperCase() : 'ACTIVE',
   };
 }
 
@@ -146,87 +151,9 @@ function inheritedType(account: { parentAccountCode: string }, byCode: Map<strin
   return '';
 }
 
-export const ChartGroupCodeModes = ['NEXT_FREE', 'SUFFIX'] as const;
-
-/** How added Sub Account 1 groups are named and coded. `{title}` in the title template is the major account's title. */
-export type ChartGroupOptions = { titleTemplate: string; codeMode: (typeof ChartGroupCodeModes)[number]; codeSuffix: string };
-
-export const DefaultChartGroupOptions: ChartGroupOptions = { titleTemplate: '{title} - General', codeMode: 'NEXT_FREE', codeSuffix: '-G' };
-
-const MaxCodeLength = 20;
 const LevelRank: string[] = [ChartAccountLevel.MAJOR, ChartAccountLevel.SUB1, ChartAccountLevel.SUB2, ChartAccountLevel.SUB3, ChartAccountLevel.SPECIFIC];
 const levelKey = (value?: string) =>
   value
     ?.trim()
     .toUpperCase()
     .replace(/[\s_-]+/g, '') ?? '';
-
-/**
- * Our chart needs a Sub Account 1 between a Major account and its Specific accounts. Some charts post straight under the top group,
- * so each such Major gets one added Sub Account 1 group, and those Specific accounts move under it.
- * NEXT_FREE codes the group like its siblings: the major's code with its first zero turned into the highest unused digit (5000000 becomes 5900000).
- * SUFFIX codes it as the major's code plus the suffix (5000000-G). A number is added when the code is taken.
- */
-export function addMissingSubGroups(rows: ChartAccountImportRow[], options: ChartGroupOptions = DefaultChartGroupOptions) {
-  const byCode = new Map(rows.map((row) => [row.accountCode ?? '', row]));
-  const used = new Set(byCode.keys());
-  const groupByMajor = new Map<string, ChartAccountImportRow>();
-  let nextRowNumber = Math.max(0, ...rows.map((row) => row.rowNumber)) + 1;
-
-  const take = (code: string) => {
-    if (!code || code.length > MaxCodeLength || used.has(code)) return null;
-    used.add(code);
-    return code;
-  };
-  const codeFor = (majorCode: string) => {
-    const stem = majorCode.replace(/0+$/, '');
-    if (options.codeMode === 'NEXT_FREE' && stem && stem.length < majorCode.length) {
-      for (const digit of '987654321') {
-        const code = take((stem + digit).padEnd(majorCode.length, '0'));
-        if (code) return code;
-      }
-    }
-    const suffix = options.codeSuffix.trim() || DefaultChartGroupOptions.codeSuffix;
-    for (let attempt = 1; attempt < 100; attempt += 1) {
-      const code = take(`${majorCode}${suffix}${attempt === 1 ? '' : attempt}`);
-      if (code) return code;
-    }
-    // Left blank: the preview flags it and the user types a code.
-    return '';
-  };
-
-  const result = rows.map((row) => {
-    const parent = row.parentAccountCode ? byCode.get(row.parentAccountCode) : undefined;
-    if (!parent || levelKey(row.accountLevel) !== ChartAccountLevel.SPECIFIC || levelKey(parent.accountLevel) !== ChartAccountLevel.MAJOR) return row;
-    let group = groupByMajor.get(parent.accountCode ?? '');
-    if (!group) {
-      group = {
-        rowNumber: nextRowNumber++,
-        accountCode: codeFor(parent.accountCode ?? ''),
-        accountTitle: options.titleTemplate
-          .replaceAll('{title}', parent.accountTitle ?? '')
-          .trim()
-          .slice(0, 250),
-        parentAccountCode: parent.accountCode,
-        accountLevel: ChartAccountLevel.SUB1,
-        accountType: parent.accountType,
-        accountNature: parent.accountNature,
-        statementSection: parent.statementSection,
-        isPostingAccount: 'No',
-        contraAccount: 'No',
-        showTotal: 'No',
-        status: parent.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
-      };
-      groupByMajor.set(parent.accountCode ?? '', group);
-    }
-    return { ...row, parentAccountCode: group.accountCode };
-  });
-
-  const added = [...groupByMajor.values()];
-  // Each added group sits right after its major, so the preview reads top-down.
-  const ordered = result.flatMap((row) => {
-    const group = groupByMajor.get(row.accountCode ?? '');
-    return group && levelKey(row.accountLevel) === ChartAccountLevel.MAJOR ? [row, group] : [row];
-  });
-  return { rows: ordered, addedRowNumbers: added.map((group) => group.rowNumber) };
-}

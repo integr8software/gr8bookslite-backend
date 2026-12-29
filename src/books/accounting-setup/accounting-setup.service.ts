@@ -64,7 +64,7 @@ import { AddressService } from '../../core/address/address.service';
 import { EmployeeReimbursementPayableDisbursementTypeName } from '../financial-setup/disbursement-types/seed/disbursement-type-defaults.seed';
 import { findPartyAccountingAccountOptions } from '../parties/utils/party-accounting-account.util';
 import { validateChartAccountImport, type ChartAccountImportRow, type ValidChartAccountImportRow } from './utils/chart-account-import.util';
-import { addMissingSubGroups, transformChartWorkbookRows } from './utils/chart-workbook-transform.util';
+import { transformChartWorkbookRows } from './utils/chart-workbook-transform.util';
 import { buildNewAccountSuggestions, NewAccountAiPrompt, newAccountRolePrompts, type NewAccountSuggestion } from './utils/new-account-suggestions.util';
 import { suggestedAccountType } from './utils/suggested-account-fit.util';
 import { ChartReviewAiPrompt, findOrphanRows, suggestChartFixes, suggestChartMapping, type AiChartReview } from './utils/chart-preview-suggestions.util';
@@ -324,16 +324,14 @@ export class AccountingSetupService {
       cells: Object.fromEntries(Object.entries(row.cells ?? {}).map(([header, value]) => [header, cellText(value)])),
     }));
     const mapping = { columns: dto.mapping.columns ?? {}, values: dto.mapping.values ?? {} };
-    const transformed = transformChartWorkbookRows(sheetRows, mapping);
-    const { rows, addedRowNumbers } = addMissingSubGroups(transformed, dto.groups);
+    const rows = transformChartWorkbookRows(sheetRows, mapping);
     const { accounts, failures } = validateChartAccountImport(rows);
     const formatFailures = await this.findCodeFormatFailures(companyId, accounts);
     const review = await this.reviewChartByAi(rows);
     return {
       rows,
-      addedRowNumbers,
       failures: [...failures, ...formatFailures],
-      suggestions: suggestChartFixes(rows, addedRowNumbers, review),
+      suggestions: suggestChartFixes(rows, review),
       mappingSuggestions: suggestChartMapping(sheetRows, mapping),
     };
   }
@@ -501,7 +499,11 @@ export class AccountingSetupService {
           .filter((account) => account.isPostingAccount && account.status === ChartAccountStatus.ACTIVE && !used.includes(account.id.toString()))
           .map((account) => ({ id: account.id.toString(), code: account.accountCode, title: account.accountTitle, type: account.accountType })),
       });
-      return answer ? buildNewAccountSuggestions(dto.roles, accounts, answer, used) : [];
+      if (!answer) return [];
+      const settings = await this.chartSettings.getSettings(companyId);
+      return buildNewAccountSuggestions(dto.roles, accounts, answer, used, (code, accountLevel) =>
+        settings.codeMode === 'CUSTOM' ? !codePatternReason(code, accountLevel, settings.codePatterns) : true,
+      );
     } catch (error) {
       this.logger.warn(`Accounting setup new account suggestions by AI failed. ${(error as Error).message}`);
       throw new ServiceUnavailableException('AI did not answer. Try again, or choose the accounts yourself.');
@@ -530,8 +532,10 @@ export class AccountingSetupService {
 
   async reset(user: AuthUser) {
     const companyId = await this.authorize(user);
-    if ((await this.findStatus(user, companyId)).status === 'COMPLETE') {
-      throw new BadRequestException('Accounting setup is finished; the chart can no longer be replaced.');
+    const status = await this.findStatus(user, companyId);
+    // A finished company with a newly required role is IN_PROGRESS too, but its chart must never be wiped.
+    if (status.status === 'COMPLETE' || (status.chartAccountCount > 0 && !(await this.readSetup(companyId)).inProgress)) {
+      throw new BadRequestException('Accounting setup is finished; the chart can no longer be replaced. Set the missing accounts in Default Accounts.');
     }
 
     try {
@@ -832,6 +836,11 @@ export class AccountingSetupService {
     const companyId = await this.authorize(user);
     if ((await this.findStatus(user, companyId)).status === 'COMPLETE') {
       throw new BadRequestException('Accounting setup is finished; there is no draft to save.');
+    }
+    const { company } = await this.moduleSettings.readLayers(companyId, null, AccountingSetupSettingsModuleCode);
+    const finishingAt = typeof company.finishingAt === 'string' ? Date.parse(company.finishingAt) : Number.NaN;
+    if (Date.now() - finishingAt < FinishLockMs) {
+      throw new ConflictException('Finish is running; the draft was not saved.');
     }
     if (Buffer.byteLength(JSON.stringify(dto.draft)) > DraftByteLimit) {
       throw new BadRequestException('The draft is too large to save; save the chart first.');

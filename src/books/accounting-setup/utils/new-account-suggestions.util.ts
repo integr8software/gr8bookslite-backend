@@ -66,6 +66,7 @@ export function buildNewAccountSuggestions(
   accounts: readonly NewAccountChartAccount[],
   answer: NewAccountAiAnswer,
   usedAccountIds: readonly string[] = [],
+  codeFits: (code: string, accountLevel: ChartAccountLevel) => boolean = () => true,
 ): NewAccountSuggestion[] {
   const roles = new Map(StandardDefaultAccountMappings.map((role) => [`${role.moduleCode}:${role.accountRole}`, role]));
   const byId = new Map(accounts.map((account) => [account.id.toString(), account]));
@@ -145,7 +146,8 @@ export function buildNewAccountSuggestions(
     if (!canSuggestAccount(role, candidate)) continue;
 
     const siblings = accounts.filter((account) => account.parentAccountId === parent.id).map((account) => account.accountCode);
-    const accountCode = nextSiblingCode(parent.accountCode, siblings, taken);
+    const accountCode = nextSiblingCode(parent.accountCode, siblings, taken, (code) => codeFits(code, accountLevel));
+    if (!accountCode) continue;
     taken.add(accountCode);
     usedTitles.add(normalize(title));
     done.add(key);

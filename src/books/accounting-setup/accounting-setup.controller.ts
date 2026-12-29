@@ -95,6 +95,7 @@ export class AccountingSetupController {
   }
 
   @Post('chart/preview')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @ApiOperation({ summary: 'Turn a mapped chart sheet into accounts and check them, without saving' })
   @ApiOkResponse({ type: PreviewChartWorkbookResponseDto })
   previewChart(@CurrentUser() user: AuthUser, @Body() dto: PreviewChartWorkbookDto) {

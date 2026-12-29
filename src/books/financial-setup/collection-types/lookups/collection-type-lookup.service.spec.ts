@@ -146,7 +146,7 @@ describe('CollectionTypeLookupService', () => {
       {
         id: '101',
         accountNumber: '4100-001',
-        accountName: 'Tuition Revenue',
+        accountTitle: 'Tuition Revenue',
         accountType: ChartAccountType.REVENUE,
         statementGroup: 'Income Statement',
         statementSection: 'Revenues',

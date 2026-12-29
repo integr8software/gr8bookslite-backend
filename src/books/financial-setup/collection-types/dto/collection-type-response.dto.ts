@@ -186,7 +186,7 @@ export class CollectionTypeAccountOptionResponseDto {
   accountNumber!: string;
 
   @ApiProperty()
-  accountName!: string;
+  accountTitle!: string;
 
   @ApiProperty()
   accountType!: string;

@@ -205,8 +205,12 @@ export class ChartOfAccountsService {
     if (!parentAccount || !(settings.codePatterns[accountLevel]?.length ?? 0)) return '';
     const accounts = await this.prisma.chartAccount.findMany({ where: { companyId }, select: { accountCode: true, parentAccountId: true } });
     const siblings = accounts.filter((account) => account.parentAccountId === parentAccount.id).map((account) => account.accountCode);
-    const code = nextSiblingCode(parentAccount.accountCode, siblings, new Set(accounts.map((account) => account.accountCode)));
-    return codePatternReason(code, accountLevel, settings.codePatterns) ? '' : code;
+    return nextSiblingCode(
+      parentAccount.accountCode,
+      siblings,
+      new Set(accounts.map((account) => account.accountCode)),
+      (code) => !codePatternReason(code, accountLevel, settings.codePatterns),
+    );
   }
 
   private assertCanViewChartAccounts(user: AuthUser, companyId: number, moduleCodes: readonly string[]) {

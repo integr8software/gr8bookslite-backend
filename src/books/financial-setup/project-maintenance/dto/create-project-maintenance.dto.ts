@@ -33,6 +33,13 @@ export class CreateProjectMaintenanceDto {
   @MaxLength(500)
   address?: string;
 
+  @ApiPropertyOptional({ maxLength: 150 })
+  @IsOptional()
+  @Transform(({ value }) => trimString(value))
+  @IsString()
+  @MaxLength(150)
+  projectManager?: string;
+
   @ApiPropertyOptional({ maxLength: 500 })
   @IsOptional()
   @Transform(({ value }) => trimString(value))

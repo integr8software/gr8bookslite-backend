@@ -8,7 +8,7 @@ import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { ChartAccountImportFields, type ChartAccountImportField, type AnalyzeChartAccountImportResponseDto } from './dto/analyze-chart-account-import.dto';
 
 const aliases: Record<ChartAccountImportField, string[]> = {
-  accountName: ['account title', 'account name', 'name', 'title', 'ledger account', 'acct title', 'accnt title'],
+  accountTitle: ['account title', 'account name', 'name', 'title', 'ledger account', 'acct title', 'accnt title'],
   sourceAccountCode: ['account code', 'account number', 'code', 'old account code', 'acct code', 'accnt code'],
   accountLevel: ['level', 'account level', 'hierarchy level', 'account group', 'grouping level', 'account sub type'],
   parentAccount: ['parent', 'parent account', 'parent account code', 'parent code', 'parent account name'],

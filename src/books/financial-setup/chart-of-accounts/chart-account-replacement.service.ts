@@ -131,20 +131,20 @@ export class ChartAccountReplacementService {
             const parent = row.parentRowIndex === null || row.parentRowIndex === undefined ? null : created[row.parentRowIndex];
             if (row.parentRowIndex !== null && row.parentRowIndex !== undefined && (row.parentRowIndex >= index || !parent))
               throw new BadRequestException(`Row ${index + 1} has an invalid parent row.`);
-            if (!row.accountName.trim()) throw new BadRequestException(`Row ${index + 1} needs an account name.`);
+            if (!row.accountTitle.trim()) throw new BadRequestException(`Row ${index + 1} needs an account title.`);
             const code = row.accountCode?.trim();
             if (!code || code.length > 20) throw new BadRequestException(`Row ${index + 1} needs an Account Code of 20 characters or less.`);
             if (importedCodes.has(code.toLowerCase())) throw new BadRequestException(`Row ${index + 1} duplicates Account Code ${code} in the upload.`);
             if (parent && parent.type !== row.accountType) throw new BadRequestException(`Row ${index + 1} must have the same account type as its parent.`);
             assertCanCreateAccountLevel(parent?.level ?? null, row.accountLevel);
-            if (created.some((account) => account.parentId === (parent?.id ?? null) && account.name.toLowerCase() === row.accountName.trim().toLowerCase()))
+            if (created.some((account) => account.parentId === (parent?.id ?? null) && account.name.toLowerCase() === row.accountTitle.trim().toLowerCase()))
               throw new BadRequestException(`Row ${index + 1} duplicates an account title under its parent.`);
             const account = await tx.chartAccount.create({
               data: {
                 companyId,
                 parentAccountId: parent?.id ?? null,
                 accountCode: code,
-                accountTitle: row.accountName.trim(),
+                accountTitle: row.accountTitle.trim(),
                 accountLevel: row.accountLevel,
                 accountType: row.accountType,
                 accountNature: row.accountNature,
@@ -159,7 +159,7 @@ export class ChartAccountReplacementService {
               },
             });
             importedCodes.add(code.toLowerCase());
-            created.push({ id: account.id, level: row.accountLevel, parentId: parent?.id ?? null, type: row.accountType, name: row.accountName.trim() });
+            created.push({ id: account.id, level: row.accountLevel, parentId: parent?.id ?? null, type: row.accountType, name: row.accountTitle.trim() });
           }
           step = 'saving replacement details';
           await tx.$executeRaw(

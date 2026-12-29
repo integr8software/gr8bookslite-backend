@@ -2,7 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsString, MaxLength } from 'class-validator';
 
 export const ChartAccountImportFields = [
-  'accountName',
+  'accountTitle',
   'sourceAccountCode',
   'accountLevel',
   'parentAccount',

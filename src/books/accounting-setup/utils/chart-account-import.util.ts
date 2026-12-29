@@ -178,6 +178,8 @@ function parseEnum<T extends Record<string, string>>(values: T, value?: string):
 /** Blank means "use the default"; undefined means the value is not a yes/no. */
 function parseBoolean(value?: string | boolean): boolean | null | undefined {
   if (typeof value === 'boolean') return value;
-  const normalized = value?.trim().toLowerCase() ?? '';
-  return normalized === '' ? null : BooleanValues[normalized];
+  const normalized = String(value ?? '')
+    .trim()
+    .toLowerCase();
+  return normalized === '' ? null : Object.hasOwn(BooleanValues, normalized) ? BooleanValues[normalized] : undefined;
 }

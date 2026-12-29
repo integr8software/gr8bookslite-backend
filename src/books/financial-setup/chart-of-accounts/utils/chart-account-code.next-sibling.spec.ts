@@ -14,4 +14,10 @@ describe('nextSiblingCode', () => {
     const majorSiblings = ['5001000', '5037000', '5900000'];
     expect(nextSiblingCode('5000000', majorSiblings, new Set(majorSiblings))).toBe('5100000');
   });
+
+  it('gives only a code that fits the level pattern, ignoring siblings that do not', () => {
+    const subAccount1 = (code: string) => /^\d{3}0000$/.test(code);
+    expect(nextSiblingCode('5000000', ['5000001', '5000002'], new Set(), subAccount1)).toBe('5010000');
+    expect(nextSiblingCode('CASH', [], new Set(), () => false)).toBe('');
+  });
 });

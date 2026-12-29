@@ -241,12 +241,17 @@ export function replaceChartAccountCodePrefix(
 
 const trailingZeros = (value: string) => value.length - value.replace(/0+$/, '').length;
 
-export function nextSiblingCode(parentCode: string, siblingCodes: readonly string[], taken: ReadonlySet<string>): string {
+export function nextSiblingCode(
+  parentCode: string,
+  siblingCodes: readonly string[],
+  taken: ReadonlySet<string>,
+  fits: (code: string) => boolean = () => true,
+): string {
   if (DigitsPattern.test(parentCode)) {
     const blockSize = 10 ** trailingZeros(parentCode);
     const blockEnd = Number(parentCode) + blockSize;
     const siblings = siblingCodes
-      .filter((code) => DigitsPattern.test(code) && code.length === parentCode.length)
+      .filter((code) => DigitsPattern.test(code) && code.length === parentCode.length && fits(code))
       .map(Number)
       .sort((a, b) => a - b);
     const last = siblings.at(-1);
@@ -254,20 +259,21 @@ export function nextSiblingCode(parentCode: string, siblingCodes: readonly strin
     let next = (last ?? Number(parentCode)) + step;
     while (next < blockEnd) {
       const code = String(next);
-      if (code.length === parentCode.length && !taken.has(code)) return code;
+      if (code.length === parentCode.length && !taken.has(code) && fits(code)) return code;
       next += step;
     }
     for (let size = step; size >= 1; size /= 10) {
       for (let number = Number(parentCode) + size; number < blockEnd; number += size) {
         const code = String(number);
-        if (code.length === parentCode.length && !taken.has(code)) return code;
+        if (code.length === parentCode.length && !taken.has(code) && fits(code)) return code;
       }
     }
   }
-  for (let number = 1; ; number += 1) {
+  for (let number = 1; number < 1000; number += 1) {
     const code = `${parentCode}-${String(number).padStart(3, '0')}`;
-    if (!taken.has(code)) return code;
+    if (!taken.has(code) && fits(code)) return code;
   }
+  return '';
 }
 
 export function codeShape(code: string) {

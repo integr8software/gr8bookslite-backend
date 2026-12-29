@@ -146,7 +146,7 @@ export class DisbursementTypeAccountOptionResponseDto {
   accountNumber!: string;
 
   @ApiProperty()
-  accountName!: string;
+  accountTitle!: string;
 
   @ApiProperty()
   accountType!: string;

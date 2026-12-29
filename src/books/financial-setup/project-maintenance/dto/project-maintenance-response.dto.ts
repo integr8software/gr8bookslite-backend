@@ -18,6 +18,9 @@ export class ProjectMaintenanceResponseDto {
   address!: string | null;
 
   @ApiProperty({ nullable: true })
+  projectManager!: string | null;
+
+  @ApiProperty({ nullable: true })
   description!: string | null;
 
   @ApiProperty({ enum: ProjectMaintenanceStatus })
