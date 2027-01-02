@@ -31,7 +31,7 @@ export class CreditDebitTypesService {
   async findAll(user: AuthUser) {
     const companyId = await this.authorize(user, PermissionAction.VIEW);
     const records = await this.prisma.creditDebitType.findMany({ where: { companyId }, include: RecordInclude, orderBy: [{ memoKind: 'asc' }, { id: 'asc' }] });
-    return { records: records.map(mapRecord), permissions: getModulePermissions(user, companyId, 'CDM') };
+    return { records: records.map(mapRecord), permissions: getModulePermissions(user, companyId, 'CDM', { includeImport: true }) };
   }
 
   async findOptions(user: AuthUser) {

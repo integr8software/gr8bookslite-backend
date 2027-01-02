@@ -141,3 +141,7 @@ All specs mock Prisma. Real PostgreSQL concurrency, migrations and UAT need a pr
 
 - **Suspected Bug.** No Funds endpoint checks branch membership. A branch-scoped user with `FUND` permissions can read and change funds of any branch of the company. Cash Advance settlement, by contrast, checks branch membership. Needs a decision on whether funds are branch-restricted.
 - **Documentation Mismatch (fixed here).** The previous doc said the fund account must be a posting account. The code also requires it to be an **Asset** account. It also listed only `ACTIVE` to `SUSPENDED` and back as status changes, but `PATCH /:id/status` also starts and cancels closure.
+
+## Import uploader
+
+The Funds frontend import calls the existing POST create endpoint for each validated row. It uses the same FUND:create permission, numbering, Pending status, reference checks, custodian assignment and audit transaction as manual Add. Import history is recorded under the funds module key using FUND:view and FUND:create permissions.

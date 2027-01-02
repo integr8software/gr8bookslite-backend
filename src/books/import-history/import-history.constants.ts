@@ -2,6 +2,8 @@ export const ImportHistoryModules = {
   'bank-masterfile': { code: 'BM', name: 'Bank Masterfile' },
   'collection-type': { code: 'CTM', name: 'Collection Type' },
   'disbursement-type': { code: 'DTM', name: 'Disbursement Type' },
+  funds: { code: 'FUND', name: 'Funds' },
+  'credit-debit-types': { code: 'CDM', name: 'Credit & Debit Types' },
   'discount-maintenance': { code: 'DSM', name: 'Discount Maintenance' },
   'payment-type': { code: 'PT', name: 'Payment Type' },
   'services-maintenance': { code: 'SM', name: 'Services Maintenance' },

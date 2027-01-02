@@ -63,6 +63,38 @@ describe('ImportHistoryService', () => {
     await expect(service.findAll({ ...user, permissions: [] } as never, 'bank-masterfile')).rejects.toBeInstanceOf(ForbiddenException);
   });
 
+  it('scopes credit and debit type import history to CDM permissions', async () => {
+    const core = {
+      assertCompanyAccess: jest.fn(),
+      findManyAuditLogs: jest.fn().mockResolvedValue([]),
+      users: jest.fn().mockResolvedValue([{ id: 5, name: 'Ava Smith' }]),
+      createAuditLog: jest.fn().mockResolvedValue({ id: 42n }),
+    };
+    const service = new ImportHistoryService(core as never);
+    const viewer = { ...user, permissions: ['CDM:view'] };
+    await expect(service.findAll(viewer as never, 'credit-debit-types')).resolves.toEqual({ uploads: [] });
+    const upload = { fileName: 'memo-types.xlsx', mode: 'all-valid', attemptedCount: 1, records: ['Sales Return'] } as const;
+    await expect(service.record(viewer as never, 'credit-debit-types', { ...upload, records: [...upload.records] })).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      service.record({ ...viewer, permissions: ['CDM:create'] } as never, 'credit-debit-types', { ...upload, records: [...upload.records] }),
+    ).resolves.toEqual({ id: '42' });
+  });
+
+  it('authorizes Funds import history with FUND view and create permissions', async () => {
+    const core = {
+      assertCompanyAccess: jest.fn(),
+      findManyAuditLogs: jest.fn().mockResolvedValue([]),
+      users: jest.fn().mockResolvedValue([{ id: 5, name: 'Ava Smith' }]),
+      createAuditLog: jest.fn().mockResolvedValue({ id: 42n }),
+    };
+    const service = new ImportHistoryService(core as never);
+    const viewer = { ...user, permissions: ['FUND:view'] };
+    const upload = { fileName: 'funds.xlsx', mode: 'all-valid' as const, attemptedCount: 1, records: ['Head Office'] };
+    await expect(service.findAll(viewer as never, 'funds')).resolves.toEqual({ uploads: [] });
+    await expect(service.record(viewer as never, 'funds', upload)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.record({ ...viewer, permissions: ['FUND:create'] } as never, 'funds', upload)).resolves.toEqual({ id: '42' });
+  });
+
   it('allows an editor to record rows added to an existing material request draft', async () => {
     const core = {
       assertCompanyAccess: jest.fn(),

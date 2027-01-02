@@ -40,6 +40,7 @@ The Credit Memo and Debit Memo forms call `GET /options`, keep the records of th
 ## Permissions and access
 
 - `CDM:view` for the list and `GET /:id`; `GET /options` needs company access only; `CDM:create` for create, `CDM:update` for update and status. Admin and Super Admin pass through the reserved-role bypass. The list response includes `permissions` from `getModulePermissions(user, companyId, 'CDM')`.
+- `canImport` is derived from `CDM:create`. The frontend uploader uses the existing create endpoint for each record. Header analysis and upload history use `credit-debit-types` through the shared import-history API; history reads require `CDM:view` and recording requires `CDM:create`.
 - Records are company-wide; there is no branch scope.
 
 ## Frontend notes
